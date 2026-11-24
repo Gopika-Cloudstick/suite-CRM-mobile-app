@@ -1,0 +1,70 @@
+import { AppText } from "@/common/components/ui/AppText";
+import { Button } from "@/common/components/ui/Button";
+import { Card } from "@/common/components/ui/Card";
+import { SelectField, TextField } from "@/common/components/ui/Fields";
+import { Kv } from "@/common/components/ui/Kv";
+import { Flex, Row, Stack } from "@/common/components/ui/Rows";
+import { BANKS, DISCOUNT_REASONS, PAY_MODES } from "@/common/config/appConfig";
+import { useBranch, useCfg, useGarments } from "@/common/hooks/useLookups";
+import { money } from "@/common/utils/format";
+import { useAppSelector } from "@/store/hooks";
+import type { BookingDraft, DraftPayment } from "../../types/booking.types";
+import { nbTotals } from "../../utils/draftMath";
+import { DraftSummary } from "./DraftSummary";
+
+interface Props {
+	draft: BookingDraft;
+	set: <K extends keyof BookingDraft>(k: K, v: BookingDraft[K]) => void;
+}
+
+export function BillingStep({ draft, set }: Props) {
+	const cfg = useCfg();
+	const garments = useGarments();
+	const branches = useAppSelector((s) => s.branches.branches);
+	const fallback = useBranch();
+	const branch = branches.find((b) => b.id === draft.branch) ?? fallback;
+	const t = nbTotals(draft, garments, cfg, branch);
+	const payPatch = (i: number, p: Partial<DraftPayment>) => set("pays", draft.pays.map((x, k) => (k === i ? { ...x, ...p } : x)));
+
+	return (
+		<>
+			<DraftSummary draft={draft} />
+			<Card title="Booking billing & advance payment">
+				<Stack>
+					<SelectField label="Discount type" value={draft.discMode} onChange={(v) => set("discMode", v as BookingDraft["discMode"])} options={[["percent", "Percent (%)"], ["amount", "Amount (₹)"]]} />
+					<TextField label={`Discount ${draft.discMode === "percent" ? "(%)" : "(₹)"}`} keyboard="decimal-pad" placeholder="0" value={draft.disc} onChange={(v) => set("disc", v)} hint={`Your limit is ${cfg.discountLimit}%. Above the limit it is sent for approval and applies once approved`} />
+					<SelectField label="Discount reason category" value={draft.discCat} onChange={(v) => set("discCat", v)} options={DISCOUNT_REASONS} placeholder="Select a category" />
+					<TextField label="Discount reason" value={draft.discReason} onChange={(v) => set("discReason", v)} />
+					{cfg.deposit && branch.deposit ? <TextField label="Security deposit" keyboard="decimal-pad" placeholder={String(t.depDefault)} value={draft.deposit} onChange={(v) => set("deposit", v)} hint={`Leave empty for the default (${money(t.depDefault)})`} /> : null}
+				</Stack>
+			</Card>
+			<Card title={t.paid >= t.total && t.total > 0 ? "Full Amount Paid" : "Advance payment received"}>
+				<AppText size="sm" color="muted" style={{ marginBottom: 10 }}>
+					{cfg.enforceAdvance ? "Required" : "Suggested"} advance <AppText size="sm" weight="bold">{money(t.req)}</AppText>. {cfg.enforceAdvance ? "Collect at least this now; the rest is due at pickup." : "Collect any amount up to the total now; the rest is due at pickup."}
+				</AppText>
+				{draft.pays.map((p, i) => (
+					<Stack key={i}>
+						<Row>
+							<Flex><TextField label="Amount" keyboard="decimal-pad" value={p.amt} onChange={(v) => payPatch(i, { amt: v })} /></Flex>
+							<Flex><SelectField label="Mode" value={p.mode} onChange={(v) => payPatch(i, { mode: v })} options={PAY_MODES} /></Flex>
+						</Row>
+						{p.mode !== "cash" ? (
+							<Row>
+								<Flex><SelectField label="Bank" value={p.bank} placeholder="Select bank" onChange={(v) => payPatch(i, { bank: v })} options={BANKS.map((b) => [b, b])} /></Flex>
+								<Flex><TextField label="Reference" value={p.ref} onChange={(v) => payPatch(i, { ref: v })} /></Flex>
+							</Row>
+						) : null}
+						{draft.pays.length > 1 ? <Button label="Remove payment" variant="ghost" size="sm" onPress={() => set("pays", draft.pays.filter((_, k) => k !== i))} /> : null}
+					</Stack>
+				))}
+				<Button label="Add payment line" icon="plus" variant="ghost" size="sm" onPress={() => set("pays", [...draft.pays, { amt: "", mode: "cash", bank: "", ref: "" }])} />
+				<Kv label="Collected now" value={money(t.paid)} />
+				<Kv label="Balance due at pickup" value={money(t.bal)} last />
+			</Card>
+			<Card>
+				<TextField label="Notes" multiline value={draft.notes} onChange={(v) => set("notes", v)} />
+			</Card>
+		</>
+	);
+}
+

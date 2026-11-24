@@ -1,0 +1,29 @@
+// Demo build: fixed "today" mirrors TODAY in the design
+export const TODAY = "2026-11-23";
+
+export const PAY_MODES: [string, string][] = [
+	["cash", "Cash"],
+	["card", "Card"],
+	["upi", "UPI"],
+	["bank_transfer", "Bank transfer"]
+];
+
+export const BANKS = ["HDFC Bank", "ICICI Bank", "SBI", "Axis Bank"];
+
+export const DISCOUNT_REASONS: [string, string][] = [
+	["loyalty", "Loyal or repeat customer"],
+	["referral", "Referral"],
+	["festival", "Festival or offer"],
+	["defect", "Defect or service issue"],
+	["staff", "Staff or family"],
+	["price", "Price match"],
+	["other", "Other"]
+];
+
+export const ID_RULES: Record<string, { len: number; re: RegExp; ph: string; hint: string; digits?: boolean }> = {
+	"Aadhaar Card": { len: 12, re: /^\d{12}$/, ph: "123456789012", hint: "12 digits", digits: true },
+	"PAN Card": { len: 10, re: /^[A-Z]{5}\d{4}[A-Z]$/, ph: "ABCDE1234F", hint: "5 letters, 4 digits, 1 letter" },
+	"Voter ID": { len: 10, re: /^[A-Z]{3}\d{7}$/, ph: "ABC1234567", hint: "3 letters followed by 7 digits" },
+	Passport: { len: 8, re: /^[A-Z]\d{7}$/, ph: "A1234567", hint: "1 letter followed by 7 digits" },
+	Other: { len: 20, re: /^.{4,20}$/, ph: "", hint: "4 to 20 characters" }
+};

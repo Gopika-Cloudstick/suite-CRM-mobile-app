@@ -1,0 +1,33 @@
+import { createSlice, type PayloadAction } from "@reduxjs/toolkit";
+
+import { demoCustomers } from "../demo/demo-customers";
+import type { Customer } from "../types/customer.types";
+
+interface CustomerState {
+	customers: Customer[];
+}
+
+const initialState: CustomerState = { customers: demoCustomers };
+
+const customerSlice = createSlice({
+	name: "customers",
+	initialState,
+	reducers: {
+		addCustomer(state, action: PayloadAction<Customer>) {
+			state.customers.push(action.payload);
+		},
+		updateCustomer(state, action: PayloadAction<Customer>) {
+			const i = state.customers.findIndex((c) => c.id === action.payload.id);
+			if (i >= 0) state.customers[i] = action.payload;
+		},
+		removeCustomer(state, action: PayloadAction<string>) {
+			state.customers = state.customers.filter((c) => c.id !== action.payload);
+		},
+		addNote(state, action: PayloadAction<{ id: string; text: string; date: string }>) {
+			state.customers.find((c) => c.id === action.payload.id)?.notes.push([action.payload.text, action.payload.date]);
+		}
+	}
+});
+
+export const { addCustomer, updateCustomer, removeCustomer, addNote } = customerSlice.actions;
+export default customerSlice.reducer;

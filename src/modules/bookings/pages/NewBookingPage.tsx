@@ -1,0 +1,91 @@
+import { useState } from "react";
+import { Pressable, View } from "react-native";
+import { router, useLocalSearchParams } from "expo-router";
+
+import { Screen } from "@/common/components/layout/Screen";
+import { AppText } from "@/common/components/ui/AppText";
+import { Button } from "@/common/components/ui/Button";
+import { Banner } from "@/common/components/ui/Feedback";
+import { useBranch, useCfg, useCustomers, useGarments } from "@/common/hooks/useLookups";
+import { useTheme } from "@/common/theme/ThemeProvider";
+import { toast } from "@/common/utils/toast";
+import { useAppDispatch, useAppSelector } from "@/store/hooks";
+import { AlterationsStep } from "../components/wizard/AlterationsStep";
+import { BillingStep } from "../components/wizard/BillingStep";
+import { CustomerStep } from "../components/wizard/CustomerStep";
+import { DraftSummary } from "../components/wizard/DraftSummary";
+import { GarmentsStep } from "../components/wizard/GarmentsStep";
+import { createBooking } from "../store/bookingThunks";
+import type { BookingDraft } from "../types/booking.types";
+import { checkStep, newDraft, nbTotals } from "../utils/draftMath";
+
+const STEPS = ["Garments", "Customer", "Alterations", "Billing"];
+
+export default function NewBookingPage() {
+	const { colors } = useTheme();
+	const dispatch = useAppDispatch();
+	const cfg = useCfg();
+	const garments = useGarments();
+	const customers = useCustomers();
+	const branches = useAppSelector((s) => s.branches.branches);
+	const current = useBranch();
+	const params = useLocalSearchParams<{ garment?: string; customer?: string; phone?: string; name?: string; enquiry?: string }>();
+
+	const [draft, setDraft] = useState<BookingDraft>(() => {
+		const d = newDraft(current.id, { phone: params.phone, name: params.name, enquiry: params.enquiry });
+		if (params.garment) d.items = [{ gid: params.garment, acc: [], alt: { on: false, loc: "", req: "", desc: "", tailor: "", due: "" } }];
+		const c = params.customer ? customers.find((x) => x.id === params.customer) : undefined;
+		if (c) d.cust = { id: c.id, phone: c.phone, name: c.name, email: c.email, address: c.address, city: c.city, idType: c.idType, idNo: c.idNo };
+		return d;
+	});
+	const [step, setStep] = useState(0);
+	const [reached, setReached] = useState(0);
+
+	const set = <K extends keyof BookingDraft>(k: K, v: BookingDraft[K]) => setDraft((d) => ({ ...d, [k]: v }));
+	const branch = branches.find((b) => b.id === draft.branch) ?? current;
+	const check = (s: number) => checkStep(s, draft, garments, cfg, branch);
+
+	const goTo = (i: number) => {
+		for (let s = step; s < i; s++) { const m = check(s); if (m) return toast(m); }
+		setStep(i);
+		setReached((r) => Math.max(r, i));
+	};
+
+	const next = () => { const m = check(step); if (m) return toast(m); goTo(step + 1); };
+
+	const save = () => {
+		for (let s = 0; s < 4; s++) { const m = check(s); if (m) { setStep(s); return toast(m); } }
+		const t = nbTotals(draft, garments, cfg, branch);
+		const id = dispatch(createBooking(draft));
+		toast(t.d > (t.sub * cfg.discountLimit) / 100 ? `Booking ${id} created. The discount waits for approval.` : `Booking ${id} created`);
+		router.replace({ pathname: "/booking/[id]", params: { id } });
+	};
+
+	return (
+		<Screen
+			title="New booking"
+			bar={
+				<>
+					{step > 0 ? <Button label="Back" variant="ghost" flex={1} onPress={() => setStep(step - 1)} /> : null}
+					{step < 3 ? <Button label="Next" flex={1} onPress={next} /> : <Button label="Create booking" flex={1} onPress={save} />}
+				</>
+			}
+		>
+			<View style={{ flexDirection: "row", gap: 6, marginBottom: 12 }}>
+				{STEPS.map((l, i) => {
+					const done = i < reached || i < step;
+					return (
+						<Pressable key={l} onPress={() => goTo(i)} accessibilityRole="button" style={{ flex: 1, minHeight: 44, paddingTop: 8, borderTopWidth: 4, borderTopColor: i === step ? colors.primary : done ? colors.success : colors.border }}>
+							<AppText size="xs" weight="bold" align="center" color={i === step || done ? "text" : "muted"}>{i + 1}. {l}</AppText>
+						</Pressable>
+					);
+				})}
+			</View>
+			{draft.enquiry ? <Banner color="info" title={"Converting enquiry " + draft.enquiry} text="The enquiry is marked converted once the booking is created." /> : null}
+			{step === 0 ? <GarmentsStep draft={draft} set={set} /> : null}
+			{step === 1 ? <><CustomerStep draft={draft} set={set} /><DraftSummary draft={draft} /></> : null}
+			{step === 2 ? <AlterationsStep draft={draft} set={set} /> : null}
+			{step === 3 ? <BillingStep draft={draft} set={set} /> : null}
+		</Screen>
+	);
+}
