@@ -14,6 +14,9 @@ const saleSlice = createSlice({
 	name: "sales",
 	initialState,
 	reducers: {
+		staffRenamed(state, action: PayloadAction<{ from: string; to: string }>) {
+			state.sales.forEach((x) => { if (x.staff === action.payload.from) x.staff = action.payload.to; });
+		},
 		saleCompleted(state, action: PayloadAction<Sale & { lines: { id: string; qty: number }[] }>) {
 			const { lines, ...sale } = action.payload;
 			lines.forEach((l) => {
@@ -38,5 +41,5 @@ const saleSlice = createSlice({
 	}
 });
 
-export const { saleCompleted, saleCancelled, addProduct, adjustStock } = saleSlice.actions;
+export const { staffRenamed, saleCompleted, saleCancelled, addProduct, adjustStock } = saleSlice.actions;
 export default saleSlice.reducer;

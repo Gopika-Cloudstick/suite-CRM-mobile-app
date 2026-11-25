@@ -1,0 +1,94 @@
+import { useState } from "react";
+
+import { Button } from "@/common/components/ui/Button";
+import { DateField, SelectField, TextField } from "@/common/components/ui/Fields";
+import { Sheet } from "@/common/components/ui/Sheet";
+import { TODAY } from "@/common/config/appConfig";
+import { useOnOpen } from "@/common/hooks/useOnOpen";
+import { toast } from "@/common/utils/toast";
+import { useAppDispatch, useAppSelector } from "@/store/hooks";
+import { addStaff } from "../store/staffSlice";
+import { saveStaff } from "../store/staffThunks";
+import type { Staff, StaffInput } from "../types/staff.types";
+import { generatePassword, passwordError } from "../utils/password";
+import type { Credentials } from "./CredentialsSheet";
+
+interface Props {
+	visible: boolean;
+	staff?: Staff;
+	onClose: () => void;
+	onCreated: (c: Credentials) => void;
+}
+
+type Errors = Partial<Record<"name" | "email" | "password" | "phone" | "role" | "branch" | "discount", string>>;
+
+export function StaffFormSheet({ visible, staff, onClose, onCreated }: Props) {
+	const dispatch = useAppDispatch();
+	const all = useAppSelector((s) => s.staff.staff);
+	const roles = useAppSelector((s) => s.staff.roles);
+	const branches = useAppSelector((s) => s.branches.branches);
+	const branchId = useAppSelector((s) => s.settings.branchId);
+	const [f, setF] = useState<StaffInput>({ name: "", email: "", phone: "", role: "", branch: branchId, joined: TODAY, maxDiscount: 0 });
+	const [discount, setDiscount] = useState("0");
+	const [password, setPassword] = useState("");
+	const [errors, setErrors] = useState<Errors>({});
+
+	useOnOpen(visible, () => {
+		setF(staff ? { name: staff.name, email: staff.email, phone: staff.phone, role: staff.role, branch: staff.branch, joined: staff.joined, maxDiscount: staff.maxDiscount } : { name: "", email: "", phone: "", role: "", branch: branchId, joined: TODAY, maxDiscount: 0 });
+		setDiscount(String(staff?.maxDiscount ?? 0));
+		setPassword("");
+		setErrors({});
+	});
+
+	const patch = (p: Partial<StaffInput>, key?: keyof Errors) => {
+		setF((x) => ({ ...x, ...p }));
+		if (key) setErrors((e) => ({ ...e, [key]: undefined }));
+	};
+
+	const save = () => {
+		const found: Errors = {};
+		const email = f.email.trim().toLowerCase();
+		const pct = Number(discount);
+		if (!f.name.trim()) found.name = "Name is required";
+		if (!staff) {
+			if (!email) found.email = "Email is required";
+			else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) found.email = "Enter a valid email address";
+			else if (all.some((x) => x.email.toLowerCase() === email)) found.email = "A staff member with this email already exists";
+			if (password && passwordError(password)) found.password = passwordError(password);
+		}
+		if (!/^\d{10}$/.test(f.phone)) found.phone = "Contact number must be 10 digits";
+		if (!f.role) found.role = "Choose a role";
+		if (!f.branch) found.branch = "Choose a branch";
+		if (discount.trim() === "" || Number.isNaN(pct) || pct < 0 || pct > 100) found.discount = "Enter a value between 0 and 100";
+		if (Object.keys(found).length) {
+			setErrors(found);
+			return toast("Fix the highlighted fields");
+		}
+		const input = { ...f, name: f.name.trim(), maxDiscount: pct };
+		if (staff) {
+			dispatch(saveStaff({ id: staff.id, ...input, email: staff.email }));
+			onClose();
+			return toast("Staff updated");
+		}
+		const next = password || generatePassword();
+		const n = all.length + 1;
+		dispatch(addStaff({ id: "s" + n, code: "UC-S" + String(n).padStart(3, "0"), active: true, password: next, ...input, email }));
+		onClose();
+		toast("Staff created");
+		if (!password) onCreated({ name: input.name, email, password: next });
+	};
+
+	return (
+		<Sheet visible={visible} title={staff ? "Edit staff" : "Add staff"} onClose={onClose}>
+			<TextField label="Name" req value={f.name} error={errors.name} autoCapitalize="words" onChange={(v) => patch({ name: v }, "name")} />
+			<TextField label="Email (login)" req value={f.email} error={errors.email} keyboard="email-address" disabled={!!staff} hint={staff ? "The login email cannot be changed" : undefined} onChange={(v) => patch({ email: v }, "email")} />
+			{staff ? null : <TextField label="Password" secure autoCapitalize="none" value={password} error={errors.password} placeholder="Leave blank to auto-generate" hint="A secure password is generated if left blank; the staff member can change it later" onChange={(v) => { setPassword(v); setErrors((e) => ({ ...e, password: undefined })); }} />}
+			<TextField label="Contact number" req keyboard="phone-pad" maxLength={10} placeholder="10-digit mobile number" value={f.phone} error={errors.phone} onChange={(v) => patch({ phone: v.replace(/\D/g, "") }, "phone")} />
+			<SelectField label="Role" req value={f.role} placeholder="Select role" error={errors.role} options={roles.filter((r) => r.active || r.name === f.role).map((r) => [r.name, r.name])} onChange={(v) => patch({ role: v }, "role")} />
+			<SelectField label="Branch" req value={f.branch} error={errors.branch} options={branches.map((b) => [b.id, b.name])} onChange={(v) => patch({ branch: v }, "branch")} />
+			<DateField label="Joining date" req value={f.joined} onChange={(v) => patch({ joined: v })} />
+			<TextField label="Max discount without approval (%)" keyboard="number-pad" maxLength={3} value={discount} error={errors.discount} hint="Discounts above this need manager approval" onChange={(v) => { setDiscount(v.replace(/\D/g, "")); setErrors((e) => ({ ...e, discount: undefined })); }} />
+			<Button label="Save staff" block onPress={save} />
+		</Sheet>
+	);
+}

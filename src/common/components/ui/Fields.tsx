@@ -13,10 +13,11 @@ interface FieldShellProps {
 	label: string;
 	req?: boolean;
 	hint?: string;
+	error?: string;
 	children: ReactNode;
 }
 
-export function FieldShell({ label, req, hint, children }: FieldShellProps) {
+export function FieldShell({ label, req, hint, error, children }: FieldShellProps) {
 	return (
 		<View style={{ gap: 6 }}>
 			<AppText size="sm" weight="semibold" color="muted">
@@ -24,7 +25,7 @@ export function FieldShell({ label, req, hint, children }: FieldShellProps) {
 				{req ? <AppText size="sm" color="danger"> *</AppText> : null}
 			</AppText>
 			{children}
-			{hint ? <AppText size="xs" color="muted">{hint}</AppText> : null}
+			{error ? <AppText size="xs" color="danger" accessibilityRole="alert">{error}</AppText> : hint ? <AppText size="xs" color="muted">{hint}</AppText> : null}
 		</View>
 	);
 }
@@ -50,6 +51,7 @@ interface TextFieldProps {
 	onChange: (v: string) => void;
 	req?: boolean;
 	hint?: string;
+	error?: string;
 	placeholder?: string;
 	keyboard?: KeyboardTypeOptions;
 	maxLength?: number;
@@ -61,11 +63,11 @@ interface TextFieldProps {
 	onSubmit?: () => void;
 }
 
-export function TextField({ label, value, onChange, req, hint, placeholder, keyboard, maxLength, disabled, multiline, secure, autoCapitalize, returnKeyType, onSubmit }: TextFieldProps) {
+export function TextField({ label, value, onChange, req, hint, error, placeholder, keyboard, maxLength, disabled, multiline, secure, autoCapitalize, returnKeyType, onSubmit }: TextFieldProps) {
 	const { colors } = useTheme();
 	const style = useInputStyle(disabled);
 	return (
-		<FieldShell label={label} req={req} hint={hint}>
+		<FieldShell label={label} req={req} hint={hint} error={error}>
 			<TextInput
 				value={value}
 				onChangeText={onChange}
@@ -81,7 +83,7 @@ export function TextField({ label, value, onChange, req, hint, placeholder, keyb
 				returnKeyType={returnKeyType ?? (multiline ? "default" : "done")}
 				onSubmitEditing={onSubmit}
 				accessibilityLabel={label}
-				style={[style, multiline && { minHeight: 80, paddingTop: 10, textAlignVertical: "top" }]}
+				style={[style, error ? { borderColor: colors.danger } : null, multiline && { minHeight: 80, paddingTop: 10, textAlignVertical: "top" }]}
 			/>
 		</FieldShell>
 	);
@@ -96,16 +98,17 @@ interface SelectFieldProps {
 	req?: boolean;
 	disabled?: boolean;
 	hint?: string;
+	error?: string;
 }
 
-export function SelectField({ label, value, onChange, options, placeholder, req, disabled, hint }: SelectFieldProps) {
+export function SelectField({ label, value, onChange, options, placeholder, req, disabled, hint, error }: SelectFieldProps) {
 	const { colors } = useTheme();
 	const [open, setOpen] = useState(false);
 	const style = useInputStyle(disabled);
 	const current = options.find(([v]) => String(v) === String(value));
 	return (
-		<FieldShell label={label} req={req} hint={hint}>
-			<Pressable accessibilityRole="button" accessibilityLabel={label} disabled={disabled} onPress={() => setOpen(true)} style={[style, styles.row]}>
+		<FieldShell label={label} req={req} hint={hint} error={error}>
+			<Pressable accessibilityRole="button" accessibilityLabel={label} disabled={disabled} onPress={() => setOpen(true)} style={[style, error ? { borderColor: colors.danger } : null, styles.row]}>
 				<AppText color={current ? "text" : "muted"} numberOfLines={1} style={{ flex: 1 }}>{current ? current[1] : placeholder ?? "Select"}</AppText>
 				<Icon name="down" size={16} color={colors.muted} />
 			</Pressable>

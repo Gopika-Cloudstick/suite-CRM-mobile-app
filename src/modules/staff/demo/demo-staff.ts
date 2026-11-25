@@ -1,12 +1,12 @@
 import type { PermissionMap, Role, Staff } from "../types/staff.types";
 
 export const demoStaff: Staff[] = [
-	{ id: "s1", name: "Priya Nair", role: "Sales", branch: "b1", active: true, phone: "9845011111" },
-	{ id: "s2", name: "Rahul Verma", role: "Sales", branch: "b1", active: true, phone: "9845022222" },
-	{ id: "s3", name: "Anita Joseph", role: "Tailor", branch: "b1", active: true, phone: "9845033333" },
-	{ id: "s4", name: "Karan Patel", role: "Branch manager", branch: "b1", active: true, phone: "9845000112" },
-	{ id: "s5", name: "Imran Sheikh", role: "Tailor", branch: "b1", active: true, phone: "9845044444" },
-	{ id: "s6", name: "Neha Kulkarni", role: "Sales", branch: "b2", active: false, phone: "9845055555" }
+	{ id: "s1", name: "Priya Nair", role: "Sales", branch: "b1", active: true, phone: "9845011111", email: "priya@urbanclub.in", code: "UC-S001", joined: "2024-04-01", maxDiscount: 5, password: "password123" },
+	{ id: "s2", name: "Rahul Verma", role: "Sales", branch: "b1", active: true, phone: "9845022222", email: "rahul@urbanclub.in", code: "UC-S002", joined: "2024-06-15", maxDiscount: 5, password: "password123" },
+	{ id: "s3", name: "Anita Joseph", role: "Tailor", branch: "b1", active: true, phone: "9845033333", email: "anita@urbanclub.in", code: "UC-S003", joined: "2023-11-20", maxDiscount: 0, password: "password123" },
+	{ id: "s4", name: "Karan Patel", role: "Branch manager", branch: "b1", active: true, phone: "9845000112", email: "karan@urbanclub.in", code: "UC-S004", joined: "2023-01-05", maxDiscount: 15, password: "password123" },
+	{ id: "s5", name: "Imran Sheikh", role: "Tailor", branch: "b1", active: true, phone: "9845044444", email: "imran@urbanclub.in", code: "UC-S005", joined: "2024-09-02", maxDiscount: 0, password: "password123" },
+	{ id: "s6", name: "Neha Kulkarni", role: "Sales", branch: "b2", active: false, phone: "9845055555", email: "neha@urbanclub.in", code: "UC-S006", joined: "2024-02-10", maxDiscount: 5, password: "password123" }
 ];
 
 export const demoRoles: Role[] = [

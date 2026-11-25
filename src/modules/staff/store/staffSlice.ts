@@ -1,7 +1,7 @@
 import { createSlice, type PayloadAction } from "@reduxjs/toolkit";
 
 import { buildDemoPermissions, demoRoles, demoStaff } from "../demo/demo-staff";
-import type { PermissionMap, Role, Staff } from "../types/staff.types";
+import type { PermissionMap, Role, Staff, StaffInput } from "../types/staff.types";
 
 interface StaffState {
 	staff: Staff[];
@@ -15,6 +15,21 @@ const staffSlice = createSlice({
 	name: "staff",
 	initialState,
 	reducers: {
+		addStaff(state, action: PayloadAction<Staff>) {
+			state.staff.push(action.payload);
+		},
+		updateStaff(state, action: PayloadAction<{ id: string } & Partial<StaffInput>>) {
+			const m = state.staff.find((x) => x.id === action.payload.id);
+			if (m) Object.assign(m, action.payload);
+		},
+		setStaffActive(state, action: PayloadAction<{ id: string; active: boolean }>) {
+			const m = state.staff.find((x) => x.id === action.payload.id);
+			if (m) m.active = action.payload.active;
+		},
+		setStaffPassword(state, action: PayloadAction<{ id: string; password: string }>) {
+			const m = state.staff.find((x) => x.id === action.payload.id);
+			if (m) m.password = action.payload.password;
+		},
 		toggleRole(state, action: PayloadAction<string>) {
 			const r = state.roles.find((x) => x.id === action.payload);
 			if (r) r.active = !r.active;
@@ -29,5 +44,5 @@ const staffSlice = createSlice({
 	}
 });
 
-export const { toggleRole, togglePerm } = staffSlice.actions;
+export const { addStaff, updateStaff, setStaffActive, setStaffPassword, toggleRole, togglePerm } = staffSlice.actions;
 export default staffSlice.reducer;

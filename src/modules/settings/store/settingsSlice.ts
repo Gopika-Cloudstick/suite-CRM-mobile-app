@@ -21,6 +21,7 @@ const initialState: SettingsState = {
 	theme: "system",
 	branchId: "b1",
 	user: "Karan Patel",
+	userId: "s4",
 	signedIn: false
 };
 
@@ -28,8 +29,13 @@ const settingsSlice = createSlice({
 	name: "settings",
 	initialState,
 	reducers: {
-		signIn(state) {
+		signIn(state, action: PayloadAction<{ userId: string; name: string }>) {
 			state.signedIn = true;
+			state.userId = action.payload.userId;
+			state.user = action.payload.name;
+		},
+		setUserName(state, action: PayloadAction<string>) {
+			state.user = action.payload;
 		},
 		signOut(state) {
 			state.signedIn = false;
@@ -46,5 +52,5 @@ const settingsSlice = createSlice({
 	}
 });
 
-export const { signIn, signOut, setTheme, setBranch, saveSettings } = settingsSlice.actions;
+export const { signIn, setUserName, signOut, setTheme, setBranch, saveSettings } = settingsSlice.actions;
 export default settingsSlice.reducer;

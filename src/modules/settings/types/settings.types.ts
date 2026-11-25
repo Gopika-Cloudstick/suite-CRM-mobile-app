@@ -21,5 +21,6 @@ export interface SettingsState extends AppSettings {
 	theme: ThemePref;
 	branchId: string;
 	user: string;
+	userId: string;
 	signedIn: boolean;
 }

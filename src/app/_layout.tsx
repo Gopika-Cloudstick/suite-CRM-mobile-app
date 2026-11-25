@@ -1,5 +1,7 @@
 import { Stack } from "expo-router";
 import { StatusBar } from "expo-status-bar";
+import * as SystemUI from "expo-system-ui";
+import { useEffect } from "react";
 import { Provider } from "react-redux";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { SafeAreaProvider } from "react-native-safe-area-context";
@@ -11,6 +13,9 @@ import { store } from "@/store";
 function Navigator() {
 	const { colors } = useTheme();
 	const signedIn = useAppSelector((s) => s.settings.signedIn);
+	// The window shows behind the Android navigation bar: match the login panel, then the app background.
+	const windowColor = signedIn ? colors.bg : colors.surface;
+	useEffect(() => { SystemUI.setBackgroundColorAsync(windowColor).catch(() => {}); }, [windowColor]);
 	return (
 		<>
 			<StatusBar style="light" />
