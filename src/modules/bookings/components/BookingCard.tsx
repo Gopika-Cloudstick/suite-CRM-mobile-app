@@ -1,3 +1,4 @@
+import { memo } from "react";
 import { Linking, Pressable, View } from "react-native";
 import { router } from "expo-router";
 
@@ -27,7 +28,7 @@ function Line({ icon, children, color }: { icon: IconName; children: React.React
 	);
 }
 
-export function BookingCard({ booking: b }: { booking: Booking }) {
+function BookingCardBase({ booking: b }: { booking: Booking }) {
 	const { colors } = useTheme();
 	const dispatch = useAppDispatch();
 	const cfg = useCfg();
@@ -78,3 +79,5 @@ export function BookingCard({ booking: b }: { booking: Booking }) {
 		</View>
 	);
 }
+
+export const BookingCard = memo(BookingCardBase);

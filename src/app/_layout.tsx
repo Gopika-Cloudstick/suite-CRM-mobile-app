@@ -2,6 +2,7 @@ import { Stack } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import * as SystemUI from "expo-system-ui";
 import { useEffect } from "react";
+import { View } from "react-native";
 import { Provider } from "react-redux";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { SafeAreaProvider } from "react-native-safe-area-context";
@@ -17,7 +18,7 @@ function Navigator() {
 	const windowColor = signedIn ? colors.bg : colors.surface;
 	useEffect(() => { SystemUI.setBackgroundColorAsync(windowColor).catch(() => {}); }, [windowColor]);
 	return (
-		<>
+		<View style={{ flex: 1, backgroundColor: windowColor }}>
 			<StatusBar style="light" />
 			<Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.bg } }}>
 				<Stack.Protected guard={!signedIn}>
@@ -27,7 +28,7 @@ function Navigator() {
 					<Stack.Screen name="(app)" />
 				</Stack.Protected>
 			</Stack>
-		</>
+		</View>
 	);
 }
 

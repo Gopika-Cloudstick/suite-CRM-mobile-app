@@ -18,7 +18,7 @@ const initialState: SettingsState = {
 	terms: "",
 	remindersOn: true,
 	paymentAlerts: true,
-	theme: "system",
+	theme: "light",
 	branchId: "b1",
 	user: "Karan Patel",
 	userId: "s4",

@@ -4,7 +4,7 @@ import { TabBar } from "@/common/components/layout/TabBar";
 
 export default function TabsLayout() {
 	return (
-		<Tabs tabBar={(props) => <TabBar {...props} />} screenOptions={{ headerShown: false }}>
+		<Tabs tabBar={(props) => <TabBar {...props} />} screenOptions={{ headerShown: false, freezeOnBlur: true }}>
 			<Tabs.Screen name="index" />
 			<Tabs.Screen name="bookings" />
 			<Tabs.Screen name="rentals" />

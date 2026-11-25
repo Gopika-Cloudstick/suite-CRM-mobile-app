@@ -73,7 +73,10 @@ export function Screen<T = never>({ title, root, right, pinned, bar, fab, list, 
 					stickyHeaderIndices={pinned ? [0] : undefined}
 					showsVerticalScrollIndicator={false}
 						onScroll={onScroll}
-						scrollEventThrottle={16}
+						scrollEventThrottle={32}
+					initialNumToRender={8}
+					maxToRenderPerBatch={6}
+					windowSize={7}
 					contentContainerStyle={{ paddingHorizontal: spacing.screenX, paddingBottom: barSpace, paddingTop: pinned ? 0 : spacing.s4 }}
 					ListHeaderComponent={<View>{pinned ? <View style={{ backgroundColor: colors.bg, marginHorizontal: -spacing.screenX, paddingHorizontal: spacing.screenX, paddingTop: 12, paddingBottom: 2, marginBottom: spacing.s3 }}>{pinned}</View> : null}{children}</View>}
 					ListEmptyComponent={list.empty as React.ReactElement}
@@ -101,10 +104,9 @@ export function Screen<T = never>({ title, root, right, pinned, bar, fab, list, 
 			) : null}
 			{fab ? (
 				<Animated.View style={{ position: "absolute", right: spacing.screenX, bottom: fabBottom, zIndex: 15, transform: root ? [{ translateY: slide }] : undefined }}>
-					<Pressable onPress={fab.onPress} accessibilityRole="button" accessibilityLabel={fab.label} style={[{ height: 52, paddingHorizontal: 20, borderRadius: 26, backgroundColor: colors.primary, flexDirection: "row", alignItems: "center", gap: 8, zIndex: 15 }, shadow("md")]}>
-					<Icon name="plus" size={16} color={colors.onPrimary} />
-					<AppText weight="bold" style={{ color: colors.onPrimary }}>{fab.label}</AppText>
-				</Pressable>
+					<Pressable onPress={fab.onPress} accessibilityRole="button" accessibilityLabel={fab.label} style={[{ width: 56, height: 56, borderRadius: 28, backgroundColor: colors.primary, alignItems: "center", justifyContent: "center", zIndex: 15 }, shadow("md")]}>
+						<Icon name="plus" size={24} color={colors.onPrimary} />
+					</Pressable>
 				</Animated.View>
 			) : null}
 			<Toast />
