@@ -23,7 +23,7 @@ export default function BranchDetailPage() {
 		<>
 			<Screen title={b.name} right={<Button icon="edit" variant="ghost" square accessibilityLabel="Edit" onPress={() => setEdit(true)} />}>
 				<Card title="Branch">
-					<KvList rows={[["Branch name", b.name], ["Branch code", b.code], ["City", b.city], ["Contact number", b.phone], ["Email", b.email], ["Tax / GST ID", b.gst], ["Security deposit", b.deposit ? b.depositPct + "% of rent" : "Off"], ["Branch manager", b.manager], ["Barcode prefix", b.prefix], ["Address", b.address]]} />
+					<KvList rows={[["Branch name", b.name], ["Branch code", b.code], ["City", b.city], ["Contact number", b.phone], ["Email", b.email], ["Tax / GST ID", b.gst], ["Security deposit", b.deposit ? b.depositPct + "% of rent" : "Off"], ["Barcode prefix", b.prefix], ["Address", b.address]]} />
 				</Card>
 				<View style={{ marginTop: 12 }}><Button label="Switch to this branch" block onPress={() => { dispatch(setBranch(b.id)); toast("Switched to " + b.name); }} /></View>
 			</Screen>

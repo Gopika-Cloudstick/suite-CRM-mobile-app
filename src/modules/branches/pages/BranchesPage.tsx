@@ -21,7 +21,7 @@ export default function BranchesPage() {
 				list={{
 					data: branches,
 					keyOf: (b) => b.id,
-					render: (b) => <ListItem leading={<IconTile name="building" size={36} />} title={b.name} subtitle={`${b.code} · ${b.city} · ${b.manager}`} right={current === b.id ? <Pill label="Current" color="success" /> : undefined} onPress={() => router.push({ pathname: "/branch/[id]", params: { id: b.id } })} />
+					render: (b) => <ListItem leading={<IconTile name="building" size={36} />} title={b.name} subtitle={`${b.code} · ${b.city}`} right={current === b.id ? <Pill label="Current" color="success" /> : undefined} onPress={() => router.push({ pathname: "/branch/[id]", params: { id: b.id } })} />
 				}}
 			/>
 			<BranchFormSheet visible={form} onClose={() => setForm(false)} />

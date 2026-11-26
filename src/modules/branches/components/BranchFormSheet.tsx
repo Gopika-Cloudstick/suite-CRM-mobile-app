@@ -15,21 +15,20 @@ interface Props {
 	onClose: () => void;
 }
 
-const blank = { name: "", code: "", city: "", phone: "", email: "", gst: "", dep: "yes", pct: "20", manager: "", address: "" };
+const blank = { name: "", code: "", city: "", phone: "", email: "", gst: "", dep: "yes", pct: "20", address: "" };
 
 export function BranchFormSheet({ visible, branch, onClose }: Props) {
 	const dispatch = useAppDispatch();
 	const count = useAppSelector((s) => s.branches.branches.length);
-	const staff = useAppSelector((s) => s.staff.staff);
 	const [f, setF] = useState(blank);
 	useOnOpen(visible, () => {
-		setF(branch ? { name: branch.name, code: branch.code, city: branch.city, phone: branch.phone, email: branch.email, gst: branch.gst, dep: branch.deposit ? "yes" : "no", pct: String(branch.depositPct), manager: branch.manager, address: branch.address } : blank);
+		setF(branch ? { name: branch.name, code: branch.code, city: branch.city, phone: branch.phone, email: branch.email, gst: branch.gst, dep: branch.deposit ? "yes" : "no", pct: String(branch.depositPct), address: branch.address } : blank);
 	});
 	const p = (k: keyof typeof blank) => (v: string) => setF((x) => ({ ...x, [k]: v }));
 
 	const save = () => {
 		if (!f.name.trim() || !f.code.trim()) return toast("Branch name and code are required");
-		dispatch(saveBranch({ id: branch?.id ?? "b" + (count + 1), prefix: branch?.prefix ?? "UC" + f.code[0].toUpperCase(), name: f.name, code: f.code.toUpperCase(), city: f.city, phone: f.phone, email: f.email, gst: f.gst, deposit: f.dep === "yes", depositPct: +f.pct || 0, manager: f.manager, address: f.address }));
+		dispatch(saveBranch({ id: branch?.id ?? "b" + (count + 1), prefix: branch?.prefix ?? "UC" + f.code[0].toUpperCase(), name: f.name, code: f.code.toUpperCase(), city: f.city, phone: f.phone, email: f.email, gst: f.gst, deposit: f.dep === "yes", depositPct: +f.pct || 0, address: f.address }));
 		onClose();
 		toast("Branch saved");
 	};
@@ -44,7 +43,6 @@ export function BranchFormSheet({ visible, branch, onClose }: Props) {
 			<TextField label="Tax / GST ID" autoCapitalize="characters" value={f.gst} onChange={p("gst")} />
 			<SelectField label="Security deposit" value={f.dep} onChange={p("dep")} options={[["yes", "On"], ["no", "Off"]]} />
 			{f.dep === "yes" ? <TextField label="Deposit (% of rent)" keyboard="decimal-pad" value={f.pct} onChange={p("pct")} /> : null}
-			<SelectField label="Branch manager" value={f.manager} onChange={p("manager")} options={staff.map((s) => [s.name, s.name])} placeholder="Select manager" />
 			<TextField label="Address" multiline value={f.address} onChange={p("address")} />
 			<Button label="Save" block onPress={save} />
 		</Sheet>

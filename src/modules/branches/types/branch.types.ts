@@ -8,7 +8,6 @@ export interface Branch {
 	gst: string;
 	deposit: boolean;
 	depositPct: number;
-	manager: string;
 	address: string;
 	prefix: string;
 }
