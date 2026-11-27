@@ -25,7 +25,7 @@ function Navigator() {
 					<Stack.Screen name="login" options={{ animation: "fade" }} />
 				</Stack.Protected>
 				<Stack.Protected guard={signedIn}>
-					<Stack.Screen name="(app)" />
+					<Stack.Screen name="(app)" options={{ animation: "fade" }} />
 				</Stack.Protected>
 			</Stack>
 		</View>
