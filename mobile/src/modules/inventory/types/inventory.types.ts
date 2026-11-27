@@ -23,6 +23,8 @@ export interface Garment {
 	bought: string;
 	hex: string;
 	acc: Accessory[];
+	/** Why the garment was retired, written when it was. */
+	retireReason?: string;
 }
 
 export interface GarmentFilters {

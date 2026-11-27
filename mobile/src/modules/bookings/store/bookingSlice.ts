@@ -91,13 +91,22 @@ const bookingSlice = createSlice({
 			if (b.items.every((i) => i.returnedAt)) {
 				const days = Math.max(0, Math.round((Date.parse(date) - Date.parse(b.ret)) / 864e5));
 				const fee = days * lateFeePerDay;
+				const dmg = b.damages.reduce((s, x) => s + x.repair + x.replace, 0);
 				b.status = "returned";
 				b.actual = date;
-				if (b.invoice) b.invoice.lateFee = fee;
+				// Charges are recovered from the security deposit first (the late fee, then the damage); only what the deposit
+				// cannot cover is added to the invoice, so nothing is charged twice. With no deposit, all of it goes on the invoice.
+				const held = b.deposit ? b.deposit.collected : 0;
+				const lateCovered = Math.min(held, fee);
+				const damageCovered = Math.min(held - lateCovered, dmg);
 				if (b.deposit) {
-					b.deposit.late = fee;
-					b.deposit.damage = b.damages.reduce((s, x) => s + x.repair + x.replace, 0);
+					b.deposit.late = lateCovered;
+					b.deposit.damage = damageCovered;
 					b.deposit.status = "collected";
+				}
+				if (b.invoice) {
+					b.invoice.lateFee = fee - lateCovered;
+					b.invoice.damage = dmg - damageCovered;
 				}
 				log(b, "All garments returned", by);
 			}

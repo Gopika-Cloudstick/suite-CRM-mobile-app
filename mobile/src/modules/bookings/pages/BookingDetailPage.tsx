@@ -7,6 +7,7 @@ import { AppText } from "@/common/components/ui/AppText";
 import { Avatar } from "@/common/components/ui/Avatar";
 import { Badge } from "@/common/components/ui/Badge";
 import { Button } from "@/common/components/ui/Button";
+import { HeaderAction } from "@/common/components/ui/HeaderAction";
 import { Card, Hero } from "@/common/components/ui/Card";
 import { Progress, Stepper } from "@/common/components/ui/Feedback";
 import { DateField, SelectField, TextField } from "@/common/components/ui/Fields";
@@ -117,7 +118,7 @@ export default function BookingDetailPage() {
 
 	return (
 		<>
-			<Screen title={b.id} bar={bar} right={<Button icon="dots" variant="ghost" square accessibilityLabel="Actions" onPress={() => setSheet("actions")} />}>
+			<Screen title={b.id} bar={bar} right={<HeaderAction icon="dots" label="Actions" onPress={() => setSheet("actions")} />}>
 				<Hero>
 					<Row>
 						<Avatar name={c.name} size={48} />
@@ -179,6 +180,7 @@ export default function BookingDetailPage() {
 								...(inv.discount ? [["Discount", "- " + money(inv.discount)] as [string, string]] : []),
 								[`Tax (${cfg.tax}%)`, money(inv.tax)],
 								...(inv.lateFee ? [["Late fee", money(inv.lateFee)] as [string, string]] : []),
+								...(inv.damage ? [["Damage charges", money(inv.damage)] as [string, string]] : []),
 								["Invoice total", money(tot), true],
 								["Paid", money(paid)],
 								["Balance", <AppText key="b" weight="semibold" color={bal ? "danger" : "success"}>{money(bal)}</AppText>]
@@ -223,10 +225,7 @@ export default function BookingDetailPage() {
 
 			<Sheet visible={sheet === "edit"} title="Edit booking" onClose={close}>
 				{b.status !== "delivered" ? (
-					<>
-						<DateField label="Pickup date" value={edit.pickup} onChange={(v) => setEdit((e) => ({ ...e, pickup: v }))} />
-						<DateField label="Pickup time" mode="time" value={edit.ptime} onChange={(v) => setEdit((e) => ({ ...e, ptime: v }))} />
-					</>
+					<DateField label="Pickup date" value={edit.pickup} onChange={(v) => setEdit((e) => ({ ...e, pickup: v }))} />
 				) : null}
 				<DateField label="Expected return" min={edit.pickup} value={edit.ret} onChange={(v) => setEdit((e) => ({ ...e, ret: v }))} />
 				<SelectField label="Sales person" value={edit.staff} onChange={(v) => setEdit((e) => ({ ...e, staff: v }))} options={staff.map((s) => [s.name, s.name])} />

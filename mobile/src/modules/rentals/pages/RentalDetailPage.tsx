@@ -125,17 +125,18 @@ export default function RentalDetailPage() {
 				{b.status === "returned" || b.status === "cancelled" ? (
 					<>
 						<Card title="Returned">
-							<KvList rows={[["Returned on", dfmt(b.actual)], ["Late fee", money(inv?.lateFee ?? 0)], ["Damage charges", money(b.damages.reduce((s, d) => s + d.repair + d.replace, 0))]]} />
+							<KvList rows={[["Returned on", dfmt(b.actual)], ["Late fee", money(b.deposit ? b.deposit.late + (inv?.lateFee ?? 0) : inv?.lateFee ?? 0)], ["Damage charges", money(b.damages.reduce((s, d) => s + d.repair + d.replace, 0))]]} />
 						</Card>
 						{b.handovers.some((h) => h.kind === "return") ? <HandoverCard booking={b} kind="return" /> : null}
 						{hasDep && b.deposit ? (() => {
 							const d = b.deposit;
 							const ded = d.late + d.damage;
-							const extra = Math.max(0, ded - d.collected);
+							// What the deposit could not cover was added to the invoice (extra due); the rest of the deposit goes back.
+							const extra = (inv?.lateFee ?? 0) + (inv?.damage ?? 0);
 							const refund = Math.max(0, d.collected - ded);
 							return (
 								<Card title="Deposit settlement">
-									<KvList rows={[["Collected", money(d.collected)], ["Deducted: late fee", money(d.late)], ["Deducted: damage", money(d.damage)], [extra ? "Extra due" : "Refund", money(extra || refund), true], ["Status", d.status === "settled" ? <Badge key="s" status="settled" /> : <Badge key="s" status="pending" label="Awaiting settlement" />]]} />
+									<KvList rows={[["Collected", money(d.collected)], ["Deducted: late fee", money(d.late)], ["Deducted: damage", money(d.damage)], ...(extra ? [["Extra due (added to the invoice)", money(extra)] as [string, string]] : []), ["Refund", money(refund), true], ["Status", d.status === "settled" ? <Badge key="s" status="settled" /> : <Badge key="s" status="pending" label="Awaiting settlement" />]]} />
 									{d.status !== "settled" ? <View style={{ marginTop: 10 }}><Button label="Settle deposit" block onPress={() => { dispatch(depositSettled({ id: b.id, by: user })); toast("Deposit settled"); }} /></View> : null}
 								</Card>
 							);

@@ -24,7 +24,7 @@ export const rentalOf = (b: Booking, garments: Garment[]) =>
 
 export const paidOf = (b: Booking) => (b.invoice ? b.invoice.payments.reduce((s, p) => s + p.amt, 0) : 0);
 
-export const invTotal = (b: Booking) => (b.invoice ? b.invoice.total + (b.invoice.lateFee ?? 0) : 0);
+export const invTotal = (b: Booking) => (b.invoice ? b.invoice.total + (b.invoice.lateFee ?? 0) + (b.invoice.damage ?? 0) : 0);
 
 export const balOf = (b: Booking) => (b.invoice && b.invoice.status !== "cancelled" ? Math.max(0, invTotal(b) - paidOf(b)) : 0);
 
@@ -53,7 +53,7 @@ export function stepsOf(b: Booking, garments: Garment[]) {
 	const invHint = inv ? (balOf(b) <= 0 && inv.total > 0 ? "Paid in full" : adv ? "Advance paid" : "Advance pending") : "Not billed";
 	const steps = [
 		{ label: "Booked", hint: "", done: true },
-		{ label: "Invoice & advance", hint: invHint, done: !!inv },
+		{ label: "Invoice", hint: invHint, done: !!inv },
 		...(altsOf(b).length ? [{ label: "Alterations", hint: pend ? `${pend} pending` : "All completed", done: pend === 0 || readyDone }] : []),
 		{ label: "Ready", hint: "", done: readyDone },
 		{ label: "Picked up", hint: "", done: del },

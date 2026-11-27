@@ -13,7 +13,7 @@ export const RANGE_MULT: Record<string, number> = { today: 1, "7d": 6, "30d": 24
 interface Props {
 	value: string;
 	onChange: (v: string) => void;
-	bleed?: boolean;
+	bleed?: boolean | number;
 }
 
 export function RangeChips({ value, onChange, bleed }: Props) {

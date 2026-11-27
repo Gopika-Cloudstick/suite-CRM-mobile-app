@@ -21,7 +21,7 @@ export function SearchBox({ value, onChangeText, placeholder, flat }: Props) {
 				onChangeText={onChangeText}
 				placeholder={placeholder}
 				placeholderTextColor={colors.muted}
-				style={{ flex: 1, minWidth: 0, height: sizes.control, color: colors.text, fontSize: 14 }}
+				style={{ flex: 1, minWidth: 0, height: sizes.control - 2, color: colors.text, fontSize: 14 }}
 				autoCorrect={false}
 				returnKeyType="search"
 				clearButtonMode="while-editing"

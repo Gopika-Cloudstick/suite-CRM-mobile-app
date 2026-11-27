@@ -5,7 +5,7 @@ import { SelectField, TextField } from "@/common/components/ui/Fields";
 import { Kv } from "@/common/components/ui/Kv";
 import { Flex, Row, Stack } from "@/common/components/ui/Rows";
 import { BANKS, DISCOUNT_REASONS, PAY_MODES } from "@/common/config/appConfig";
-import { useBranch, useCfg, useGarments } from "@/common/hooks/useLookups";
+import { useBranch, useCfg, useDiscountRights, useGarments } from "@/common/hooks/useLookups";
 import { money } from "@/common/utils/format";
 import { useAppSelector } from "@/store/hooks";
 import type { BookingDraft, DraftPayment } from "../../types/booking.types";
@@ -23,7 +23,8 @@ export function BillingStep({ draft, set }: Props) {
 	const branches = useAppSelector((s) => s.branches.branches);
 	const fallback = useBranch();
 	const branch = branches.find((b) => b.id === draft.branch) ?? fallback;
-	const t = nbTotals(draft, garments, cfg, branch);
+	const { limit } = useDiscountRights();
+	const t = nbTotals(draft, garments, cfg, branch, limit);
 	const payPatch = (i: number, p: Partial<DraftPayment>) => set("pays", draft.pays.map((x, k) => (k === i ? { ...x, ...p } : x)));
 
 	return (
@@ -32,9 +33,9 @@ export function BillingStep({ draft, set }: Props) {
 			<Card title="Booking billing & advance payment">
 				<Stack>
 					<SelectField label="Discount type" value={draft.discMode} onChange={(v) => set("discMode", v as BookingDraft["discMode"])} options={[["percent", "Percent (%)"], ["amount", "Amount (₹)"]]} />
-					<TextField label={`Discount ${draft.discMode === "percent" ? "(%)" : "(₹)"}`} keyboard="decimal-pad" placeholder="0" value={draft.disc} onChange={(v) => set("disc", v)} hint={`Your limit is ${cfg.discountLimit}%. Above the limit it is sent for approval and applies once approved`} />
-					<SelectField label="Discount reason category" value={draft.discCat} onChange={(v) => set("discCat", v)} options={DISCOUNT_REASONS} placeholder="Select a category" />
-					<TextField label="Discount reason" value={draft.discReason} onChange={(v) => set("discReason", v)} />
+					<TextField label={`Discount ${draft.discMode === "percent" ? "(%)" : "(₹)"}`} keyboard="decimal-pad" placeholder="0" value={draft.disc} onChange={(v) => set("disc", v)} hint={t.pend ? `${t.pend.pct}% is above your limit of ${limit}%. It is NOT taken off now: the booking is created at full price and the discount is sent for approval.` : `Your limit is ${limit}%. Above it the discount is sent for approval and applies once approved.`} />
+					<SelectField label="Discount reason category" req={t.want > 0} value={draft.discCat} onChange={(v) => set("discCat", v)} options={DISCOUNT_REASONS} placeholder="Select a category" />
+					<TextField label="Discount reason" req={t.want > 0} value={draft.discReason} onChange={(v) => set("discReason", v)} />
 					{cfg.deposit && branch.deposit ? <TextField label="Security deposit" keyboard="decimal-pad" placeholder={String(t.depDefault)} value={draft.deposit} onChange={(v) => set("deposit", v)} hint={`Leave empty for the default (${money(t.depDefault)})`} /> : null}
 				</Stack>
 			</Card>

@@ -1,0 +1,32 @@
+import type { SettingsState } from "@/modules/settings/types/settings.types";
+import type { Staff } from "@/modules/staff/types/staff.types";
+
+export const round2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
+
+/**
+ * The discount on a bill, before tax, the way the website works it out.
+ * - A percentage is taken off the subtotal (never more than 100%).
+ * - A fixed amount is what the customer saves in the end, tax included: it is divided by (1 + tax) to get the
+ *   amount taken off the subtotal. Either way it can never be more than the subtotal.
+ */
+export function resolveDiscount(sub: number, mode: "percent" | "amount", value: number, taxPct: number): number {
+	const v = Math.max(value, 0);
+	const raw = mode === "percent" ? (sub * Math.min(v, 100)) / 100 : v / (1 + taxPct / 100);
+	return round2(Math.min(raw, sub));
+}
+
+/** The same discount as a percentage of the subtotal (what the limit is compared with). */
+export const discountPct = (sub: number, amount: number) => (sub > 0 ? (amount / sub) * 100 : 0);
+
+const APPROVER_ROLES = ["Admin", "Branch manager"];
+
+/** Who is signed in, and what they may do with discounts. Admin has no limit; others have their own maximum. */
+export function discountRights(staff: Staff[], settings: SettingsState): { limit: number; canApprove: boolean; user: string } {
+	const me = staff.find((x) => x.id === settings.userId);
+	const role = me?.role ?? "";
+	return {
+		limit: role === "Admin" ? 100 : me?.maxDiscount ?? settings.discountLimit,
+		canApprove: APPROVER_ROLES.includes(role),
+		user: settings.user,
+	};
+}

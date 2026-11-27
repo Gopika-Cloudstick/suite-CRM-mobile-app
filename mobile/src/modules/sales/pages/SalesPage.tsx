@@ -57,7 +57,7 @@ export default function SalesPage() {
 						data: saleRows,
 						keyOf: (s) => s.id,
 						render: (s) => (
-							<ListItem title={`${s.id} · ${s.cust}`} subtitle={`${dfmt(s.date)} · ${s.staff} · ${s.mode}`} right={<><Badge status={s.status} /><AppText size="sm" weight="bold">{money(saleTotal(s))}</AppText></>} onPress={() => router.push({ pathname: "/sale/[id]", params: { id: s.id } })} />
+							<ListItem title={s.cust && s.cust !== "-" ? `${s.id} · ${s.cust}` : s.id} subtitle={`${dfmt(s.date)} · ${s.staff} · ${s.mode}`} right={<><Badge status={s.status} /><AppText size="sm" weight="bold">{money(saleTotal(s))}</AppText></>} onPress={() => router.push({ pathname: "/sale/[id]", params: { id: s.id } })} />
 						),
 						empty: <Empty text="No sales found" />
 					}}

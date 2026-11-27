@@ -2,17 +2,19 @@ import type { Branch } from "@/modules/branches/types/branch.types";
 import type { Garment } from "@/modules/inventory/types/inventory.types";
 import type { AppSettings } from "@/modules/settings/types/settings.types";
 import { TODAY, ID_RULES } from "@/common/config/appConfig";
+import { discountPct, resolveDiscount, round2 } from "@/common/utils/discount";
 import { money } from "@/common/utils/format";
 import type { BookingDraft } from "../types/booking.types";
 
 export const emptyCustomer = () => ({ id: "", phone: "", name: "", email: "", address: "", city: "", idType: "", idNo: "" });
 
-export const newDraft = (branch: string, pref: { phone?: string; name?: string; enquiry?: string } = {}): BookingDraft => ({
+// An enquiry being converted brings its event day (used as the pickup and return day, never a day in the past) and a note.
+export const newDraft = (branch: string, pref: { phone?: string; name?: string; enquiry?: string; notes?: string; event?: string } = {}): BookingDraft => ({
 	branch,
 	staff: "",
-	pickup: TODAY,
+	pickup: pref.event && pref.event >= TODAY ? pref.event : TODAY,
 	ptime: "",
-	ret: TODAY,
+	ret: pref.event && pref.event >= TODAY ? pref.event : TODAY,
 	items: [],
 	cust: { ...emptyCustomer(), phone: pref.phone ?? "", name: pref.name ?? "" },
 	discMode: "percent",
@@ -21,26 +23,35 @@ export const newDraft = (branch: string, pref: { phone?: string; name?: string; 
 	discReason: "",
 	deposit: "",
 	pays: [{ amt: "", mode: "cash", bank: "", ref: "" }],
-	notes: "",
+	notes: pref.notes ?? "",
 	enquiry: pref.enquiry ?? ""
 });
 
-export function nbTotals(d: BookingDraft, garments: Garment[], cfg: AppSettings, branch: Branch) {
+/**
+ * The amounts of a booking being created.
+ * `limit` is the discount (as a % of the subtotal) the signed-in person may give without approval. A discount above it is
+ * NOT taken off the bill: `d` stays 0, and `pend` carries what was asked for, so the booking is created at full price and
+ * the discount goes for approval, as on the website.
+ */
+export function nbTotals(d: BookingDraft, garments: Garment[], cfg: AppSettings, branch: Branch, limit: number = cfg.discountLimit) {
 	const g = (id: string) => garments.find((x) => x.id === id)!;
 	const rent = d.items.reduce((s, it) => s + g(it.gid).rent, 0);
 	const acc = d.items.reduce((s, it) => s + it.acc.reduce((a, id) => a + (g(it.gid).acc.find((x) => x.id === id)?.price ?? 0), 0), 0);
 	const sub = rent + acc;
-	const disc = d.discMode === "percent" ? (sub * (+d.disc || 0)) / 100 : Math.min(+d.disc || 0, sub);
-	const base = sub - disc;
-	const tax = Math.round(base * cfg.tax) / 100;
-	const total = base + tax;
-	const req = Math.round(total * cfg.advance) / 100;
+	const want = resolveDiscount(sub, d.discMode, +d.disc || 0, cfg.tax);
+	const over = discountPct(sub, want) > limit + 0.0001;
+	const disc = over ? 0 : want;
+	const base = round2(sub - disc);
+	const tax = round2((base * cfg.tax) / 100);
+	const total = round2(base + tax);
+	const req = round2((total * cfg.advance) / 100);
 	const paid = d.pays.reduce((s, p) => s + (+p.amt || 0), 0);
-	const depDefault = branch.deposit && cfg.deposit ? Math.round(rent * cfg.depositPct) / 100 : 0;
-	return { rent, acc, sub, d: disc, base, tax, total, req, paid, bal: Math.max(0, total - paid), depDefault };
+	// The security deposit is a share of the rent and accessories, before any discount or tax.
+	const depDefault = branch.deposit && cfg.deposit ? round2((sub * cfg.depositPct) / 100) : 0;
+	return { rent, acc, sub, want, d: disc, pend: over ? { pct: round2(discountPct(sub, want)), amount: want } : null, base, tax, total, req, paid, bal: Math.max(0, round2(total - paid)), depDefault };
 }
 
-export function checkStep(step: number, d: BookingDraft, garments: Garment[], cfg: AppSettings, branch: Branch): string {
+export function checkStep(step: number, d: BookingDraft, garments: Garment[], cfg: AppSettings, branch: Branch, limit: number = cfg.discountLimit): string {
 	if (step === 0) {
 		if (!d.branch) return "Select a branch";
 		if (!d.staff) return "Select a sales person";
@@ -68,8 +79,11 @@ export function checkStep(step: number, d: BookingDraft, garments: Garment[], cf
 		}
 	}
 	if (step === 3) {
-		const t = nbTotals(d, garments, cfg, branch);
-		if (t.d > 0 && !d.discCat) return "Select a discount reason category";
+		const t = nbTotals(d, garments, cfg, branch, limit);
+		if (d.discMode === "percent" && (+d.disc || 0) > 100) return "The discount cannot be more than 100%";
+		// Both the category and a written reason are needed for any discount, including one that goes for approval.
+		if (t.want > 0 && !d.discCat) return "Select a discount reason category";
+		if (t.want > 0 && !d.discReason.trim()) return "Enter the reason for the discount";
 		if (d.pays.some((p) => +p.amt > 0 && p.mode !== "cash" && !p.bank)) return "Select the bank for each card, UPI or bank transfer payment (or change the mode to cash)";
 		if (t.paid > t.total) return "Payments exceed the total to pay";
 		if (cfg.enforceAdvance && t.paid < t.req) return "Collect at least the required advance of " + money(t.req);

@@ -70,7 +70,7 @@ export default function GarmentDetailPage() {
 					<Button label="Retire garment" variant="danger" block disabled={g.status === "retired"} onPress={() => setRetire(true)} />
 				</View>
 			</Screen>
-			<ReasonSheet visible={retire} title="Retire garment" text="Retired garments cannot be booked." label="Retire" onClose={() => setRetire(false)} onConfirm={() => { dispatch(setGarmentStatus({ id: g.id, status: "retired" })); setRetire(false); toast("Garment retired"); }} />
+			<ReasonSheet visible={retire} title="Retire garment" text="Retired garments cannot be booked." label="Retire" onClose={() => setRetire(false)} onConfirm={(reason) => { dispatch(setGarmentStatus({ id: g.id, status: "retired", reason })); setRetire(false); toast("Garment retired"); }} />
 		</>
 	);
 }

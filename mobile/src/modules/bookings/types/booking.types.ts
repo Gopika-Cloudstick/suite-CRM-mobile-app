@@ -36,7 +36,9 @@ export interface Invoice {
 	advance: number;
 	date: string;
 	payments: Payment[];
+	/** Late fee and damage charges added to the invoice. When a security deposit covers them they are not added here; only what the deposit could not cover is. */
 	lateFee?: number;
+	damage?: number;
 }
 
 export interface Deposit {

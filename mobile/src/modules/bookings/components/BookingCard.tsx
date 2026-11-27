@@ -1,22 +1,23 @@
 import { memo } from "react";
-import { Linking, Pressable, View } from "react-native";
+import { Pressable, View } from "react-native";
 import { router } from "expo-router";
 
 import { AppText } from "@/common/components/ui/AppText";
 import { Avatar } from "@/common/components/ui/Avatar";
-import { Badge } from "@/common/components/ui/Badge";
+import { Badge, Pill } from "@/common/components/ui/Badge";
 import { Button } from "@/common/components/ui/Button";
 import { Icon, type IconName } from "@/common/components/ui/Icon";
 import { useCfg, useCustomers } from "@/common/hooks/useLookups";
 import { useTheme } from "@/common/theme/ThemeProvider";
 import { shadow } from "@/common/theme/shadows";
 import { radius } from "@/common/theme/tokens";
-import { daysBetween, dayWord, dfmt, money, plural } from "@/common/utils/format";
+import type { ColorName } from "@/common/theme/tokens";
+import { daysBetween, dayWord, dshort, money, plural, tfmt } from "@/common/utils/format";
 import { toast } from "@/common/utils/toast";
 import { useAppDispatch, useAppSelector } from "@/store/hooks";
 import { markReady } from "../store/bookingThunks";
 import type { Booking } from "../types/booking.types";
-import { balOf, effStatus, invTotal, lateOf, paidOf, rentalOf } from "../utils/bookingMath";
+import { balOf, effStatus, invTotal, lateOf, rentalOf } from "../utils/bookingMath";
 
 function Line({ icon, children, color }: { icon: IconName; children: React.ReactNode; color?: string }) {
 	const { colors } = useTheme();
@@ -24,6 +25,15 @@ function Line({ icon, children, color }: { icon: IconName; children: React.React
 		<View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
 			<Icon name={icon} size={16} color={color ?? colors.muted} />
 			<View style={{ flex: 1, flexDirection: "row", flexWrap: "wrap", gap: 4 }}>{children}</View>
+		</View>
+	);
+}
+
+function Cell({ label, value, color }: { label: string; value: string; color?: ColorName }) {
+	return (
+		<View style={{ flex: 1, minWidth: 0 }}>
+			<AppText size="xs" color="muted" numberOfLines={1}>{label}</AppText>
+			<AppText size="md" weight="semibold" mono numberOfLines={1} style={{ marginTop: 2 }} color={color}>{value}</AppText>
 		</View>
 	);
 }
@@ -49,22 +59,33 @@ function BookingCardBase({ booking: b }: { booking: Booking }) {
 		: <Button label="Returned" icon="check" variant="tonal" flex={1.3} />;
 
 	return (
-		<View style={[{ backgroundColor: colors.surface, borderColor: colors.border, borderWidth: 1, borderRadius: radius.lg, padding: 16, gap: 14 }, shadow("sm")]}>
+		<View style={[{ backgroundColor: colors.surface, borderColor: colors.border, borderWidth: 1, borderRadius: radius.lg, padding: 16, gap: 12 }, shadow("sm")]}>
 			<Pressable onPress={open} accessibilityRole="button" style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
 				<Avatar name={cust.name} />
 				<View style={{ flex: 1 }}>
 					<AppText size="lg" weight="bold" numberOfLines={1}>{cust.name}</AppText>
-					<AppText size="sm" color="muted" mono>{b.id} · {plural(b.items.length, "item")}{b.bulk ? " · Bulk" : ""}</AppText>
+					<AppText size="sm" color="muted" mono numberOfLines={1}>{cust.phone}</AppText>
+					<View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+						<AppText size="sm" color="muted" mono>{b.id} · {plural(b.items.length, "item")}</AppText>
+						{b.bulk ? <Pill label="Bulk" color="primary" /> : null}
+					</View>
 				</View>
 				<Badge status={effStatus(b, cfg)} />
 			</Pressable>
-			<View style={{ gap: 8 }}>
-				<Line icon="bag"><AppText size="md">Pickup </AppText><AppText size="md" weight="semibold">{dayWord(b.pickup, b.ptime)}</AppText></Line>
-				<Line icon="undo"><AppText size="md">Return </AppText><AppText size="md" weight="semibold">{dfmt(b.ret)}</AppText><AppText size="md" color="muted"> ({plural(days, "day")})</AppText></Line>
-				<Line icon="wallet">
-					<AppText size="md" weight="semibold" mono>{b.status === "cancelled" ? `${money(total)} total` : bal > 0 ? `${money(total)} total ·` : `${money(paidOf(b) || total)} paid`}</AppText>
-					{bal > 0 && b.status !== "cancelled" ? <AppText size="md" weight="semibold" color="warningText">{money(bal)} left to pay</AppText> : null}
-				</Line>
+			<View style={{ gap: 10 }}>
+				{/* Two fixed rows of three, so every card has the same shape and nothing stacks into a long list. */}
+				<View style={{ flexDirection: "row", gap: 12 }}>
+					<Cell label={b.ptime ? `Pickup · ${tfmt(b.ptime)}` : "Pickup"} value={dayWord(b.pickup)} />
+					<Cell label={`Return · ${days}d`} value={dshort(b.ret)} />
+					<Cell label="Booked" value={dshort(b.booked)} />
+				</View>
+				<View style={{ flexDirection: "row", gap: 12 }}>
+					<Cell label={b.status === "cancelled" ? "Rental" : "Total"} value={money(total)} />
+					<Cell label="Advance" value={b.invoice && b.invoice.status !== "cancelled" ? money(b.invoice.advance) : "-"} />
+					{b.invoice && b.invoice.status !== "cancelled"
+						? <Cell label={b.invoice.no} value={bal > 0 ? `${money(bal)} due` : "Paid"} color={bal > 0 ? "warningText" : "success"} />
+						: <Cell label="Invoice" value="None" />}
+				</View>
 				{L.days ? (
 					<Line icon="alert" color={colors.statusOverdue}>
 						<AppText size="md" weight="bold" color="statusOverdue">{plural(L.days, "day")} late · {money(L.fee)} late fee</AppText>
@@ -72,7 +93,6 @@ function BookingCardBase({ booking: b }: { booking: Booking }) {
 				) : null}
 			</View>
 			<View style={{ flexDirection: "row", gap: 8 }}>
-				<Button icon="phone" variant="ghost" square accessibilityLabel={`Call ${cust.name}`} onPress={() => Linking.openURL(`tel:${cust.phone}`).catch(() => toast("Cannot place a call on this device"))} />
 				<Button label="Details" variant="ghost" flex={1} onPress={open} />
 				{action}
 			</View>

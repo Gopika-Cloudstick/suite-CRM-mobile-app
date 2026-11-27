@@ -1,7 +1,7 @@
 import { Stack } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import * as SystemUI from "expo-system-ui";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { View } from "react-native";
 import { Provider } from "react-redux";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
@@ -10,6 +10,7 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 import { ThemeProvider, useTheme } from "@/common/theme/ThemeProvider";
 import { useAppSelector } from "@/store/hooks";
 import { store } from "@/store";
+import { restoreAccounts } from "@/store/persist";
 
 function Navigator() {
 	const { colors } = useTheme();
@@ -33,6 +34,13 @@ function Navigator() {
 }
 
 export default function RootLayout() {
+	// Hold the first screen until the accounts saved on this device are loaded, so sign-in always
+	// checks the latest password (never the built-in demo one).
+	const [ready, setReady] = useState(false);
+	useEffect(() => {
+		restoreAccounts().finally(() => setReady(true));
+	}, []);
+	if (!ready) return <View style={{ flex: 1, backgroundColor: "#1c2541" }} />;
 	return (
 		<GestureHandlerRootView style={{ flex: 1 }}>
 			<SafeAreaProvider>

@@ -1,12 +1,14 @@
-import { Animated, FlatList, KeyboardAvoidingView, Platform, Pressable, ScrollView, View } from "react-native";
+import { Animated, FlatList, KeyboardAvoidingView, Platform, Pressable, RefreshControl, ScrollView, View } from "react-native";
+import * as Haptics from "expo-haptics";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { router } from "expo-router";
-import type { ReactNode } from "react";
+import { useIsFocused, useRoute } from "expo-router";
+import { useCallback, useLayoutEffect, useState, type ReactNode } from "react";
+import { GestureDetector, type usePanGesture } from "react-native-gesture-handler";
 
-import { AppText } from "@/common/components/ui/AppText";
 import { Icon } from "@/common/components/ui/Icon";
 import { Toast } from "@/common/components/ui/Toast";
 import { tabBarHidden, useTabBarScroll } from "@/common/hooks/useTabBarScroll";
+import { registerRootHeader, setHeader } from "@/common/utils/header";
 import { useTheme } from "@/common/theme/ThemeProvider";
 import { shadow } from "@/common/theme/shadows";
 import { sizes, spacing } from "@/common/theme/tokens";
@@ -24,45 +26,71 @@ export interface ListSpec<T> {
 	empty?: ReactNode;
 }
 
+// Sideways swipe between sub-pages of the screen (see useSwipeTabs). The gesture covers the whole screen; the
+// screen draws the pages itself, so nothing here moves.
+export interface SwipeSpec {
+	gesture: ReturnType<typeof usePanGesture>;
+}
+
 interface Props<T> {
 	title: string;
 	root?: boolean;
 	right?: ReactNode;
 	pinned?: ReactNode;
+	// Fixed block above the scrolling body (tabs, search). Unlike `pinned` it never scrolls and never slides with a swipe.
+	top?: ReactNode;
+	swipe?: SwipeSpec;
+	// Pull down to refresh. Runs when the list is pulled past the top; the spinner stays until it finishes (and for at
+	// least a moment, so the pull never looks like it did nothing). Left out, the screen still reacts to the pull; pass
+	// the real reload here once a server is behind it. Off by default on screens with a bottom action bar (forms and
+	// wizards), where an accidental pull would be more annoying than useful; `refresh={false}` turns it off anywhere.
+	onRefresh?: () => void | Promise<void>;
+	refresh?: boolean;
+	// Height of anything drawn over the top of the scroller (a pinned header above the pager). The spinner is drawn
+	// at the top of the scroller, so without this it would appear underneath that header and never be seen.
+	refreshOffset?: number;
 	bar?: ReactNode;
 	fab?: Fab;
 	list?: ListSpec<T>;
 	children?: ReactNode;
 }
 
-export function Screen<T = never>({ title, root, right, pinned, bar, fab, list, children }: Props<T>) {
+const MIN_REFRESH_MS = 700;
+
+export function Screen<T = never>({ title, root, right, pinned, top, swipe, onRefresh, refresh, refreshOffset, bar, fab, list, children }: Props<T>) {
 	const { colors } = useTheme();
 	const insets = useSafeAreaInsets();
 	const tabSpace = root ? sizes.tabbar + insets.bottom + spacing.s5 : spacing.s6 + insets.bottom;
 	const barSpace = bar ? 104 + insets.bottom : tabSpace;
 	const onScroll = useTabBarScroll(!!root);
+	const focused = useIsFocused();
+	const routeName = useRoute().name;
+	const canRefresh = refresh ?? !bar;
+	const [refreshing, setRefreshing] = useState(false);
+	const pull = useCallback(async () => {
+		setRefreshing(true);
+		try { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {}); } catch { /* haptics are optional */ }
+		try {
+			await Promise.all([Promise.resolve(onRefresh?.()), new Promise((done) => setTimeout(done, MIN_REFRESH_MS))]);
+		} finally {
+			setRefreshing(false);
+		}
+	}, [onRefresh]);
+	const refreshControl = canRefresh ? (
+		<RefreshControl refreshing={refreshing} onRefresh={pull} tintColor={colors.primary} colors={[colors.primary]} progressBackgroundColor={colors.surface} progressViewOffset={refreshOffset} />
+	) : undefined;
+	// Publish title/actions to the fixed header above the navigator while this screen is in front.
+	useLayoutEffect(() => {
+		const h = { title, root: !!root, right, route: routeName };
+		if (focused) setHeader(h);
+		else if (root) registerRootHeader(h);
+	});
 	const slide = tabBarHidden.interpolate({ inputRange: [0, 1], outputRange: [0, sizes.tabbar] });
 	const fabBottom = root ? sizes.tabbar + insets.bottom + 28 : insets.bottom + 28;
 
 	return (
 		<KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={{ flex: 1, backgroundColor: colors.bg }}>
-			<View style={{ paddingTop: insets.top, backgroundColor: colors.header }}>
-				<View style={{ flexDirection: "row", alignItems: "center", gap: spacing.s2, paddingHorizontal: spacing.screenX, minHeight: sizes.header }}>
-					{root ? null : (
-						<Pressable onPress={() => (router.canGoBack() ? router.back() : router.replace("/"))} accessibilityRole="button" accessibilityLabel="Back" style={{ width: sizes.control, height: sizes.control, marginLeft: -12, alignItems: "center", justifyContent: "center" }}>
-							<Icon name="back" color={colors.onHeader} />
-						</Pressable>
-					)}
-					<AppText size="xl" weight="bold" numberOfLines={1} style={{ flex: 1, color: colors.onHeader }}>{title}</AppText>
-					{right}
-					{root ? (
-						<Pressable onPress={() => router.push("/reminders")} accessibilityRole="button" accessibilityLabel="Reminders" style={{ width: sizes.control, height: sizes.control, marginRight: -8, alignItems: "center", justifyContent: "center" }}>
-							<Icon name="bell" color={colors.onHeader} />
-							<View style={{ position: "absolute", top: 9, right: 10, width: 9, height: 9, borderRadius: 5, backgroundColor: colors.danger, borderWidth: 2, borderColor: colors.header }} />
-						</Pressable>
-					) : null}
-				</View>
-			</View>
+			<SwipeBody swipe={swipe} top={top ? <View style={{ backgroundColor: colors.bg, paddingHorizontal: spacing.screenX, paddingTop: 12 }}>{top}</View> : null}>
 			{list ? (
 				<FlatList
 					data={list.data}
@@ -70,6 +98,7 @@ export function Screen<T = never>({ title, root, right, pinned, bar, fab, list, 
 					renderItem={({ item }) => <View style={{ marginBottom: list.gap ?? spacing.s3 }}>{list.render(item)}</View>}
 					keyboardShouldPersistTaps="handled"
 					keyboardDismissMode="on-drag"
+					refreshControl={refreshControl}
 					stickyHeaderIndices={pinned ? [0] : undefined}
 					showsVerticalScrollIndicator={false}
 						onScroll={onScroll}
@@ -78,13 +107,14 @@ export function Screen<T = never>({ title, root, right, pinned, bar, fab, list, 
 					maxToRenderPerBatch={6}
 					windowSize={7}
 					contentContainerStyle={{ paddingHorizontal: spacing.screenX, paddingBottom: barSpace, paddingTop: pinned ? 0 : spacing.s4 }}
-					ListHeaderComponent={<View>{pinned ? <View style={{ backgroundColor: colors.bg, marginHorizontal: -spacing.screenX, paddingHorizontal: spacing.screenX, paddingTop: 12, paddingBottom: 2, marginBottom: spacing.s3 }}>{pinned}</View> : null}{children}</View>}
+					ListHeaderComponent={<View>{pinned ? <View style={{ backgroundColor: colors.bg, marginHorizontal: -spacing.screenX, paddingHorizontal: spacing.screenX, paddingTop: 12, paddingBottom: spacing.s3 }}>{pinned}</View> : null}{children}</View>}
 					ListEmptyComponent={list.empty as React.ReactElement}
 				/>
 			) : (
 				<ScrollView
 					keyboardShouldPersistTaps="handled"
 					keyboardDismissMode="on-drag"
+					refreshControl={refreshControl}
 					stickyHeaderIndices={pinned ? [0] : undefined}
 					showsVerticalScrollIndicator={false}
 						onScroll={onScroll}
@@ -92,11 +122,12 @@ export function Screen<T = never>({ title, root, right, pinned, bar, fab, list, 
 					contentContainerStyle={{ paddingHorizontal: spacing.screenX, paddingBottom: barSpace, paddingTop: pinned ? 0 : spacing.s4 }}
 				>
 					{pinned ? (
-						<View style={{ backgroundColor: colors.bg, marginHorizontal: -spacing.screenX, paddingHorizontal: spacing.screenX, paddingTop: 12, paddingBottom: 2, marginBottom: spacing.s3 }}>{pinned}</View>
+						<View style={{ backgroundColor: colors.bg, marginHorizontal: -spacing.screenX, paddingHorizontal: spacing.screenX, paddingTop: 12, paddingBottom: spacing.s3 }}>{pinned}</View>
 					) : null}
 					<View>{children}</View>
 				</ScrollView>
 			)}
+			</SwipeBody>
 			{bar ? (
 				<View style={{ position: "absolute", left: 0, right: 0, bottom: 0, flexDirection: "row", gap: 8, paddingHorizontal: 16, paddingTop: 12, paddingBottom: Math.max(insets.bottom, 12) + 8, backgroundColor: colors.surface, borderTopWidth: 1, borderTopColor: colors.border }}>
 					{bar}
@@ -111,5 +142,18 @@ export function Screen<T = never>({ title, root, right, pinned, bar, fab, list, 
 			) : null}
 			<Toast />
 		</KeyboardAvoidingView>
+	);
+}
+
+// The page body, optionally draggable sideways. Without `swipe` it adds nothing around the list.
+function SwipeBody({ swipe, top, children }: { swipe?: SwipeSpec; top?: ReactNode; children: ReactNode }) {
+	if (!swipe) return <>{top}{children}</>;
+	return (
+		<GestureDetector gesture={swipe.gesture}>
+			<View style={{ flex: 1 }}>
+				{top}
+				{children}
+			</View>
+		</GestureDetector>
 	);
 }

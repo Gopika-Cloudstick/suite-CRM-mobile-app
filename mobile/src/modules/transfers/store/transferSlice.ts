@@ -16,11 +16,12 @@ const transferSlice = createSlice({
 		addTransfer(state, action: PayloadAction<Transfer>) {
 			state.transfers.unshift(action.payload);
 		},
-		setTransferStatus(state, action: PayloadAction<{ id: string; status: Transfer["status"]; returned?: string }>) {
+		setTransferStatus(state, action: PayloadAction<{ id: string; status: Transfer["status"]; returned?: string; note?: string }>) {
 			const t = state.transfers.find((x) => x.id === action.payload.id);
 			if (!t) return;
 			t.status = action.payload.status;
 			if (action.payload.returned) t.returned = action.payload.returned;
+			if (action.payload.note !== undefined) t.note = action.payload.note;
 		}
 	}
 });

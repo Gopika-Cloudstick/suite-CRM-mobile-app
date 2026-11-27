@@ -57,7 +57,10 @@ export function DeliverSheet({ booking: b, visible, onClose }: Props) {
 
 	const confirm = () => {
 		if (left) return toast("Check every garment before delivering");
-		dispatch(deliverBooking(b.id, depNeed ? +dep || b.deposit!.required : null));
+		// The full security deposit is collected before handover; a part payment is not accepted.
+		const deposit = depNeed ? +dep || b.deposit!.required : null;
+		if (deposit !== null && deposit < b.deposit!.required) return toast("Collect the full security deposit of " + money(b.deposit!.required));
+		dispatch(deliverBooking(b.id, deposit));
 		onClose();
 		toast(b.id + " delivered");
 	};

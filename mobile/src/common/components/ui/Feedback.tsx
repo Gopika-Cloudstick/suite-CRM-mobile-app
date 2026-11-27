@@ -38,14 +38,14 @@ interface NoteProps {
 export function Note({ color, icon, title, text, action, onPress, chevron }: NoteProps) {
 	const { colors } = useTheme();
 	const body = (
-		<View style={{ flexDirection: "row", alignItems: "center", gap: 12, padding: 14, paddingLeft: 16, borderRadius: radius.lg, backgroundColor: colors[color] + "1a", borderWidth: 1, borderColor: colors[color] + "4d", marginBottom: spacing.s3 }}>
+		<View style={{ flexDirection: "row", alignItems: action ? "flex-start" : "center", gap: 12, padding: 14, paddingLeft: 16, borderRadius: radius.lg, backgroundColor: colors[color] + "1a", borderWidth: 1, borderColor: colors[color] + "4d", marginBottom: spacing.s3 }}>
 			<View style={{ width: 40, height: 40, borderRadius: 20, alignItems: "center", justifyContent: "center", backgroundColor: colors[color] + "29" }}>
 				<Icon name={icon} size={20} color={colors[color]} />
 			</View>
-			<View style={{ flex: 1 }}>
+			<View style={{ flex: 1, minWidth: 0, gap: 2 }}>
 				<AppText weight="bold" style={{ color: colors[color] }}>{title}</AppText>
 				<AppText size="sm" color="muted">{text}</AppText>
-				{action}
+				{action ? <View style={{ marginTop: spacing.s3, alignSelf: "stretch" }}>{action}</View> : null}
 			</View>
 			{chevron ? <Icon name="chevron" size={16} color={colors.muted} /> : null}
 		</View>
@@ -97,13 +97,15 @@ export function Stepper({ steps, current }: { steps: StepItem[]; current: number
 				const bg = s.done ? colors.success : now ? colors.primary : colors.surface;
 				const fg = s.done ? colors.surface : now ? colors.onPrimary : colors.muted;
 				return (
-					<View key={s.label} style={{ flex: 1, alignItems: "center", paddingHorizontal: 2 }}>
+					// Equal columns with no inner padding and a minimum width of zero, so a long label wraps inside its own
+					// column instead of pushing into its neighbour.
+					<View key={s.label} style={{ flex: 1, minWidth: 0, alignItems: "center" }}>
 						{i > 0 ? <View style={{ position: "absolute", top: 13, left: "-50%", width: "100%", height: 2, backgroundColor: s.done ? colors.success : colors.border }} /> : null}
-						<View style={{ width: 28, height: 28, borderRadius: 14, borderWidth: 2, borderColor: s.done ? colors.success : now ? colors.primary : colors.border, backgroundColor: bg, alignItems: "center", justifyContent: "center", marginBottom: 4 }}>
+						<View style={{ zIndex: 1, width: 28, height: 28, borderRadius: 14, borderWidth: 2, borderColor: s.done ? colors.success : now ? colors.primary : colors.border, backgroundColor: bg, alignItems: "center", justifyContent: "center", marginBottom: 6 }}>
 							<AppText size="md" weight="bold" style={{ color: fg }}>{s.done ? "✓" : String(i + 1)}</AppText>
 						</View>
-						<AppText size="xs" weight={now ? "bold" : "semibold"} color={s.done || now ? "text" : "muted"} align="center">{s.label}</AppText>
-						{s.hint ? <AppText size="xxs" color="muted" align="center">{s.hint}</AppText> : null}
+						<AppText weight={now ? "bold" : "semibold"} color={s.done || now ? "text" : "muted"} align="center" style={{ fontSize: 10, lineHeight: 13 }}>{s.label}</AppText>
+						{s.hint ? <AppText color="muted" align="center" style={{ fontSize: 9, lineHeight: 12, marginTop: 1 }}>{s.hint}</AppText> : null}
 					</View>
 				);
 			})}

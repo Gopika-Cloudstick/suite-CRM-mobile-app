@@ -6,7 +6,7 @@ import { Screen } from "@/common/components/layout/Screen";
 import { AppText } from "@/common/components/ui/AppText";
 import { Button } from "@/common/components/ui/Button";
 import { Banner } from "@/common/components/ui/Feedback";
-import { useBranch, useCfg, useCustomers, useGarments } from "@/common/hooks/useLookups";
+import { useBranch, useCfg, useCustomers, useDiscountRights, useGarments } from "@/common/hooks/useLookups";
 import { useTheme } from "@/common/theme/ThemeProvider";
 import { toast } from "@/common/utils/toast";
 import { useAppDispatch, useAppSelector } from "@/store/hooks";
@@ -29,10 +29,10 @@ export default function NewBookingPage() {
 	const customers = useCustomers();
 	const branches = useAppSelector((s) => s.branches.branches);
 	const current = useBranch();
-	const params = useLocalSearchParams<{ garment?: string; customer?: string; phone?: string; name?: string; enquiry?: string }>();
+	const params = useLocalSearchParams<{ garment?: string; customer?: string; phone?: string; name?: string; enquiry?: string; notes?: string; event?: string }>();
 
 	const [draft, setDraft] = useState<BookingDraft>(() => {
-		const d = newDraft(current.id, { phone: params.phone, name: params.name, enquiry: params.enquiry });
+		const d = newDraft(current.id, { phone: params.phone, name: params.name, enquiry: params.enquiry, notes: params.notes, event: params.event });
 		if (params.garment) d.items = [{ gid: params.garment, acc: [], alt: { on: false, loc: "", req: "", desc: "", tailor: "", due: "" } }];
 		const c = params.customer ? customers.find((x) => x.id === params.customer) : undefined;
 		if (c) d.cust = { id: c.id, phone: c.phone, name: c.name, email: c.email, address: c.address, city: c.city, idType: c.idType, idNo: c.idNo };
@@ -43,7 +43,8 @@ export default function NewBookingPage() {
 
 	const set = <K extends keyof BookingDraft>(k: K, v: BookingDraft[K]) => setDraft((d) => ({ ...d, [k]: v }));
 	const branch = branches.find((b) => b.id === draft.branch) ?? current;
-	const check = (s: number) => checkStep(s, draft, garments, cfg, branch);
+	const { limit } = useDiscountRights();
+	const check = (s: number) => checkStep(s, draft, garments, cfg, branch, limit);
 
 	const goTo = (i: number) => {
 		for (let s = step; s < i; s++) { const m = check(s); if (m) return toast(m); }
@@ -55,9 +56,9 @@ export default function NewBookingPage() {
 
 	const save = () => {
 		for (let s = 0; s < 4; s++) { const m = check(s); if (m) { setStep(s); return toast(m); } }
-		const t = nbTotals(draft, garments, cfg, branch);
+		const t = nbTotals(draft, garments, cfg, branch, limit);
 		const id = dispatch(createBooking(draft));
-		toast(t.d > (t.sub * cfg.discountLimit) / 100 ? `Booking ${id} created. The discount waits for approval.` : `Booking ${id} created`);
+		toast(t.pend ? `Booking ${id} created at full price. The ${t.pend.pct}% discount is waiting for approval.` : `Booking ${id} created`);
 		router.replace({ pathname: "/booking/[id]", params: { id } });
 	};
 
@@ -71,11 +72,11 @@ export default function NewBookingPage() {
 				</>
 			}
 		>
-			<View style={{ flexDirection: "row", gap: 6, marginBottom: 12 }}>
+			<View style={{ flexDirection: "row", gap: 6, marginBottom: 4 }}>
 				{STEPS.map((l, i) => {
 					const done = i < reached || i < step;
 					return (
-						<Pressable key={l} onPress={() => goTo(i)} accessibilityRole="button" style={{ flex: 1, minHeight: 44, paddingTop: 8, borderTopWidth: 4, borderTopColor: i === step ? colors.primary : done ? colors.success : colors.border }}>
+						<Pressable key={l} onPress={() => goTo(i)} accessibilityRole="button" style={{ flex: 1, minHeight: 36, paddingTop: 8, borderTopWidth: 4, borderTopColor: i === step ? colors.primary : done ? colors.success : colors.border }}>
 							<AppText size="xs" weight="bold" align="center" color={i === step || done ? "text" : "muted"}>{i + 1}. {l}</AppText>
 						</Pressable>
 					);

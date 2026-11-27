@@ -15,9 +15,16 @@ const inventorySlice = createSlice({
 	name: "inventory",
 	initialState,
 	reducers: {
-		setGarmentStatus(state, action: PayloadAction<{ id: string; status: GarmentStatus }>) {
+		setGarmentStatus(state, action: PayloadAction<{ id: string; status: GarmentStatus; reason?: string }>) {
 			const g = state.garments.find((x) => x.id === action.payload.id);
-			if (g) g.status = action.payload.status;
+			if (!g) return;
+			g.status = action.payload.status;
+			if (action.payload.status === "retired" && action.payload.reason) g.retireReason = action.payload.reason;
+		},
+		// A stock transfer moves the garment: it now belongs to (and is counted at) the other branch.
+		setGarmentBranch(state, action: PayloadAction<{ id: string; branch: string }>) {
+			const g = state.garments.find((x) => x.id === action.payload.id);
+			if (g) g.branch = action.payload.branch;
 		},
 		countRental(state, action: PayloadAction<string>) {
 			const g = state.garments.find((x) => x.id === action.payload);
@@ -35,5 +42,5 @@ const inventorySlice = createSlice({
 	}
 });
 
-export const { setGarmentStatus, countRental, addGarments, addCategory, setFilters } = inventorySlice.actions;
+export const { setGarmentStatus, setGarmentBranch, countRental, addGarments, addCategory, setFilters } = inventorySlice.actions;
 export default inventorySlice.reducer;

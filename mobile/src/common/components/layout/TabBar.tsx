@@ -1,51 +1,124 @@
-import { Animated, Pressable, View } from "react-native";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { Animated, LayoutAnimation, Pressable, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import type { Tabs } from "expo-router";
-import type { ComponentProps } from "react";
-
+import { router, usePathname } from "expo-router";
+import type { MaterialTopTabBarProps } from "expo-router/js-top-tabs";
 
 import { AppText } from "@/common/components/ui/AppText";
 import { Icon, type IconName } from "@/common/components/ui/Icon";
+import { useBookings, useGarments } from "@/common/hooks/useLookups";
+import { toast } from "@/common/utils/toast";
+import { CameraScanner } from "@/modules/bookings/components/wizard/CameraScanner";
+import { findBookingByCode } from "@/modules/bookings/utils/findBookingByCode";
 import { showTabBar, tabBarHidden } from "@/common/hooks/useTabBarScroll";
 import { useTheme } from "@/common/theme/ThemeProvider";
 import { shadow } from "@/common/theme/shadows";
+import { FOOTER_OF_PAGE, PAGE_OF_FOOTER, TAB_NAMES, pressTab, reportPosition, reportSettled, useActiveTab } from "@/common/utils/tabState";
 
-type BottomTabBarProps = Parameters<NonNullable<ComponentProps<typeof Tabs>["tabBar"]>>[0];
+// The four swipeable pages. "More" is its own screen outside the pager, opened from the header menu.
+const TAB_ITEMS: { path: "/" | "/bookings" | "/rentals" | "/customers"; label: string; icon: IconName }[] = [
+	{ path: "/", label: "Home", icon: "home" },
+	{ path: "/bookings", label: "Bookings", icon: "calendar" },
+	{ path: "/rentals", label: "Rentals", icon: "swap" },
+	{ path: "/customers", label: "Customers", icon: "users" }
+];
 
-const TABS: Record<string, [string, IconName]> = {
-	index: ["Home", "home"],
-	bookings: ["Bookings", "calendar"],
-	rentals: ["Rentals", "swap"],
-	customers: ["Customers", "users"],
-	more: ["More", "grid"]
-};
-
-export function TabBar({ state, navigateToTab }: BottomTabBarProps) {
+// The one footer, mounted once in the (main) layout so it never re-mounts or swaps while switching.
+export function TabBar() {
 	const { colors } = useTheme();
 	const insets = useSafeAreaInsets();
-	const translateY = tabBarHidden.interpolate({ inputRange: [0, 1], outputRange: [0, 64 + Math.max(insets.bottom, 8) + 40] });
+	const pathname = usePathname();
+	const tab = useActiveTab();
+	const page = pathname === "/more" ? TAB_NAMES.length - 1 : tab;
+	const active = FOOTER_OF_PAGE[page];
+
+	// Pills grow / shrink smoothly instead of snapping when the highlight moves.
+	const prev = useRef(active);
+	useLayoutEffect(() => {
+		if (prev.current === active) return;
+		prev.current = active;
+		LayoutAnimation.configureNext({ duration: 160, update: { type: LayoutAnimation.Types.easeInEaseOut } });
+	}, [active]);
+
+	// Arriving on a section always brings the footer back, even if the last page scrolled it away.
+	useEffect(() => { showTabBar(); }, [pathname]);
+
+	const garments = useGarments();
+	const bookings = useBookings();
+	const [scanning, setScanning] = useState(false);
+	const handled = useRef(false);
+
+	const onScanned = (code: string) => {
+		if (handled.current) return; // the camera reports the same code many times a second
+		handled.current = true;
+		setScanning(false);
+		const hit = findBookingByCode(code, garments, bookings);
+		if (!hit) return toast("No booking found for barcode " + code.trim());
+		router.push({ pathname: "/booking/[id]", params: { id: hit.id } });
+	};
+
+	const away = 64 + Math.max(insets.bottom, 8) + 40;
+	const hideY = tabBarHidden.interpolate({ inputRange: [0, 1], outputRange: [0, away] });
+
 	return (
-		<Animated.View pointerEvents="box-none" style={{ transform: [{ translateY }], position: "absolute", left: 0, right: 0, bottom: 0, paddingHorizontal: 12, paddingBottom: Math.max(insets.bottom, 8) + 6 }}>
+		<Animated.View pointerEvents="box-none" style={{ transform: [{ translateY: hideY }], position: "absolute", left: 0, right: 0, bottom: 0, paddingHorizontal: 12, paddingBottom: Math.max(insets.bottom, 8) + 6, zIndex: 30 }}>
 			<View style={[{ height: 64, padding: 8, borderRadius: 32, flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 4, backgroundColor: colors.surface }, shadow("tab")]}>
-				{state.routes.map((route, i) => {
-					const meta = TABS[route.name];
-					if (!meta) return null;
-					const active = state.index === i;
+				{TAB_ITEMS.map((item, i) => {
+					const on = active === i;
 					return (
 						<Pressable
-							key={route.key}
+							key={item.path}
 							accessibilityRole="tab"
-							accessibilityLabel={meta[0]}
-							accessibilityState={{ selected: active }}
-							onPress={() => { showTabBar(); navigateToTab(route.key); }}
-							style={{ height: 48, minWidth: 46, paddingHorizontal: active ? 15 : 0, paddingLeft: active ? 13 : 0, borderRadius: 24, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, backgroundColor: active ? colors.primary : colors.tabIdle }}
+							accessibilityLabel={item.label}
+							accessibilityState={{ selected: on }}
+							onPress={() => {
+								showTabBar();
+								// Already somewhere inside Home (Overview or Your work): stay on that page.
+								if (i === active && pathname !== "/more") return;
+								pressTab(PAGE_OF_FOOTER[i]);
+								router.navigate(item.path);
+							}}
+							style={{ height: 48, minWidth: 46, paddingHorizontal: on ? 15 : 0, paddingLeft: on ? 13 : 0, borderRadius: 24, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, backgroundColor: on ? colors.primary : colors.tabIdle }}
 						>
-							<Icon name={meta[1]} size={20} color={active ? colors.onPrimary : colors.text} />
-							{active ? <AppText size="md" weight="semibold" style={{ color: colors.onPrimary }}>{meta[0]}</AppText> : null}
+							<Icon name={item.icon} size={20} color={on ? colors.onPrimary : colors.text} />
+							{on ? <AppText size="md" weight="semibold" numberOfLines={1} style={{ color: colors.onPrimary, flexShrink: 1 }}>{item.label}</AppText> : null}
 						</Pressable>
 					);
 				})}
+				<Pressable
+					accessibilityRole="button"
+					accessibilityLabel="Scan barcode"
+					onPress={() => { showTabBar(); handled.current = false; setScanning(true); }}
+					style={{ width: 48, height: 48, borderRadius: 24, alignItems: "center", justifyContent: "center", backgroundColor: colors.accent }}
+				>
+					<Icon name="scan" size={22} color={colors.white} />
+				</Pressable>
 			</View>
+			<CameraScanner visible={scanning} onClose={() => setScanning(false)} onScanned={onScanned} />
 		</Animated.View>
 	);
+}
+
+// Renders nothing; it only feeds the live pager position to the footer and the header, so both
+// switch the moment a page is more than half way across instead of after the swipe settles.
+export function PagerBridge({ state, position }: MaterialTopTabBarProps) {
+	const last = useRef(state.index);
+
+	useEffect(() => {
+		reportSettled(state.index);
+	}, [state.index, state.routes]);
+
+	useEffect(() => {
+		const id = position.addListener(({ value }) => {
+			const next = Math.max(0, Math.min(state.routes.length - 1, Math.round(value)));
+			if (next === last.current) return;
+			last.current = next;
+			reportPosition(next);
+		});
+		return () => position.removeListener(id);
+	}, [position, state.routes]);
+
+	// Using `position` in a native-driven style keeps it native, so the listener gets frame updates.
+	const anchor = position.interpolate({ inputRange: [0, 1], outputRange: [0, 0] });
+	return <Animated.View pointerEvents="none" style={{ position: "absolute", width: 0, height: 0, opacity: anchor }} />;
 }

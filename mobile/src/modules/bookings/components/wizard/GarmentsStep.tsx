@@ -49,7 +49,6 @@ export function GarmentsStep({ draft, set }: Props) {
 					<SelectField label="Branch" req value={draft.branch} onChange={(v) => set("branch", v)} options={branches.map((b) => [b.id, b.name])} disabled={draft.items.length > 0} />
 					<SelectField label="Sales person" req value={draft.staff} onChange={(v) => set("staff", v)} options={staff.map((s) => [s.name, s.name])} placeholder="Select sales person" />
 					<DateField label="Pickup date" req min={TODAY} value={draft.pickup} onChange={(v) => set("pickup", v)} />
-					<DateField label="Pickup time" mode="time" value={draft.ptime} onChange={(v) => set("ptime", v)} />
 					<DateField label="Return date" req min={draft.pickup} value={draft.ret} onChange={(v) => set("ret", v)} />
 					<Row>
 						<SearchBox flat value={q} onChangeText={setQ} placeholder="Type barcode or name" />
