@@ -13,12 +13,18 @@ export function HeaderHost() {
 	const insets = useSafeAreaInsets();
 	const header = useHeaderStore();
 	if (!header) return null;
-	const { title, root, right } = header;
+	const { title, root, right, route } = header;
 
 	return (
 		<View style={{ paddingTop: insets.top, backgroundColor: colors.header, zIndex: 20 }}>
 			<View style={{ flexDirection: "row", alignItems: "center", gap: spacing.s2, paddingHorizontal: spacing.screenX, minHeight: sizes.header }}>
-				{root ? null : (
+				{root ? (
+					route === "more" ? null : (
+						<Pressable onPress={() => router.navigate("/more")} accessibilityRole="button" accessibilityLabel="Open menu" style={{ width: sizes.control, height: sizes.control, marginLeft: -12, alignItems: "center", justifyContent: "center" }}>
+							<Icon name="menu" color={colors.onHeader} />
+						</Pressable>
+					)
+				) : (
 					<Pressable onPress={() => (router.canGoBack() ? router.back() : router.replace("/"))} accessibilityRole="button" accessibilityLabel="Back" style={{ width: sizes.control, height: sizes.control, marginLeft: -12, alignItems: "center", justifyContent: "center" }}>
 						<Icon name="back" color={colors.onHeader} />
 					</Pressable>

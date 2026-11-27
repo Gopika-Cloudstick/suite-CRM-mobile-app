@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Animated, LayoutAnimation, Pressable, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { router, usePathname } from "expo-router";
@@ -6,20 +6,22 @@ import type { MaterialTopTabBarProps } from "expo-router/js-top-tabs";
 
 import { AppText } from "@/common/components/ui/AppText";
 import { Icon, type IconName } from "@/common/components/ui/Icon";
+import { useBookings, useGarments } from "@/common/hooks/useLookups";
+import { toast } from "@/common/utils/toast";
+import { CameraScanner } from "@/modules/bookings/components/wizard/CameraScanner";
+import { findBookingByCode } from "@/modules/bookings/utils/findBookingByCode";
 import { showTabBar, tabBarHidden } from "@/common/hooks/useTabBarScroll";
 import { useTheme } from "@/common/theme/ThemeProvider";
 import { shadow } from "@/common/theme/shadows";
 import { FOOTER_OF_PAGE, PAGE_OF_FOOTER, TAB_NAMES, pressTab, reportPosition, reportSettled, useActiveTab } from "@/common/utils/tabState";
 
-// The first four are swipeable pages; "more" is its own screen outside the pager.
-const TAB_ITEMS: { path: "/" | "/bookings" | "/rentals" | "/customers" | "/more"; label: string; icon: IconName }[] = [
+// The four swipeable pages. "More" is its own screen outside the pager, opened from the header menu.
+const TAB_ITEMS: { path: "/" | "/bookings" | "/rentals" | "/customers"; label: string; icon: IconName }[] = [
 	{ path: "/", label: "Home", icon: "home" },
 	{ path: "/bookings", label: "Bookings", icon: "calendar" },
 	{ path: "/rentals", label: "Rentals", icon: "swap" },
-	{ path: "/customers", label: "Customers", icon: "users" },
-	{ path: "/more", label: "More", icon: "grid" }
+	{ path: "/customers", label: "Customers", icon: "users" }
 ];
-const MORE_INDEX = TAB_ITEMS.length - 1;
 
 // The one footer, mounted once in the (main) layout so it never re-mounts or swaps while switching.
 export function TabBar() {
@@ -41,6 +43,20 @@ export function TabBar() {
 	// Arriving on a section always brings the footer back, even if the last page scrolled it away.
 	useEffect(() => { showTabBar(); }, [pathname]);
 
+	const garments = useGarments();
+	const bookings = useBookings();
+	const [scanning, setScanning] = useState(false);
+	const handled = useRef(false);
+
+	const onScanned = (code: string) => {
+		if (handled.current) return; // the camera reports the same code many times a second
+		handled.current = true;
+		setScanning(false);
+		const hit = findBookingByCode(code, garments, bookings);
+		if (!hit) return toast("No booking found for barcode " + code.trim());
+		router.push({ pathname: "/booking/[id]", params: { id: hit.id } });
+	};
+
 	const away = 64 + Math.max(insets.bottom, 8) + 40;
 	const hideY = tabBarHidden.interpolate({ inputRange: [0, 1], outputRange: [0, away] });
 
@@ -58,8 +74,8 @@ export function TabBar() {
 							onPress={() => {
 								showTabBar();
 								// Already somewhere inside Home (Overview or Your work): stay on that page.
-								if (i === active && i !== MORE_INDEX && pathname !== "/more") return;
-								if (i !== MORE_INDEX) pressTab(PAGE_OF_FOOTER[i]);
+								if (i === active && pathname !== "/more") return;
+								pressTab(PAGE_OF_FOOTER[i]);
 								router.navigate(item.path);
 							}}
 							style={{ height: 48, minWidth: 46, paddingHorizontal: on ? 15 : 0, paddingLeft: on ? 13 : 0, borderRadius: 24, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, backgroundColor: on ? colors.primary : colors.tabIdle }}
@@ -69,7 +85,16 @@ export function TabBar() {
 						</Pressable>
 					);
 				})}
+				<Pressable
+					accessibilityRole="button"
+					accessibilityLabel="Scan barcode"
+					onPress={() => { showTabBar(); handled.current = false; setScanning(true); }}
+					style={{ width: 48, height: 48, borderRadius: 24, alignItems: "center", justifyContent: "center", backgroundColor: colors.accent }}
+				>
+					<Icon name="scan" size={22} color={colors.white} />
+				</Pressable>
 			</View>
+			<CameraScanner visible={scanning} onClose={() => setScanning(false)} onScanned={onScanned} />
 		</Animated.View>
 	);
 }

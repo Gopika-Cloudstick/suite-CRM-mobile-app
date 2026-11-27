@@ -39,6 +39,7 @@ const PATHS = {
 	warn: "M12 3L2 21h20zM12 10v5M12 18h.01",
 	shirt: "M8 3l-5 4 3 3 2-1v12h8V9l2 1 3-3-5-4a4 4 0 0 1-8 0",
 	filter: "M3 5h18l-7 8v6l-4 2v-8z",
+	menu: "M4 7h16M4 12h16M4 17h16",
 	dots: "M12 6h.01M12 12h.01M12 18h.01",
 	scan: "M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3M7 12h10",
 	download: "M12 3v12M7 11l5 5 5-5M4 21h16",
