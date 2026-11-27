@@ -29,6 +29,9 @@ export const tfmt = (t?: string) => {
 
 export const titleCase = (s: string) => s.replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase());
 
+// Names are capitalised word by word as they are typed ("priya sharma" -> "Priya Sharma"), like the website.
+export const toTitleCase = (s: string) => s.toLowerCase().replace(/(^|\s)(\S)/g, (_m, space: string, ch: string) => space + ch.toUpperCase());
+
 export const initials = (n: string) => n.split(" ").map((w) => w[0]).slice(0, 2).join("");
 
 export const daysBetween = (a: string, b: string) => Math.round((Date.parse(b) - Date.parse(a)) / 864e5);

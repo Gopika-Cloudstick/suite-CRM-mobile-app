@@ -19,7 +19,8 @@ const blank = { name: "", code: "", city: "", phone: "", email: "", gst: "", dep
 
 export function BranchFormSheet({ visible, branch, onClose }: Props) {
 	const dispatch = useAppDispatch();
-	const count = useAppSelector((s) => s.branches.branches.length);
+	const all = useAppSelector((s) => s.branches.branches);
+	const count = all.length;
 	const [f, setF] = useState(blank);
 	useOnOpen(visible, () => {
 		setF(branch ? { name: branch.name, code: branch.code, city: branch.city, phone: branch.phone, email: branch.email, gst: branch.gst, dep: branch.deposit ? "yes" : "no", pct: String(branch.depositPct), address: branch.address } : blank);
@@ -27,8 +28,16 @@ export function BranchFormSheet({ visible, branch, onClose }: Props) {
 	const p = (k: keyof typeof blank) => (v: string) => setF((x) => ({ ...x, [k]: v }));
 
 	const save = () => {
-		if (!f.name.trim() || !f.code.trim()) return toast("Branch name and code are required");
-		dispatch(saveBranch({ id: branch?.id ?? "b" + (count + 1), prefix: branch?.prefix ?? "UC" + f.code[0].toUpperCase(), name: f.name, code: f.code.toUpperCase(), city: f.city, phone: f.phone, email: f.email, gst: f.gst, deposit: f.dep === "yes", depositPct: +f.pct || 0, address: f.address }));
+		const code = f.code.trim().toUpperCase();
+		if (!f.name.trim()) return toast("Enter the branch name");
+		if (!code) return toast("Enter the branch code");
+		if (all.some((b) => b.id !== branch?.id && b.code.toUpperCase() === code)) return toast("This branch code is already used by another branch");
+		if (!f.address.trim()) return toast("Enter the address, it is printed on the invoice");
+		if (!/^\d{10}$/.test(f.phone)) return toast("The contact number must be 10 digits");
+		if (f.email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(f.email.trim())) return toast("Enter a valid email address");
+		if (f.gst.trim() && !/^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/.test(f.gst.trim().toUpperCase())) return toast("Enter a valid 15-character GSTIN, for example 29ABCDE1234F1Z5");
+		if (f.dep === "yes" && !(Number(f.pct) >= 1 && Number(f.pct) <= 100)) return toast("The deposit must be between 1 and 100 percent");
+		dispatch(saveBranch({ id: branch?.id ?? "b" + (count + 1), prefix: branch?.prefix ?? "UC" + code[0], name: f.name.trim(), code, city: f.city, phone: f.phone, email: f.email, gst: f.gst.trim().toUpperCase(), deposit: f.dep === "yes", depositPct: +f.pct || 0, address: f.address }));
 		onClose();
 		toast("Branch saved");
 	};
@@ -38,12 +47,12 @@ export function BranchFormSheet({ visible, branch, onClose }: Props) {
 			<TextField label="Branch name" req value={f.name} onChange={p("name")} />
 			<TextField label="Branch code" req autoCapitalize="characters" value={f.code} onChange={p("code")} />
 			<TextField label="City" value={f.city} onChange={p("city")} />
-			<TextField label="Contact number" keyboard="phone-pad" maxLength={10} value={f.phone} onChange={(v) => p("phone")(v.replace(/\D/g, ""))} />
+			<TextField label="Contact number" req keyboard="phone-pad" maxLength={10} value={f.phone} onChange={(v) => p("phone")(v.replace(/\D/g, ""))} />
 			<TextField label="Email" keyboard="email-address" value={f.email} onChange={p("email")} />
 			<TextField label="Tax / GST ID" autoCapitalize="characters" value={f.gst} onChange={p("gst")} />
 			<SelectField label="Security deposit" value={f.dep} onChange={p("dep")} options={[["yes", "On"], ["no", "Off"]]} />
 			{f.dep === "yes" ? <TextField label="Deposit (% of rent)" keyboard="decimal-pad" value={f.pct} onChange={p("pct")} /> : null}
-			<TextField label="Address" multiline value={f.address} onChange={p("address")} />
+			<TextField label="Address" req multiline value={f.address} onChange={p("address")} />
 			<Button label="Save" block onPress={save} />
 		</Sheet>
 	);

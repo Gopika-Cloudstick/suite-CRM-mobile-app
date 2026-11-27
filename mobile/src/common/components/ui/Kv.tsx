@@ -14,12 +14,15 @@ interface Props {
 export function Kv({ label, value, total, last }: Props) {
 	const { colors } = useTheme();
 	return (
-		<View style={{ flexDirection: "row", justifyContent: "space-between", gap: 12, paddingVertical: 9, borderBottomWidth: last ? 0 : 1, borderBottomColor: colors.border }}>
+		<View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "flex-start", gap: 16, paddingVertical: 9, borderBottomWidth: last ? 0 : 1, borderBottomColor: colors.border }}>
 			<AppText color="muted" style={{ flexShrink: 0 }}>{label}</AppText>
-			<View style={{ flex: 1, alignItems: "flex-end" }}>
+			<View style={{ flex: 1, minWidth: 0 }}>
 				{typeof value === "string" || typeof value === "number" ? (
 					<AppText weight={total ? "heavy" : "semibold"} align="right">{value}</AppText>
-				) : value}
+				) : (
+					// Pills and other elements size themselves; keep them on the right edge with the text values.
+					<View style={{ flexDirection: "row", justifyContent: "flex-end", alignItems: "center", flexWrap: "wrap" }}>{value}</View>
+				)}
 			</View>
 		</View>
 	);

@@ -25,11 +25,16 @@ const saleSlice = createSlice({
 			});
 			state.sales.unshift(sale);
 		},
+		// Cancelling a sale puts its stock back on the shelf and keeps the reason apart from the sale's own notes.
 		saleCancelled(state, action: PayloadAction<{ id: string; reason: string }>) {
 			const s = state.sales.find((x) => x.id === action.payload.id);
-			if (!s) return;
+			if (!s || s.status === "cancelled") return;
 			s.status = "cancelled";
-			s.notes = action.payload.reason;
+			s.cancelReason = action.payload.reason;
+			s.items.forEach(([name, qty]) => {
+				const p = state.products.find((x) => x.name === name);
+				if (p) p.stock += qty;
+			});
 		},
 		addProduct(state, action: PayloadAction<Product>) {
 			state.products.push(action.payload);

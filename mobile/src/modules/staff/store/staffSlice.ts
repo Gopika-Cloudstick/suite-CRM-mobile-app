@@ -15,6 +15,10 @@ const staffSlice = createSlice({
 	name: "staff",
 	initialState,
 	reducers: {
+		// Replaces the built-in demo accounts with the ones saved on this device (see store/persist.ts).
+		staffRestored(state, action: PayloadAction<Staff[]>) {
+			state.staff = action.payload;
+		},
 		addStaff(state, action: PayloadAction<Staff>) {
 			state.staff.push(action.payload);
 		},
@@ -44,5 +48,5 @@ const staffSlice = createSlice({
 	}
 });
 
-export const { addStaff, updateStaff, setStaffActive, setStaffPassword, toggleRole, togglePerm } = staffSlice.actions;
+export const { staffRestored, addStaff, updateStaff, setStaffActive, setStaffPassword, toggleRole, togglePerm } = staffSlice.actions;
 export default staffSlice.reducer;

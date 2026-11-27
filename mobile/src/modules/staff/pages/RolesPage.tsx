@@ -11,6 +11,9 @@ import { useAppDispatch, useAppSelector } from "@/store/hooks";
 import { PERMISSION_MODULES } from "../demo/demo-staff";
 import { togglePerm, toggleRole } from "../store/staffSlice";
 
+// Fixed width for each switch column, so the "View" / "Change" headings sit exactly over their switches.
+const PERM_COL = 64;
+
 export default function RolesPage() {
 	const { colors } = useTheme();
 	const dispatch = useAppDispatch();
@@ -27,20 +30,16 @@ export default function RolesPage() {
 			<ChipRow value={rid} onChange={setRid} options={roles.map((r) => [r.id, r.name])} />
 			<Card><SwitchRow label={`${role.active ? "Active" : "Inactive"} role`} value={role.active} onChange={() => dispatch(toggleRole(role.id))} /></Card>
 			<Card title="Permissions">
-				<View style={{ flexDirection: "row", justifyContent: "space-between", paddingBottom: 6 }}>
-					<AppText size="sm" color="muted">Module</AppText>
-					<View style={{ flexDirection: "row", gap: 28, marginRight: 8 }}>
-						<AppText size="sm" color="muted">View</AppText>
-						<AppText size="sm" color="muted">Change</AppText>
-					</View>
+				<View style={{ flexDirection: "row", alignItems: "center", paddingBottom: 6 }}>
+					<AppText size="sm" color="muted" style={{ flex: 1 }}>Module</AppText>
+					<AppText size="sm" color="muted" align="center" style={{ width: PERM_COL }}>View</AppText>
+					<AppText size="sm" color="muted" align="center" style={{ width: PERM_COL }}>Change</AppText>
 				</View>
 				{PERMISSION_MODULES.map((m) => (
-					<View key={m} style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingVertical: 2, borderTopWidth: 1, borderTopColor: colors.border }}>
-						<AppText size="sm" weight="bold">{m}</AppText>
-						<View style={{ flexDirection: "row", gap: 8 }}>
-							{sw(perms[rid][m].view, () => dispatch(togglePerm({ role: rid, module: m, key: "view" })), "View " + m)}
-							{sw(perms[rid][m].change, () => dispatch(togglePerm({ role: rid, module: m, key: "change" })), "Change " + m)}
-						</View>
+					<View key={m} style={{ flexDirection: "row", alignItems: "center", minHeight: 48, borderTopWidth: 1, borderTopColor: colors.border }}>
+						<AppText size="md" weight="semibold" style={{ flex: 1 }}>{m}</AppText>
+						<View style={{ width: PERM_COL, alignItems: "center" }}>{sw(perms[rid][m].view, () => dispatch(togglePerm({ role: rid, module: m, key: "view" })), "View " + m)}</View>
+						<View style={{ width: PERM_COL, alignItems: "center" }}>{sw(perms[rid][m].change, () => dispatch(togglePerm({ role: rid, module: m, key: "change" })), "Change " + m)}</View>
 					</View>
 				))}
 			</Card>

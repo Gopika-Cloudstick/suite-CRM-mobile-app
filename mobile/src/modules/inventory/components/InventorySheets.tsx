@@ -7,6 +7,7 @@ import { Sheet } from "@/common/components/ui/Sheet";
 import { TODAY } from "@/common/config/appConfig";
 import { lightColors } from "@/common/theme/tokens";
 import { useBranch } from "@/common/hooks/useLookups";
+import { toTitleCase } from "@/common/utils/format";
 import { toast } from "@/common/utils/toast";
 import { useAppDispatch, useAppSelector } from "@/store/hooks";
 import { useOnOpen } from "@/common/hooks/useOnOpen";
@@ -37,14 +38,23 @@ export function GarmentFiltersSheet({ visible, onClose }: SheetProps) {
 	);
 }
 
-export function CategorySheet({ visible, onClose }: SheetProps) {
+export function CategorySheet({ visible, onClose, onAdded }: SheetProps & { onAdded?: (name: string) => void }) {
 	const dispatch = useAppDispatch();
+	const categories = useAppSelector((s) => s.inventory.categories);
 	const [name, setName] = useState("");
 	useOnOpen(visible, () => { setName(""); });
+	const save = () => {
+		const n = toTitleCase(name.trim());
+		if (!n) return toast("Enter a name");
+		if (categories.some((c) => c.toLowerCase() === n.toLowerCase())) return toast("This category already exists, pick it from the list");
+		dispatch(addCategory(n));
+		onAdded?.(n);
+		onClose();
+	};
 	return (
 		<Sheet visible={visible} title="New category" onClose={onClose}>
-			<TextField label="Category name" req value={name} onChange={setName} />
-			<Button label="Save" block onPress={() => { if (!name.trim()) return toast("Enter a name"); dispatch(addCategory(name.trim())); onClose(); }} />
+			<TextField label="Category name" req autoCapitalize="words" value={name} onChange={(v) => setName(toTitleCase(v))} onSubmit={save} />
+			<Button label="Save" block onPress={save} />
 		</Sheet>
 	);
 }

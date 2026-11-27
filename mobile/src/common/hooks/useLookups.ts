@@ -1,6 +1,16 @@
+import { useMemo } from "react";
+
+import { discountRights } from "@/common/utils/discount";
 import { useAppSelector } from "@/store/hooks";
 
 export const useCfg = () => useAppSelector((s) => s.settings);
+
+// The signed-in person's own discount limit, and whether they may approve discount requests.
+export function useDiscountRights() {
+	const staff = useAppSelector((s) => s.staff.staff);
+	const settings = useAppSelector((s) => s.settings);
+	return useMemo(() => discountRights(staff, settings), [staff, settings]);
+}
 
 export function useBranch() {
 	const id = useAppSelector((s) => s.settings.branchId);

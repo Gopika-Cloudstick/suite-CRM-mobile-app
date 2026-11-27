@@ -1,8 +1,10 @@
-import { TODAY } from "@/common/config/appConfig";
+import { DISCOUNT_REASONS, TODAY } from "@/common/config/appConfig";
+import { discountRights } from "@/common/utils/discount";
 import { money } from "@/common/utils/format";
 import type { AppDispatch, RootState } from "@/store";
 import { addCustomer } from "@/modules/customers/store/customerSlice";
 import { enquiryConverted } from "@/modules/enquiries/store/enquirySlice";
+import { addRequest } from "@/modules/invoices/store/discountSlice";
 import { setGarmentStatus, countRental } from "@/modules/inventory/store/inventorySlice";
 import { bookingCancelled, bookingCreated, delivered, garmentReturned, markedReady, paymentAdded } from "./bookingSlice";
 import { nbTotals } from "../utils/draftMath";
@@ -16,7 +18,8 @@ export const createBooking = (draft: BookingDraft): Thunk<string> => (dispatch, 
 	const s = getState();
 	const cfg = s.settings;
 	const branch = s.branches.branches.find((b) => b.id === draft.branch)!;
-	const t = nbTotals(draft, s.inventory.garments, cfg, branch);
+	const { limit } = discountRights(s.staff.staff, cfg);
+	const t = nbTotals(draft, s.inventory.garments, cfg, branch, limit);
 	let cust: Customer | undefined = draft.cust.id ? s.customers.customers.find((c) => c.id === draft.cust.id) : undefined;
 	if (!cust) {
 		const n = s.customers.customers.length + 1;
@@ -52,6 +55,8 @@ export const createBooking = (draft: BookingDraft): Thunk<string> => (dispatch, 
 	};
 	dispatch(bookingCreated(booking));
 	draft.items.forEach((it) => dispatch(setGarmentStatus({ id: it.gid, status: "booked" })));
+	// A discount above the person's limit is not on the bill; it waits as a request for a manager to approve.
+	if (t.pend) dispatch(addRequest({ id: "d" + Date.now(), invoice: invNo, cust: cust.name, pct: t.pend.pct, amount: t.pend.amount, by: user, reason: (DISCOUNT_REASONS.find((r) => r[0] === draft.discCat)?.[1] ?? "Discount") + (draft.discReason ? ": " + draft.discReason : ""), status: "pending" }));
 	if (draft.enquiry) dispatch(enquiryConverted({ code: draft.enquiry, booking: id }));
 	return id;
 };

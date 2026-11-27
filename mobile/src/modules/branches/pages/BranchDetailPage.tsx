@@ -4,6 +4,7 @@ import { useLocalSearchParams } from "expo-router";
 
 import { Screen } from "@/common/components/layout/Screen";
 import { Button } from "@/common/components/ui/Button";
+import { HeaderAction } from "@/common/components/ui/HeaderAction";
 import { Card } from "@/common/components/ui/Card";
 import { Empty } from "@/common/components/ui/Empty";
 import { KvList } from "@/common/components/ui/Kv";
@@ -21,7 +22,7 @@ export default function BranchDetailPage() {
 
 	return (
 		<>
-			<Screen title={b.name} right={<Button icon="edit" variant="ghost" square accessibilityLabel="Edit" onPress={() => setEdit(true)} />}>
+			<Screen title={b.name} right={<HeaderAction icon="edit" label="Edit" onPress={() => setEdit(true)} />}>
 				<Card title="Branch">
 					<KvList rows={[["Branch name", b.name], ["Branch code", b.code], ["City", b.city], ["Contact number", b.phone], ["Email", b.email], ["Tax / GST ID", b.gst], ["Security deposit", b.deposit ? b.depositPct + "% of rent" : "Off"], ["Barcode prefix", b.prefix], ["Address", b.address]]} />
 				</Card>

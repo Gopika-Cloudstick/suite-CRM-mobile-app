@@ -6,6 +6,7 @@ import { Screen } from "@/common/components/layout/Screen";
 import { AppText } from "@/common/components/ui/AppText";
 import { Avatar } from "@/common/components/ui/Avatar";
 import { Button } from "@/common/components/ui/Button";
+import { HeaderAction } from "@/common/components/ui/HeaderAction";
 import { Card } from "@/common/components/ui/Card";
 import { Empty } from "@/common/components/ui/Empty";
 import { TextField } from "@/common/components/ui/Fields";
@@ -49,7 +50,7 @@ export default function CustomerDetailPage() {
 
 	return (
 		<>
-			<Screen title={c.name} right={<Button icon="edit" variant="ghost" square accessibilityLabel="Edit" onPress={() => setSheet("edit")} />}>
+			<Screen title={c.name} right={<HeaderAction icon="edit" label="Edit" onPress={() => setSheet("edit")} />}>
 				<Card>
 					<View style={{ alignItems: "center", gap: 4 }}>
 						<Avatar name={c.name} size={64} />

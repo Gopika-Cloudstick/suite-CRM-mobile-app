@@ -12,9 +12,10 @@ import { Icon } from "@/common/components/ui/Icon";
 import { useBranch, useUser } from "@/common/hooks/useLookups";
 import { useTheme } from "@/common/theme/ThemeProvider";
 import { spacing } from "@/common/theme/tokens";
-import { useAppDispatch } from "@/store/hooks";
+import { useAppDispatch, useAppSelector } from "@/store/hooks";
 import { setTheme, signOut } from "@/modules/settings/store/settingsSlice";
 import { BranchSheet } from "@/modules/dashboard/components/BranchSheet";
+import { ChangePasswordSheet } from "@/modules/settings/components/ChangePasswordSheet";
 import { MenuGroupCard } from "../components/MenuRows";
 import { MENU } from "../utils/menu";
 
@@ -24,6 +25,8 @@ export default function MorePage() {
 	const user = useUser();
 	const branch = useBranch();
 	const [sheet, setSheet] = useState(false);
+	const [passwordOpen, setPasswordOpen] = useState(false);
+	const me = useAppSelector((s) => s.staff.staff.find((x) => x.id === s.settings.userId));
 
 	return (
 		<>
@@ -42,6 +45,13 @@ export default function MorePage() {
 						<AppText style={{ flex: 1 }} numberOfLines={1}>{branch.name}</AppText>
 						<AppText size="sm" weight="semibold" style={{ color: colors.link }}>Change</AppText>
 					</Pressable>
+					{me ? (
+						<Pressable accessibilityRole="button" accessibilityLabel="Change password" onPress={() => setPasswordOpen(true)} style={{ minHeight: 44, flexDirection: "row", alignItems: "center", gap: spacing.s2 }}>
+							<Icon name="shield" size={18} color={colors.muted} />
+							<AppText style={{ flex: 1 }}>Password</AppText>
+							<AppText size="sm" weight="semibold" style={{ color: colors.link }}>Change</AppText>
+						</Pressable>
+					) : null}
 				</Card>
 
 				{MENU.map((g) => <MenuGroupCard key={g.title} {...g} />)}
@@ -54,6 +64,7 @@ export default function MorePage() {
 				</View>
 			</Screen>
 			<BranchSheet visible={sheet} onClose={() => setSheet(false)} />
+			{me ? <ChangePasswordSheet visible={passwordOpen} me={me} onClose={() => setPasswordOpen(false)} /> : null}
 		</>
 	);
 }

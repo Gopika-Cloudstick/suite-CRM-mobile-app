@@ -43,7 +43,7 @@ export default function InvoiceDetailPage() {
 				</Card>
 				<Card title="Items">
 					{b.items.map((it) => <Kv key={it.gid} label={garments.find((g) => g.id === it.gid)!.name} value={money(itemRent(it, garments.find((g) => g.id === it.gid)!))} />)}
-					<KvList rows={[["Subtotal", money(inv.sub)], ...(inv.discount ? [["Discount", "- " + money(inv.discount)] as [string, string]] : []), [`Tax (${cfg.tax}%)`, money(inv.tax)], ...(inv.lateFee ? [["Late fee", money(inv.lateFee)] as [string, string]] : []), ["Total", money(invTotal(b)), true], ["Paid", money(paidOf(b))], ["Balance", money(balOf(b))]]} />
+					<KvList rows={[["Subtotal", money(inv.sub)], ...(inv.discount ? [["Discount", "- " + money(inv.discount)] as [string, string]] : []), [`Tax (${cfg.tax}%)`, money(inv.tax)], ...(inv.lateFee ? [["Late fee", money(inv.lateFee)] as [string, string]] : []), ...(inv.damage ? [["Damage charges", money(inv.damage)] as [string, string]] : []), ["Total", money(invTotal(b)), true], ["Paid", money(paidOf(b))], ["Balance", money(balOf(b))]]} />
 				</Card>
 				<Card title="Payments">
 					{inv.payments.length ? inv.payments.map((x, i) => <Kv key={i} label={dfmt(x.date) + " · " + titleCase(x.mode)} value={money(x.amt)} />) : <AppText color="muted">No payments yet.</AppText>}

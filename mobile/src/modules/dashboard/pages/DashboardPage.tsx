@@ -8,7 +8,6 @@ import { Button } from "@/common/components/ui/Button";
 import { Card, Hero } from "@/common/components/ui/Card";
 import { Pill } from "@/common/components/ui/Badge";
 import { BarList } from "@/common/components/ui/Feedback";
-import { Segmented } from "@/common/components/ui/Chips";
 import { Empty } from "@/common/components/ui/Empty";
 import { Icon, type IconName } from "@/common/components/ui/Icon";
 import { IconTile } from "@/common/components/ui/IconTile";
@@ -16,16 +15,16 @@ import { Kv } from "@/common/components/ui/Kv";
 import { Half, Kpi, KpiGrid, ListItem, Row, Stack } from "@/common/components/ui/Rows";
 import { RANGE_MULT, RangeChips } from "@/common/components/ui/RangeChips";
 import { Section, LinkText } from "@/common/components/ui/Section";
-import { TODAY } from "@/common/config/appConfig";
-import { useBookings, useBranch, useCfg, useCustomers, useGarments, useUser } from "@/common/hooks/useLookups";
+import { useBookings, useCfg, useCustomers, useGarments } from "@/common/hooks/useLookups";
 import { useTheme } from "@/common/theme/ThemeProvider";
-import { dshort, longDate, money, plural, tfmt, titleCase } from "@/common/utils/format";
+import { spacing } from "@/common/theme/tokens";
+import { dshort, money, plural, tfmt, titleCase } from "@/common/utils/format";
 import { STATUS } from "@/common/utils/status";
 import type { ColorName } from "@/common/theme/tokens";
 import { useAppSelector } from "@/store/hooks";
 import { BookingCard } from "@/modules/bookings/components/BookingCard";
 import { altsOf, isOverdue } from "@/modules/bookings/utils/bookingMath";
-import { BranchSheet } from "../components/BranchSheet";
+import { useHomeTopHeight } from "../utils/homeTop";
 import { CollectionArc } from "../components/CollectionArc";
 
 interface Task {
@@ -40,18 +39,17 @@ interface Task {
 
 const lakh = (n: number) => (n >= 100000 ? "₹" + (n / 100000).toFixed(2) + "L" : "₹" + n.toLocaleString("en-IN"));
 
-export default function DashboardPage() {
+export type DashboardView = "overview" | "work";
+
+export function Dashboard({ view }: { view: DashboardView }) {
 	const { colors } = useTheme();
 	const cfg = useCfg();
-	const user = useUser();
-	const branch = useBranch();
 	const bookings = useBookings();
 	const customers = useCustomers();
 	const garments = useGarments();
 	const reminders = useAppSelector((s) => s.reminders.reminders);
-	const [tab, setTab] = useState("overview");
 	const [range, setRange] = useState("7d");
-	const [sheet, setSheet] = useState(false);
+	const topH = useHomeTopHeight();
 
 	const mult = RANGE_MULT[range];
 	const k = [18400 * mult, 21200 * mult, 14800 * mult, 6400 * mult];
@@ -70,20 +68,13 @@ export default function DashboardPage() {
 
 	const tasks: Task[] = [];
 	dels.slice(0, 2).forEach((b, i) => tasks.push({ color: "statusReady", icon: "hanger", title: "Hand over to " + custName(b.cust), sub: `${b.ptime ? tfmt(b.ptime) + " · " : ""}${b.id} · ${plural(b.items.length, "garment")}`, label: "Hand over", href: { pathname: "/rental/[id]", params: { id: b.id } }, primary: i === 0 }));
-	if (over.length) tasks.push({ color: "danger", icon: "alert", title: `${plural(over.length, "return")} ${over.length > 1 ? "are" : "is"} overdue`, sub: `Late fee ${money(cfg.lateFee)} a day`, label: "View", href: { pathname: "/rentals", params: { f: "overdue" } }, primary: false });
+	if (over.length) tasks.push({ color: "danger", icon: "alert", title: `${plural(over.length, "return")} ${over.length > 1 ? "are" : "is"} overdue`, sub: `Late fee ${money(cfg.lateFee)} a day`, label: "View", href: "/overdue", primary: false });
 	fresh.slice(0, 1).forEach((b) => tasks.push({ color: "statusBooked", icon: "calendar", title: `Get ${custName(b.cust)}'s order ready`, sub: `Pickup ${dshort(b.pickup)} · ${b.id}`, label: "View", href: { pathname: "/booking/[id]", params: { id: b.id } }, primary: false }));
 
 	const stat = (n: number, label: string, color?: ColorName) => (
 		<Pressable accessibilityRole="button" onPress={() => router.push("/rentals")} style={{ flex: 1, padding: 12, alignItems: "center", gap: 2 }}>
 			<AppText size="xxl" weight="heavy" style={{ color: color ? colors[color] : colors.text }}>{n}</AppText>
 			<AppText size="sm" weight="semibold" color="muted" align="center">{label}</AppText>
-		</Pressable>
-	);
-
-	const qa = (icon: IconName, label: string, go: () => void) => (
-		<Pressable key={label} accessibilityRole="button" onPress={go} style={{ width: "48%", flexGrow: 1, minHeight: 56, paddingHorizontal: 14, flexDirection: "row", alignItems: "center", gap: 10, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, borderRadius: 16 }}>
-			<IconTile name={icon} size={32} round />
-			<AppText weight="semibold">{label}</AppText>
 		</Pressable>
 	);
 
@@ -111,7 +102,7 @@ export default function DashboardPage() {
 			</Card>
 			<Hero style={{ marginTop: 24 }}>
 				<AppText size="lg" weight="bold">Money in</AppText>
-				<RangeChips value={range} onChange={setRange} bleed={false} />
+				<RangeChips value={range} onChange={setRange} bleed={20} />
 				<CollectionArc pct={pct} collected={lakh(k[2])} billed={lakh(k[1])} />
 				<Row gap={8} wrap><Pill label={pct + "% collected"} color="success" /><Pill label={"Total billing " + money(k[1])} color="statusBooked" /></Row>
 				<Pressable accessibilityRole="button" onPress={() => router.push("/bookings")} style={{ minHeight: 52, flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 14, borderRadius: 12, backgroundColor: colors.warning + "1f" }}>
@@ -121,13 +112,6 @@ export default function DashboardPage() {
 				</Pressable>
 				<Kv label="Total sales" value={money(k[0])} last />
 			</Hero>
-			<Section title="Quick actions" />
-			<View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
-				{qa("plus", "New booking", () => router.push("/booking/new"))}
-				{qa("undo", "Receive return", () => router.push("/rentals"))}
-				{qa("inbox", "New enquiry", () => router.push("/enquiries"))}
-				{qa("search", "Find booking", () => router.push("/bookings"))}
-			</View>
 			<Section title="Insights" />
 			<Card style={{ marginTop: 0 }} title="Booking status"><BarList rows={Object.entries(counts).map(([s, n]) => [STATUS[s][0], n])} fmt={String} /></Card>
 			<Section title="Payment collection by mode" />
@@ -144,9 +128,9 @@ export default function DashboardPage() {
 	const work = (
 		<>
 			<KpiGrid>
-				<Half><Kpi label="Overdue returns" value={over.length} color="danger" onPress={() => router.push("/rentals")} /></Half>
+				<Half><Kpi label="Overdue returns" value={over.length} color="danger" onPress={() => router.push("/overdue")} /></Half>
 				<Half><Kpi label="Pending deliveries" value={dels.length} onPress={() => router.push("/rentals")} /></Half>
-				<Half><Kpi label="Awaiting return" value={out.length} color="warning" onPress={() => router.push("/rentals")} /></Half>
+				<Half><Kpi label="Awaiting return" value={out.length} color="warning" onPress={() => router.push("/returns")} /></Half>
 				<Half><Kpi label="Pending bookings" value={fresh.length} onPress={() => router.push("/bookings")} /></Half>
 				<Half><Kpi label="New alterations" value={alts.filter((a) => a.alt!.status === "pending").length} color="warning" onPress={() => router.push("/alterations")} /></Half>
 				<Half><Kpi label="Alterations in progress" value={alts.filter((a) => a.alt!.status === "in_progress").length} onPress={() => router.push("/alterations")} /></Half>
@@ -163,24 +147,15 @@ export default function DashboardPage() {
 
 	return (
 		<>
-			<Screen title="Dashboard" root>
-				<View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "flex-start", marginBottom: 12 }}>
-					<View style={{ flex: 1 }}>
-						<AppText size="xxl" weight="heavy">Hi {user.split(" ")[0]}</AppText>
-						<AppText color="muted">{longDate(TODAY)}</AppText>
-					</View>
-					<Pressable accessibilityRole="button" accessibilityLabel={`Branch ${branch.name}. Change branch`} onPress={() => setSheet(true)} style={{ minHeight: 44, justifyContent: "center" }}>
-						<View style={{ minHeight: 36, paddingHorizontal: 14, borderRadius: 999, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface, flexDirection: "row", alignItems: "center", gap: 6 }}>
-							<Icon name="pin" size={16} color={colors.text} />
-							<AppText size="md" weight="semibold">{branch.name}</AppText>
-							<Icon name="chevron" size={16} color={colors.text} />
-						</View>
-					</Pressable>
-				</View>
-				<Segmented pill value={tab} onChange={setTab} options={[["overview", "Overview"], ["work", "Your work"]]} />
-				{tab === "overview" ? overview : work}
+			<Screen title="Dashboard" root refreshOffset={topH}>
+				{/* The greeting and Overview / Your work switch are pinned above the pager (HomeTop); leave room for them. */}
+				<View style={{ height: Math.max(0, topH - spacing.s4) }} />
+				{view === "overview" ? overview : work}
 			</Screen>
-			<BranchSheet visible={sheet} onClose={() => setSheet(false)} />
 		</>
 	);
+}
+
+export default function DashboardPage() {
+	return <Dashboard view="overview" />;
 }
