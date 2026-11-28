@@ -1,51 +1,116 @@
 import { useState } from "react";
 import { View } from "react-native";
 import { router, useLocalSearchParams } from "expo-router";
+import * as DocumentPicker from "expo-document-picker";
 
 import { Screen } from "@/common/components/layout/Screen";
+import { AppText } from "@/common/components/ui/AppText";
 import { Button } from "@/common/components/ui/Button";
 import { Card } from "@/common/components/ui/Card";
 import { Empty } from "@/common/components/ui/Empty";
+import { TextField } from "@/common/components/ui/Fields";
 import { KvList } from "@/common/components/ui/Kv";
 import { ReasonSheet } from "@/common/components/ui/ReasonSheet";
-import { Flex, Row } from "@/common/components/ui/Rows";
-import { dfmt, money, titleCase } from "@/common/utils/format";
+import { Sheet } from "@/common/components/ui/Sheet";
+import { useCan, useCfg } from "@/common/hooks/useLookups";
+import { useTheme } from "@/common/theme/ThemeProvider";
+import { dfmt, money } from "@/common/utils/format";
 import { toast } from "@/common/utils/toast";
 import { useAppDispatch, useAppSelector } from "@/store/hooks";
-import { ExpenseFormSheet } from "../components/ExpenseFormSheet";
-import { deleteExpense } from "../store/expenseSlice";
+import { voucherDeleted, voucherUpdated } from "../store/expenseSlice";
+import { amountInWords, modeLabel } from "../utils/expenseMath";
 
+// The payment voucher, laid out like the website's: number and date, category, the branch it is paid from, who authorised it
+// and how, the amount (also in words), the payment details, the remarks and the supporting bill.
 export default function VoucherDetailPage() {
 	const { id } = useLocalSearchParams<{ id: string }>();
+	const { colors } = useTheme();
 	const dispatch = useAppDispatch();
+	const cfg = useCfg();
+	const can = useCan();
 	const e = useAppSelector((s) => s.expenses.expenses.find((x) => x.id === id));
-	const branches = useAppSelector((s) => s.branches.branches);
-	const [edit, setEdit] = useState(false);
+	const branch = useAppSelector((s) => s.branches.branches.find((b) => b.id === e?.branch));
+	const [editing, setEditing] = useState(false);
+	const [details, setDetails] = useState("");
 	const [del, setDel] = useState(false);
-	if (!e) return <Screen title="Voucher"><Empty text="Voucher not found" /></Screen>;
+	const v = e?.voucher;
+	if (!e || !v) return <Screen title="Voucher"><Empty text="Voucher not found" /></Screen>;
+	const change = can("Expense", "change");
+
+	const pickReceipt = async () => {
+		const r = await DocumentPicker.getDocumentAsync({ type: ["image/*", "application/pdf"] });
+		if (r.canceled) return;
+		if ((r.assets[0].size ?? 0) > 5 * 1024 * 1024) return toast("The file must be 5 MB or smaller");
+		dispatch(voucherUpdated({ id: e.id, changes: { receipt: r.assets[0].name } }));
+		toast("Receipt uploaded");
+	};
+
+	const label = (t: string) => <AppText size="xs" weight="bold" color="muted" style={{ letterSpacing: 1.2, textTransform: "uppercase" }}>{t}</AppText>;
 
 	return (
 		<>
-			<Screen title={e.voucher}>
-				<Card title="Expense voucher">
-					<KvList rows={[["Voucher", e.voucher], ["Date", dfmt(e.date)], ["Category", e.cat], ["Branch", branches.find((b) => b.id === e.branch)?.name ?? "-"], ["Payment mode", titleCase(e.mode) + (e.bank ? " · " + e.bank : "")], ["Amount", money(e.amount), true], ["Remarks", e.notes || "-"]]} />
+			<Screen title={v.no}>
+				<Card title="Payment voucher">
+					<KvList rows={[["Voucher no", v.no], ["Date", dfmt(v.date)], ["Category", e.cat], ["Expense", e.code]]} />
 				</Card>
-				<View style={{ marginTop: 12, gap: 12 }}>
-					<Row>
-						<Flex><Button label="Edit" icon="edit" variant="ghost" block onPress={() => setEdit(true)} /></Flex>
-						<Flex><Button label="Delete" variant="danger" block onPress={() => setDel(true)} /></Flex>
-					</Row>
-					<Button label="Print voucher" variant="ghost" block onPress={() => toast("Printing is not available in the demo build")} />
+
+				<Card>
+					<View style={{ gap: 2 }}>
+						{label("From")}
+						<AppText weight="bold">{branch?.name ?? "-"}</AppText>
+						{branch?.address ? <AppText size="sm" color="muted">{branch.address}</AppText> : null}
+						{branch?.gst ? <AppText size="sm" color="muted">GST {branch.gst}</AppText> : null}
+						{branch?.phone ? <AppText size="sm" color="muted">Phone {branch.phone}</AppText> : null}
+						{branch?.email ? <AppText size="sm" color="muted">{branch.email}</AppText> : null}
+					</View>
+					<View style={{ marginTop: 14, paddingTop: 14, borderTopWidth: 1, borderTopColor: colors.border, gap: 2 }}>
+						{label("Authorised by")}
+						<AppText weight="bold">{v.by || "-"}</AppText>
+						<AppText size="sm" color="muted">Mode {modeLabel(e.mode)}{e.bank ? " - " + e.bank : ""}</AppText>
+					</View>
+				</Card>
+
+				<Card title="Item">
+					<View style={{ flexDirection: "row", justifyContent: "space-between", gap: 12 }}>
+						<View style={{ flex: 1 }}>
+							<AppText weight="bold">{e.cat}</AppText>
+							<AppText size="sm" color="muted">{e.notes || "-"}</AppText>
+						</View>
+						<AppText weight="bold">{money(e.amount)}</AppText>
+					</View>
+					<View style={{ marginTop: 12, paddingTop: 12, borderTopWidth: 1, borderTopColor: colors.border, flexDirection: "row", justifyContent: "space-between" }}>
+						<AppText weight="heavy">Total</AppText>
+						<AppText weight="heavy">{money(e.amount)}</AppText>
+					</View>
+					<AppText size="sm" color="muted" style={{ marginTop: 8 }}>Amount in words: <AppText size="sm" weight="bold">{amountInWords(e.amount)}</AppText></AppText>
+				</Card>
+
+				<Card title="Payment details" actions={change ? <Button label="Edit" size="sm" variant="ghost" onPress={() => { setDetails(v.details); setEditing(true); }} /> : undefined}>
+					<AppText>{v.details || "-"}</AppText>
+				</Card>
+				<Card title="Remarks"><AppText>{e.notes || "-"}</AppText></Card>
+				<Card title="Supporting bill / receipt">
+					<AppText>{v.receipt ?? "No receipt uploaded"}</AppText>
+					{change ? <View style={{ marginTop: 10 }}><Button label={v.receipt ? "Replace receipt" : "Upload receipt"} variant="ghost" size="sm" onPress={pickReceipt} /></View> : null}
+				</Card>
+
+				<View style={{ marginTop: 16, gap: 12 }}>
+					<Button label="Print" variant="ghost" block onPress={() => toast("Printing is not available in the demo build")} />
+					<Button label="Download PDF" variant="ghost" block onPress={() => toast("PDF download is not available in the demo build")} />
+					{change ? <Button label="Delete voucher" variant="danger" block onPress={() => setDel(true)} /> : null}
 				</View>
 			</Screen>
-			<ExpenseFormSheet visible={edit} expense={e} onClose={() => setEdit(false)} />
+
+			<Sheet visible={editing} title="Payment details" onClose={() => setEditing(false)} footer={<Button label="Save" block onPress={() => { dispatch(voucherUpdated({ id: e.id, changes: { details: details.trim() } })); setEditing(false); toast("Payment details saved"); }} />}>
+				<TextField label="Payment details" multiline value={details} onChange={setDetails} />
+			</Sheet>
 			<ReasonSheet
 				visible={del}
-				title="Delete expense"
-				text={`Delete ${e.voucher} (${money(e.amount)})? The expense and its voucher are removed and no longer count in the totals.`}
-				label="Delete expense"
+				title="Delete voucher"
+				text={`Delete voucher ${v.no}? This cannot be undone. The expense stays and a new voucher can be created for it. The deletion is recorded in the audit trail with your reason by ${cfg.user}.`}
+				label="Delete"
 				onClose={() => setDel(false)}
-				onConfirm={() => { dispatch(deleteExpense(e.id)); setDel(false); router.back(); toast("Expense deleted"); }}
+				onConfirm={() => { dispatch(voucherDeleted(e.id)); setDel(false); router.back(); toast("Voucher " + v.no + " deleted"); }}
 			/>
 		</>
 	);

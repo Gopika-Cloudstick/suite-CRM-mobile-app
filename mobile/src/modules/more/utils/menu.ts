@@ -6,6 +6,8 @@ export interface MenuItem {
 	href: Href;
 	icon: IconName;
 	label: string;
+	/** The permission module that must be viewable for this entry to be offered. */
+	module: string;
 }
 
 export interface MenuGroup {
@@ -15,25 +17,25 @@ export interface MenuGroup {
 
 export const MENU: MenuGroup[] = [
 	{ title: "Operations", items: [
-		{ href: "/enquiries", icon: "inbox", label: "Enquiries" },
-		{ href: "/alterations", icon: "scissors", label: "Alterations" },
-		{ href: "/reminders", icon: "bell", label: "Reminders" },
-		{ href: "/inventory", icon: "box", label: "Inventory" },
-		{ href: "/transfers", icon: "truck", label: "Stock Transfers" }
+		{ href: "/enquiries", icon: "inbox", label: "Enquiries", module: "Enquiry" },
+		{ href: "/alterations", icon: "scissors", label: "Alterations", module: "Alteration" },
+		{ href: "/reminders", icon: "bell", label: "Reminders", module: "Rental" },
+		{ href: "/inventory", icon: "box", label: "Inventory", module: "Inventory" },
+		{ href: "/transfers", icon: "truck", label: "Stock Transfers", module: "Stock transfer" }
 	] },
 	{ title: "Finance", items: [
-		{ href: "/invoices", icon: "receipt", label: "Invoices" },
-		{ href: "/sales", icon: "bag", label: "Sales" },
-		{ href: "/expenses", icon: "wallet", label: "Expenses" },
-		{ href: "/accounts", icon: "bank", label: "Accounts" },
-		{ href: "/reports", icon: "chart", label: "Reports" }
+		{ href: "/invoices", icon: "receipt", label: "Invoices", module: "Invoice" },
+		{ href: "/sales", icon: "bag", label: "Sales", module: "Sales" },
+		{ href: "/expenses", icon: "wallet", label: "Expenses", module: "Expense" },
+		{ href: "/accounts", icon: "bank", label: "Accounts", module: "Account" },
+		{ href: "/reports", icon: "chart", label: "Reports", module: "Report" }
 	] },
 	{ title: "Administration", items: [
-		{ href: "/branches", icon: "building", label: "Branches" },
-		{ href: "/financial-years", icon: "clock", label: "Financial Year" },
-		{ href: "/discounts", icon: "wallet", label: "Discount Approvals" },
-		{ href: "/staff", icon: "user", label: "Staff" },
-		{ href: "/roles", icon: "shield", label: "Roles & Permissions" },
-		{ href: "/settings", icon: "gear", label: "Settings" }
+		{ href: "/branches", icon: "building", label: "Branches", module: "Branch" },
+		{ href: "/financial-years", icon: "clock", label: "Financial Year", module: "Financial year" },
+		{ href: "/discounts", icon: "wallet", label: "Discount Approvals", module: "Discount" },
+		{ href: "/staff", icon: "user", label: "Staff", module: "Staff" },
+		{ href: "/roles", icon: "shield", label: "Roles & Permissions", module: "Role" },
+		{ href: "/settings", icon: "gear", label: "Settings", module: "Setting" }
 	] }
 ];

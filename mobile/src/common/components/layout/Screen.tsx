@@ -3,15 +3,17 @@ import * as Haptics from "expo-haptics";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useIsFocused, useRoute } from "expo-router";
 import { useCallback, useLayoutEffect, useState, type ReactNode } from "react";
+import type { NativeScrollEvent, NativeSyntheticEvent } from "react-native";
 import { GestureDetector, type usePanGesture } from "react-native-gesture-handler";
 
+import { EdgeFade } from "@/common/components/layout/EdgeFade";
 import { Icon } from "@/common/components/ui/Icon";
 import { Toast } from "@/common/components/ui/Toast";
 import { tabBarHidden, useTabBarScroll } from "@/common/hooks/useTabBarScroll";
 import { registerRootHeader, setHeader } from "@/common/utils/header";
 import { useTheme } from "@/common/theme/ThemeProvider";
 import { shadow } from "@/common/theme/shadows";
-import { sizes, spacing } from "@/common/theme/tokens";
+import { radius, sizes, spacing } from "@/common/theme/tokens";
 
 interface Fab {
 	label: string;
@@ -60,9 +62,22 @@ const MIN_REFRESH_MS = 700;
 export function Screen<T = never>({ title, root, right, pinned, top, swipe, onRefresh, refresh, refreshOffset, bar, fab, list, children }: Props<T>) {
 	const { colors } = useTheme();
 	const insets = useSafeAreaInsets();
+	// The header curve is drawn over the top of the page; ordinary pages start below it, so the first card never sits under a corner.
+	// The first card or hero adds its own top margin, so this is 28 (the curve) less that.
+	const topPad = root ? spacing.s4 : 20;
+	const topGap = root ? 12 : radius.hero - 8;
 	const tabSpace = root ? sizes.tabbar + insets.bottom + spacing.s5 : spacing.s6 + insets.bottom;
 	const barSpace = bar ? 104 + insets.bottom : tabSpace;
-	const onScroll = useTabBarScroll(!!root);
+	const tabScroll = useTabBarScroll(!!root);
+	// How far the content has scrolled: the fade under a pinned header grows in as it moves away from the very top.
+	const [scrollY] = useState(() => new Animated.Value(0));
+	const onScroll = useCallback((e: NativeSyntheticEvent<NativeScrollEvent>) => {
+		tabScroll(e);
+		scrollY.setValue(e.nativeEvent.contentOffset.y);
+	}, [tabScroll, scrollY]);
+	const topFade = scrollY.interpolate({ inputRange: [0, 24], outputRange: [0, 1], extrapolate: "clamp" });
+	// The floating tab bar slides away while scrolling down; its fade goes with it.
+	const bottomFade = tabBarHidden.interpolate({ inputRange: [0, 1], outputRange: [1, 0] });
 	const focused = useIsFocused();
 	const routeName = useRoute().name;
 	const canRefresh = refresh ?? !bar;
@@ -90,7 +105,8 @@ export function Screen<T = never>({ title, root, right, pinned, top, swipe, onRe
 
 	return (
 		<KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={{ flex: 1, backgroundColor: colors.bg }}>
-			<SwipeBody swipe={swipe} top={top ? <View style={{ backgroundColor: colors.bg, paddingHorizontal: spacing.screenX, paddingTop: 12 }}>{top}</View> : null}>
+			<SwipeBody swipe={swipe} top={top ? <View style={{ backgroundColor: colors.bg, paddingHorizontal: spacing.screenX, paddingTop: topGap }}>{top}</View> : null}>
+			<View style={{ flex: 1 }}>
 			{list ? (
 				<FlatList
 					data={list.data}
@@ -106,8 +122,8 @@ export function Screen<T = never>({ title, root, right, pinned, top, swipe, onRe
 					initialNumToRender={8}
 					maxToRenderPerBatch={6}
 					windowSize={7}
-					contentContainerStyle={{ paddingHorizontal: spacing.screenX, paddingBottom: barSpace, paddingTop: pinned ? 0 : spacing.s4 }}
-					ListHeaderComponent={<View>{pinned ? <View style={{ backgroundColor: colors.bg, marginHorizontal: -spacing.screenX, paddingHorizontal: spacing.screenX, paddingTop: 12, paddingBottom: spacing.s3 }}>{pinned}</View> : null}{children}</View>}
+					contentContainerStyle={{ paddingHorizontal: spacing.screenX, paddingBottom: barSpace, paddingTop: pinned ? 0 : topPad }}
+					ListHeaderComponent={<View>{pinned ? <View style={{ backgroundColor: colors.bg, marginHorizontal: -spacing.screenX, paddingHorizontal: spacing.screenX, paddingTop: topGap, paddingBottom: spacing.s3 }}>{pinned}</View> : null}{children}</View>}
 					ListEmptyComponent={list.empty as React.ReactElement}
 				/>
 			) : (
@@ -119,14 +135,20 @@ export function Screen<T = never>({ title, root, right, pinned, top, swipe, onRe
 					showsVerticalScrollIndicator={false}
 						onScroll={onScroll}
 						scrollEventThrottle={16}
-					contentContainerStyle={{ paddingHorizontal: spacing.screenX, paddingBottom: barSpace, paddingTop: pinned ? 0 : spacing.s4 }}
+					contentContainerStyle={{ paddingHorizontal: spacing.screenX, paddingBottom: barSpace, paddingTop: pinned ? 0 : topPad }}
 				>
 					{pinned ? (
-						<View style={{ backgroundColor: colors.bg, marginHorizontal: -spacing.screenX, paddingHorizontal: spacing.screenX, paddingTop: 12, paddingBottom: spacing.s3 }}>{pinned}</View>
+						<View style={{ backgroundColor: colors.bg, marginHorizontal: -spacing.screenX, paddingHorizontal: spacing.screenX, paddingTop: topGap, paddingBottom: spacing.s3 }}>{pinned}</View>
 					) : null}
 					<View>{children}</View>
 				</ScrollView>
 			)}
+			{/* Soft edges: content fades out under a pinned header (not over a sticky block of its own) and above the floating tab bar. */}
+			{pinned ? null : <EdgeFade edge="top" size={28} offset={refreshOffset ?? 0} opacity={topFade} />}
+			{root ? <EdgeFade edge="bottom" size={sizes.tabbar + insets.bottom + 12} opacity={bottomFade} /> : null}
+			{/* The tall fade above goes away with the tab bar; this thin one stays, so the page never ends in a hard line at the screen edge. */}
+			{root ? <EdgeFade edge="bottom" size={28} opacity={1} /> : null}
+			</View>
 			</SwipeBody>
 			{bar ? (
 				<View style={{ position: "absolute", left: 0, right: 0, bottom: 0, flexDirection: "row", gap: 8, paddingHorizontal: 16, paddingTop: 12, paddingBottom: Math.max(insets.bottom, 12) + 8, backgroundColor: colors.surface, borderTopWidth: 1, borderTopColor: colors.border }}>

@@ -13,7 +13,7 @@ import { findBookingByCode } from "@/modules/bookings/utils/findBookingByCode";
 import { showTabBar, tabBarHidden } from "@/common/hooks/useTabBarScroll";
 import { useTheme } from "@/common/theme/ThemeProvider";
 import { shadow } from "@/common/theme/shadows";
-import { FOOTER_OF_PAGE, PAGE_OF_FOOTER, TAB_NAMES, pressTab, reportPosition, reportSettled, useActiveTab } from "@/common/utils/tabState";
+import { FOOTER_OF_PAGE, PAGE_OF_FOOTER, TAB_NAMES, pressTab, reportPosition, reportSettled, useActiveTabBy } from "@/common/utils/tabState";
 
 // The four swipeable pages. "More" is its own screen outside the pager, opened from the header menu.
 const TAB_ITEMS: { path: "/" | "/bookings" | "/rentals" | "/customers"; label: string; icon: IconName }[] = [
@@ -28,9 +28,8 @@ export function TabBar() {
 	const { colors } = useTheme();
 	const insets = useSafeAreaInsets();
 	const pathname = usePathname();
-	const tab = useActiveTab();
-	const page = pathname === "/more" ? TAB_NAMES.length - 1 : tab;
-	const active = FOOTER_OF_PAGE[page];
+	const footer = useActiveTabBy((p) => FOOTER_OF_PAGE[p]);
+	const active = pathname === "/more" ? FOOTER_OF_PAGE[TAB_NAMES.length - 1] : footer;
 
 	// Pills grow / shrink smoothly instead of snapping when the highlight moves.
 	const prev = useRef(active);

@@ -4,7 +4,6 @@ import { router } from "expo-router";
 import { Screen } from "@/common/components/layout/Screen";
 import { Empty } from "@/common/components/ui/Empty";
 import { Note } from "@/common/components/ui/Feedback";
-import { Stack } from "@/common/components/ui/Rows";
 import { Section } from "@/common/components/ui/Section";
 import { useCfg, useCustomers } from "@/common/hooks/useLookups";
 import { money, plural } from "@/common/utils/format";
@@ -30,13 +29,18 @@ export function RentalsQueuePage({ queue }: { queue: RentalQueue }) {
 	});
 
 	return (
-		<Screen title="Delivery & Return" root refreshOffset={topH}>
+		<Screen
+			title="Delivery & Return"
+			root
+			refreshOffset={topH}
+			// A virtualized list: only the cards on screen are built, so a long queue does not slow the swipe between queues.
+			list={{ data: rows, keyOf: (b) => b.id, render: (b) => <RentalCard booking={b} queue={queue} />, empty: <Empty text={EMPTIES[queue]} /> }}
+		>
 			<View style={{ height: Math.max(0, topH - 16) }} />
 			{queues.overdue.length && queue !== "overdue" ? (
 				<Note color="danger" icon="alert" chevron onPress={() => router.navigate("/overdue")} title={`${plural(queues.overdue.length, "rental")} ${queues.overdue.length > 1 ? "are" : "is"} past the return date`} text={`Late fee ${money(cfg.lateFee)} a day. Call to arrange the return.`} />
 			) : null}
 			<Section title={HEADS[queue]} first />
-			{rows.length ? <Stack>{rows.map((b) => <RentalCard key={b.id} booking={b} queue={queue} />)}</Stack> : <Empty text={EMPTIES[queue]} />}
 		</Screen>
 	);
 }

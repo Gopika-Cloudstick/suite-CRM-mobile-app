@@ -17,14 +17,14 @@ interface Props {
 export function Card({ title, actions, children, flush, style }: Props) {
 	const { colors } = useTheme();
 	return (
-		<View style={[{ backgroundColor: colors.surface, borderColor: colors.border, borderWidth: 1, borderRadius: radius.lg, padding: flush ? 0 : spacing.s4, marginTop: spacing.s3 }, shadow("sm"), style]}>
+		<View style={[{ backgroundColor: colors.surface, borderColor: colors.border, borderWidth: 1, borderRadius: radius.lg, padding: flush ? 0 : 18, marginTop: spacing.s4 }, shadow("sm"), style]}>
 			{title ? (
-				<View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: spacing.s3, gap: 8 }}>
+				<View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: spacing.s4, gap: 8, ...(flush ? { paddingHorizontal: 18, paddingTop: 18 } : null) }}>
 					<AppText weight="bold">{title}</AppText>
 					{actions}
 				</View>
 			) : null}
-			{children}
+			{flush ? <View style={{ overflow: "hidden", borderBottomLeftRadius: radius.lg - 1, borderBottomRightRadius: radius.lg - 1 }}>{children}</View> : children}
 		</View>
 	);
 }
@@ -32,7 +32,7 @@ export function Card({ title, actions, children, flush, style }: Props) {
 export function Hero({ children, style }: { children: ReactNode; style?: StyleProp<ViewStyle> }) {
 	const { colors } = useTheme();
 	return (
-		<View style={[{ backgroundColor: colors.surface, borderColor: colors.border, borderWidth: 1, borderRadius: radius.hero, padding: 20, gap: 12, marginTop: spacing.s3 }, shadow("md"), style]}>
+		<View style={[{ backgroundColor: colors.surface, borderColor: colors.border, borderWidth: 1, borderRadius: radius.hero, padding: 22, gap: 16, marginTop: spacing.s3 }, shadow("md"), style]}>
 			{children}
 		</View>
 	);

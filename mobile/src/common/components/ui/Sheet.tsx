@@ -19,6 +19,8 @@ interface Props {
 	title: string;
 	onClose: () => void;
 	children: ReactNode;
+	/** Action buttons that stay fixed at the bottom of the sheet while the content above them scrolls. */
+	footer?: ReactNode;
 }
 
 const OPEN_MS = 320;
@@ -61,7 +63,7 @@ function makeHeaderResponder(onCloseRef: { current: () => void }, ty: SharedValu
 // The Modal stays mounted until the close animation has finished, and the last content is kept while it
 // slides away, so a sheet whose content is cleared by its parent (for example `visible={!!row}`) does not
 // collapse mid-exit.
-export function Sheet({ visible, title, onClose, children }: Props) {
+export function Sheet({ visible, title, onClose, children, footer }: Props) {
 	const { colors } = useTheme();
 	const insets = useSafeAreaInsets();
 	const { height: winH } = useWindowDimensions();
@@ -111,8 +113,8 @@ export function Sheet({ visible, title, onClose, children }: Props) {
 	const [mounted, setMounted] = useState(visible);
 	if (visible && !mounted) setMounted(true);
 	// Keep the last content while the sheet is leaving.
-	const [shown, setShown] = useState({ title, children });
-	if (visible && (shown.title !== title || shown.children !== children)) setShown({ title, children });
+	const [shown, setShown] = useState({ title, children, footer });
+	if (visible && (shown.title !== title || shown.children !== children || shown.footer !== footer)) setShown({ title, children, footer });
 
 	const closeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 	useEffect(() => {
@@ -170,12 +172,16 @@ export function Sheet({ visible, title, onClose, children }: Props) {
 									bounces={false}
 									scrollEventThrottle={16}
 									onScroll={(e) => scrollTop.set(e.nativeEvent.contentOffset.y <= 0 ? 1 : 0)}
-									contentContainerStyle={{ paddingHorizontal: spacing.screenX, paddingTop: spacing.s3, paddingBottom: spacing.s3, gap: spacing.s3 }}
+									contentContainerStyle={{ paddingHorizontal: spacing.screenX, paddingTop: spacing.s3, paddingBottom: spacing.s4, gap: spacing.s3 }}
 								>
 									{shown.children}
 								</ScrollView>
 							</View>
 						</GestureDetector>
+						{shown.footer ? (
+							// Outside the scroll view, so the buttons never move while the content above them scrolls.
+							<View style={{ paddingHorizontal: spacing.screenX, paddingTop: spacing.s3, paddingBottom: spacing.s1, gap: spacing.s2, borderTopWidth: 1, borderTopColor: colors.border }}>{shown.footer}</View>
+						) : null}
 					</Animated.View>
 					<Toast />
 				</KeyboardAvoidingView>

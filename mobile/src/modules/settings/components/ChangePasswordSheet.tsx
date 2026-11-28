@@ -41,11 +41,14 @@ export function ChangePasswordSheet({ visible, me, onClose }: Props) {
 	};
 
 	return (
-		<Sheet visible={visible} title="Change password" onClose={onClose}>
+		<Sheet footer={
+				<>
+					<Button label="Change password" block onPress={save} />
+				</>
+			} visible={visible} title="Change password" onClose={onClose}>
 			<TextField label="Current password" secure autoCapitalize="none" value={current} error={errors.current} onChange={(v) => { setCurrent(v); setErrors((e) => ({ ...e, current: undefined })); }} />
 			<TextField label="New password" secure autoCapitalize="none" value={next} error={errors.next} hint="At least 8 characters" onChange={(v) => { setNext(v); setErrors((e) => ({ ...e, next: undefined })); }} />
 			<TextField label="Confirm new password" secure autoCapitalize="none" value={confirm} error={errors.confirm} onChange={(v) => { setConfirm(v); setErrors((e) => ({ ...e, confirm: undefined })); }} onSubmit={save} />
-			<Button label="Change password" block onPress={save} />
 		</Sheet>
 	);
 }

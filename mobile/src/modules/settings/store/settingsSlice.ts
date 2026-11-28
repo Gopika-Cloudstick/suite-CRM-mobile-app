@@ -11,13 +11,21 @@ const initialState: SettingsState = {
 	deposit: true,
 	depositPct: 20,
 	lateFee: 250,
+	lateGraceDays: 0,
+	lateCap: 0,
+	lateSlabs: [],
+	maxDiscountPct: 100,
+	bufferDays: 0,
+	bulkThreshold: 5,
+	bulkRule: "least_open",
+	bulkStaffType: "sales",
+	pickupReminderDays: 1,
+	returnReminderDays: 1,
 	requireId: false,
 	discountLimit: 10,
 	lateFeeType: "daily",
 	countryCode: "91",
 	terms: "",
-	remindersOn: true,
-	paymentAlerts: true,
 	theme: "light",
 	branchId: "b1",
 	user: "Karan Patel",
@@ -29,10 +37,12 @@ const settingsSlice = createSlice({
 	name: "settings",
 	initialState,
 	reducers: {
-		signIn(state, action: PayloadAction<{ userId: string; name: string }>) {
+		// Signing in sets the person's own branch. A super admin has none, so starts in "All branches".
+		signIn(state, action: PayloadAction<{ userId: string; name: string; branch: string }>) {
 			state.signedIn = true;
 			state.userId = action.payload.userId;
 			state.user = action.payload.name;
+			state.branchId = action.payload.branch;
 		},
 		setUserName(state, action: PayloadAction<string>) {
 			state.user = action.payload;

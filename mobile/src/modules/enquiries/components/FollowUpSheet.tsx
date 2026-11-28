@@ -31,9 +31,12 @@ export function FollowUpSheet({ enquiry, onClose }: Props) {
 		toast("Follow-up note saved");
 	};
 	return (
-		<Sheet visible={!!enquiry} title={"Follow-up: " + (enquiry?.name ?? "")} onClose={onClose}>
+		<Sheet footer={
+				<>
+					<Button label="Save follow-up" block onPress={save} />
+				</>
+			} visible={!!enquiry} title={"Follow-up: " + (enquiry?.name ?? "")} onClose={onClose}>
 			<TextField label="Follow-up note" req multiline placeholder="Who you spoke to, what the customer said, when to call again..." value={note} onChange={setNote} />
-			<Button label="Save follow-up" block onPress={save} />
 		</Sheet>
 	);
 }

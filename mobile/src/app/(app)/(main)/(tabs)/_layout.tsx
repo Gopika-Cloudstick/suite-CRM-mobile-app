@@ -21,7 +21,7 @@ export default function TabsLayout() {
 					<CustomersTop position={props.position} />
 				</>
 			)}
-			screenOptions={{ swipeEnabled: true, animationEnabled: true, sceneStyle: { backgroundColor: colors.bg } }}
+			screenOptions={{ swipeEnabled: true, animationEnabled: true, lazy: true, lazyPreloadDistance: 1, sceneStyle: { backgroundColor: colors.bg } }}
 			initialLayout={{ width: 0 }}
 		>
 			<TopTabs.Screen name="index" />

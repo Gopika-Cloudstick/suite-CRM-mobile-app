@@ -1,20 +1,23 @@
 import { useState } from "react";
-import { Pressable, ScrollView, View } from "react-native";
+import { Pressable, View } from "react-native";
 
 import { AppText } from "@/common/components/ui/AppText";
 import { Button } from "@/common/components/ui/Button";
+import { Banner } from "@/common/components/ui/Feedback";
 import { Card } from "@/common/components/ui/Card";
 import { DateField, SelectField } from "@/common/components/ui/Fields";
 import { Icon } from "@/common/components/ui/Icon";
 import { PickRow, Row, Stack, Swatch } from "@/common/components/ui/Rows";
 import { SearchBox } from "@/common/components/ui/SearchBox";
 import { TODAY } from "@/common/config/appConfig";
-import { useGarments, useSalesStaff } from "@/common/hooks/useLookups";
+import { useAllBookings, useCfg, useGarments, useSalesStaff, useScope } from "@/common/hooks/useLookups";
 import { useTheme } from "@/common/theme/ThemeProvider";
 import { money } from "@/common/utils/format";
 import { toast } from "@/common/utils/toast";
 import { useAppSelector } from "@/store/hooks";
 import type { BookingDraft } from "../../types/booking.types";
+import { canBook } from "../../utils/bookingMath";
+import { AccessoryStepper } from "../AccessoryStepper";
 import { CameraScanner } from "./CameraScanner";
 
 interface Props {
@@ -23,20 +26,26 @@ interface Props {
 }
 
 export function GarmentsStep({ draft, set }: Props) {
+	const scope = useScope();
+	const cfg = useCfg();
 	const { colors } = useTheme();
 	const garments = useGarments();
-	const staff = useSalesStaff();
+	const staff = useSalesStaff(undefined, draft.branch);
 	const branches = useAppSelector((s) => s.branches.branches);
 	const [q, setQ] = useState("");
 	const [scan, setScan] = useState(false);
 
+	const bookings = useAllBookings();
 	const g = (id: string) => garments.find((x) => x.id === id)!;
-	const avail = garments.filter((x) => x.branch === draft.branch && x.status === "available" && !draft.items.some((i) => i.gid === x.id) && (x.name + x.bc + x.color).toLowerCase().includes(q.toLowerCase()));
+	// A garment can be chosen when nothing else holds it on the pickup to return days (and the days between rentals).
+	const free = (x: (typeof garments)[number]) => canBook(x, draft.pickup, draft.ret, bookings, cfg.bufferDays);
+	const clash = draft.items.map((i) => g(i.gid)).filter((x) => x && !free(x));
+	const avail = garments.filter((x) => x.branch === draft.branch && free(x) && !draft.items.some((i) => i.gid === x.id) && (x.name + x.bc + x.color).toLowerCase().includes(q.toLowerCase()));
 	const add = (gid: string) => { set("items", [...draft.items, { gid, acc: [], alt: { on: false, loc: "", req: "", desc: "", tailor: "", due: "" } }]); setQ(""); };
 	const onScanned = (code: string) => {
 		setScan(false);
-		const hit = garments.find((x) => x.bc === code.toUpperCase() && x.branch === draft.branch && x.status === "available");
-		if (!hit) return toast("No available garment with that barcode in this branch");
+		const hit = garments.find((x) => x.bc === code.toUpperCase() && x.branch === draft.branch && free(x));
+		if (!hit) return toast("No garment with that barcode is available in this branch for these dates");
 		if (draft.items.some((i) => i.gid === hit.id)) return toast("Already added");
 		add(hit.id);
 		toast(hit.name + " added");
@@ -46,8 +55,8 @@ export function GarmentsStep({ draft, set }: Props) {
 		<>
 			<Card title="Find garment">
 				<Stack>
-					<SelectField label="Branch" req value={draft.branch} onChange={(v) => set("branch", v)} options={branches.map((b) => [b.id, b.name])} disabled={draft.items.length > 0} />
-					<SelectField label="Sales person" req value={draft.staff} onChange={(v) => set("staff", v)} options={staff.map((s) => [s.name, s.name])} placeholder="Select sales person" />
+					<SelectField label="Branch" req value={draft.branch} onChange={(v) => { set("branch", v); set("staff", ""); }} options={branches.map((b) => [b.id, b.name])} disabled={draft.items.length > 0 || scope.isBound} />
+					<SelectField label="Sales person" req={!(cfg.bulkThreshold > 0 && draft.items.length >= cfg.bulkThreshold)} value={draft.staff} onChange={(v) => set("staff", v)} options={staff.map((s) => [s.name, s.name])} placeholder="Select sales person" />
 					<DateField label="Pickup date" req min={TODAY} value={draft.pickup} onChange={(v) => set("pickup", v)} />
 					<DateField label="Return date" req min={draft.pickup} value={draft.ret} onChange={(v) => set("ret", v)} />
 					<Row>
@@ -57,11 +66,13 @@ export function GarmentsStep({ draft, set }: Props) {
 					<Stack gap={8}>
 						{avail.length ? avail.map((x) => (
 							<PickRow key={x.id} title={x.name} subtitle={`${x.bc} · ${x.size} · ${x.color}`} leading={<Swatch hex={x.hex} size={36} />} right={<AppText weight="bold">{money(x.rent)}</AppText>} onPress={() => add(x.id)} />
-						)) : <AppText size="sm" color="muted">No available garments match in this branch.</AppText>}
+						)) : <AppText size="sm" color="muted">No garments are available in this branch for these dates.</AppText>}
 					</Stack>
 				</Stack>
 			</Card>
 
+			{cfg.bulkThreshold > 0 && draft.items.length >= cfg.bulkThreshold ? <Banner color="info" title="Bulk booking" text={"With " + cfg.bulkThreshold + " or more garments the booking is assigned automatically to " + ({ sales: "a sales person", manager: "a manager", tailor: "a tailor", accountant: "an accountant" } as Record<string, string>)[cfg.bulkStaffType] + " (" + (cfg.bulkRule === "round_robin" ? "the one longest without a booking" : "the one with the fewest open bookings") + ")."} /> : null}
+			{clash.length ? <Banner color="warning" title="Already booked for these dates" text={clash.map((x) => x.name + " (" + x.bc + ")").join(", ") + (clash.length === 1 ? " is" : " are") + " held by another booking on these days, so can't be rented. Change the dates or remove " + (clash.length === 1 ? "it" : "them") + "."} /> : null}
 			<Card title={`Selected garments (${draft.items.length})`}>
 				{draft.items.length ? draft.items.map((it, i) => {
 					const gm = g(it.gid);
@@ -76,18 +87,7 @@ export function GarmentsStep({ draft, set }: Props) {
 									<Icon name="x" size={16} color={colors.text} />
 								</Pressable>
 							</Row>
-							{gm.acc.length ? (
-								<ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, marginTop: 6 }}>
-									{gm.acc.map((a) => {
-										const on = it.acc.includes(a.id);
-										return (
-											<Pressable key={a.id} accessibilityRole="button" accessibilityState={{ selected: on }} onPress={() => set("items", draft.items.map((x, k) => (k === i ? { ...x, acc: on ? x.acc.filter((y) => y !== a.id) : [...x.acc, a.id] } : x)))} style={{ minHeight: 36, paddingHorizontal: 14, borderRadius: 999, borderWidth: 1, borderColor: on ? colors.primary : colors.border, backgroundColor: on ? colors.primary : colors.surface, justifyContent: "center" }}>
-												<AppText size="md" weight="semibold" style={{ color: on ? colors.onPrimary : colors.muted }}>{a.name} {money(a.price)}</AppText>
-											</Pressable>
-										);
-									})}
-								</ScrollView>
-							) : null}
+							{gm.acc.length ? <AccessoryStepper garment={gm} value={it.acc} onChange={(acc) => set("items", draft.items.map((x, k) => (k === i ? { ...x, acc } : x)))} /> : null}
 						</View>
 					);
 				}) : <AppText color="muted">No garments added yet.</AppText>}

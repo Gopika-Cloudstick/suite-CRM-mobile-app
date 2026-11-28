@@ -1,102 +1,177 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { View } from "react-native";
 
 import { Screen } from "@/common/components/layout/Screen";
+import { useTabSwipe } from "@/common/hooks/useTabSwipe";
 import { Badge, Pill } from "@/common/components/ui/Badge";
 import { Button } from "@/common/components/ui/Button";
 import { Segmented } from "@/common/components/ui/Chips";
 import { Empty } from "@/common/components/ui/Empty";
-import { DateField, SelectField, TextField } from "@/common/components/ui/Fields";
+import { TextField } from "@/common/components/ui/Fields";
 import { Kv } from "@/common/components/ui/Kv";
-import { ListItem } from "@/common/components/ui/Rows";
+import { ConfirmSheet, ReasonSheet } from "@/common/components/ui/ReasonSheet";
+import { Half, Kpi, KpiGrid, ListItem } from "@/common/components/ui/Rows";
+import { SearchBox } from "@/common/components/ui/SearchBox";
 import { Sheet } from "@/common/components/ui/Sheet";
-import { TODAY } from "@/common/config/appConfig";
-import { useBranch, useUser } from "@/common/hooks/useLookups";
+import { AppText } from "@/common/components/ui/AppText";
+import { useCan, useInScope, useScope } from "@/common/hooks/useLookups";
+import { useOnOpen } from "@/common/hooks/useOnOpen";
+import { useTheme } from "@/common/theme/ThemeProvider";
 import { dfmt, titleCase } from "@/common/utils/format";
 import { toast } from "@/common/utils/toast";
 import { useAppDispatch, useAppSelector } from "@/store/hooks";
-import { useOnOpen } from "@/common/hooks/useOnOpen";
-import { ReasonSheet } from "@/common/components/ui/ReasonSheet";
-import { setGarmentBranch } from "@/modules/inventory/store/inventorySlice";
-import { addTransfer, setTransferStatus } from "../store/transferSlice";
-import type { Transfer } from "../types/transfer.types";
-
-const blank = { to: "", item: "", type: "permanent", date: TODAY, expected: "", note: "" };
+import { NO_TRANSFER_FILTERS, TransferFilterSheet, transferFiltersCount, type TransferFilters } from "../components/TransferFilterSheet";
+import { TransferFormSheet } from "../components/TransferFormSheet";
+import { cancelTransfer, markTransferReturned, returnTransferUnits, startDueTransfers } from "../store/transferThunks";
+import { outstanding, type Transfer } from "../types/transfer.types";
+import { DUE_SOON_DAYS, isDueToday, isOverdue, summaryOf } from "../utils/transferUi";
 
 export default function TransfersPage() {
 	const dispatch = useAppDispatch();
-	const user = useUser();
-	const branch = useBranch();
+	const { colors } = useTheme();
+	const inBranch = useInScope();
+	const scope = useScope();
+	const can = useCan();
+	const canChange = can("Stock transfer", "change");
 	const transfers = useAppSelector((s) => s.transfers.transfers);
-	const garments = useAppSelector((s) => s.inventory.garments);
-	const products = useAppSelector((s) => s.sales.products);
 	const branches = useAppSelector((s) => s.branches.branches);
 	const [tab, setTab] = useState("garments");
+	const swipe = useTabSwipe(["garments", "products"], tab, setTab);
+	const [q, setQ] = useState("");
+	const [filters, setFilters] = useState<TransferFilters>(NO_TRANSFER_FILTERS);
+	const [filterOpen, setFilterOpen] = useState(false);
 	const [openId, setOpenId] = useState("");
 	const [form, setForm] = useState(false);
+	const [returning, setReturning] = useState<Transfer | null>(null);
+	const [unitsFor, setUnitsFor] = useState<Transfer | null>(null);
+	const [units, setUnits] = useState("");
 	const [cancelling, setCancelling] = useState<Transfer | null>(null);
-	const [f, setF] = useState(blank);
-	useOnOpen(form, () => { setF(blank); });
+
+	// A transfer dated for a day that has come starts when the page is opened.
+	useEffect(() => { dispatch(startDueTransfers()); }, [dispatch]);
+	useOnOpen(!!unitsFor, () => { setUnits(unitsFor ? String(outstanding(unitsFor)) : ""); });
 
 	const kind = tab === "garments" ? "garment" : "product";
-	const rows = transfers.filter((t) => t.kind === kind);
+	const idOfName = (name: string) => branches.find((b) => b.name === name)?.id;
+	// A transfer shows to a branch on either end of it.
+	const visible = transfers.filter((t) => inBranch(idOfName(t.from)) || inBranch(idOfName(t.to)));
+	const summary = summaryOf(visible);
+	const rows = visible.filter((t) =>
+		t.kind === kind
+		&& (!q || (t.name + t.code).toLowerCase().includes(q.trim().toLowerCase()))
+		&& (!filters.type || t.type === filters.type)
+		&& (!filters.status || t.status === filters.status)
+		&& (!filters.branch || idOfName(t.from) === filters.branch || idOfName(t.to) === filters.branch)
+		&& (!filters.from || t.date >= filters.from)
+		&& (!filters.to || t.date <= filters.to)
+		&& (!filters.overdue || isOverdue(t)));
 	const open = transfers.find((t) => t.id === openId);
-	const p = (k: keyof typeof blank) => (v: string) => setF((x) => ({ ...x, [k]: v }));
-	const overdue = (t: (typeof transfers)[number]) => t.type === "temporary" && t.status === "active" && t.expected < TODAY;
+	const filterCount = transferFiltersCount(filters);
 
-	// Puts a garment back at the branch it came from (a return, or a cancelled transfer).
-	const sendBack = (t: Transfer) => {
-		if (t.kind !== "garment") return;
-		const g = garments.find((x) => x.bc === t.code);
-		const home = branches.find((b) => b.name === t.from);
-		if (g && home) dispatch(setGarmentBranch({ id: g.id, branch: home.id }));
-	};
-
-	const create = () => {
-		if (!f.to || !f.item) return toast("Select the destination and the item");
-		if (f.type === "temporary" && !f.expected) return toast("Enter the expected return date");
-		const [name, code] = f.item.split("|");
-		// The garment moves to the destination branch straight away (a temporary transfer comes back when it is returned).
-		if (kind === "garment") {
-			const g = garments.find((x) => x.bc === code);
-			if (g) dispatch(setGarmentBranch({ id: g.id, branch: f.to }));
-		}
-		dispatch(addTransfer({ id: "t" + Date.now(), kind, name, code, from: branch.name, to: branches.find((b) => b.id === f.to)!.name, type: f.type as "temporary" | "permanent", date: f.date, expected: f.expected, returned: "", note: f.note, by: user, status: f.type === "permanent" ? "completed" : "active" }));
-		setForm(false);
-		toast("Transfer created");
-	};
+	const statusPill = (t: Transfer) => (isOverdue(t) ? <Pill label="Overdue" color="statusOverdue" /> : isDueToday(t) ? <Pill label="Due today" color="warning" /> : <Badge status={t.status} />);
+	// What a transfer can still do: a temporary one that is out can be returned; any that is not cancelled can be cancelled.
+	const canReturn = (t: Transfer) => t.type === "temporary" && t.status === "active";
+	const canCancel = (t: Transfer) => t.status !== "cancelled";
 
 	return (
 		<>
-			<Screen
+			<Screen swipe={swipe}
 				title="Stock transfers"
-				fab={{ label: "New transfer", onPress: () => setForm(true) }}
+				fab={canChange ? { label: "New transfer", onPress: () => setForm(true) } : undefined}
 				list={{
 					data: rows,
 					keyOf: (t) => t.id,
 					render: (t) => (
 						<ListItem
 							title={t.name}
-							subtitle={t.code}
-							lines={[`${t.from} → ${t.to}`, `${titleCase(t.type)} · ${dfmt(t.date)}${t.expected ? " · Expected " + dfmt(t.expected) : ""}`, ...(t.note ? [t.note] : [])]}
-							right={overdue(t) ? <Pill label="Overdue" color="statusOverdue" /> : <Badge status={t.status} />}
+							subtitle={t.code + (t.kind === "product" ? (t.type === "temporary" && t.status !== "returned" ? " · " + outstanding(t) + " of " + t.qty + " units out" : " · " + t.qty + " units") : "")}
+							lines={[
+								`${t.from} → ${t.to}`,
+								`${titleCase(t.type)} · ${t.status === "scheduled" ? "Scheduled " : ""}${dfmt(t.date)}`,
+								...(t.type === "temporary" ? [`Expected back ${t.expected ? dfmt(t.expected) : "-"}${t.returned ? " · Returned " + dfmt(t.returned) : ""}`] : []),
+								...(t.note ? [t.note] : []),
+								...(t.by ? ["By " + t.by] : [])
+							]}
+							right={statusPill(t)}
 							onPress={() => setOpenId(t.id)}
 						/>
 					),
-					empty: <Empty text="No transfers" />
+					empty: <Empty text={filterCount || q ? "No transfers match these filters" : "No transfers found"} />
 				}}
 			>
-				<Segmented value={tab} onChange={setTab} options={[["garments", "Garments"], ["products", "Products"]]} />
+				<KpiGrid>
+					<Half><Kpi label="Garments on loan" value={summary.garmentsOnLoan} hint="Temporary, not yet returned" /></Half>
+					<Half><Kpi label="Product units on loan" value={summary.unitsOnLoan} /></Half>
+					<Half><Kpi label="Overdue returns" value={summary.overdue} color={summary.overdue ? "danger" : undefined} hint="Past the expected return" /></Half>
+					<Half><Kpi label={`Due in ${DUE_SOON_DAYS} days`} value={summary.dueSoon} color="warning" hint="Expected back soon" /></Half>
+				</KpiGrid>
+				<View style={{ marginTop: 12 }}><Segmented value={tab} onChange={setTab} options={[["garments", "Garments"], ["products", "Products"]]} /></View>
+				<View style={{ flexDirection: "row", gap: 8, marginTop: 12, marginBottom: 12 }}>
+					<SearchBox flat value={q} onChangeText={setQ} placeholder={tab === "garments" ? "Garment name or barcode" : "Product name or SKU"} />
+					<View>
+						<Button icon="filter" variant={filterCount ? "solid" : "ghost"} square accessibilityLabel="Filters" onPress={() => setFilterOpen(true)} />
+						{filterCount ? (
+							<View style={{ position: "absolute", top: -4, right: -4, minWidth: 18, height: 18, borderRadius: 9, backgroundColor: colors.danger, alignItems: "center", justifyContent: "center" }}>
+								<AppText size="xs" weight="bold" style={{ color: colors.white }}>{filterCount}</AppText>
+							</View>
+						) : null}
+					</View>
+				</View>
 			</Screen>
 
 			<Sheet visible={!!open} title={open?.name ?? ""} onClose={() => setOpenId("")}>
 				{open ? (
 					<>
+						<Kv label={open.kind === "garment" ? "Barcode" : "SKU"} value={open.code} />
 						<Kv label="From" value={open.from} />
 						<Kv label="To" value={open.to} />
+						{open.kind === "product" ? <Kv label="Units" value={open.type === "temporary" ? outstanding(open) + " of " + open.qty + " still out" : String(open.qty)} /> : null}
 						<Kv label="Type" value={titleCase(open.type)} />
-						<Kv label="Status" value={<Badge status={open.status} />} last />
-						{open.type === "temporary" && open.status === "active" ? <Button label="Mark returned" block onPress={() => { sendBack(open); dispatch(setTransferStatus({ id: open.id, status: "returned", returned: TODAY })); setOpenId(""); toast("Marked returned, back at " + open.from); }} /> : null}
-						{open.status === "active" || open.status === "completed" ? <Button label="Cancel transfer" variant="danger" block onPress={() => { setCancelling(open); setOpenId(""); }} /> : null}
+						<Kv label={open.status === "scheduled" ? "Moves on" : "Transferred"} value={dfmt(open.date)} />
+						{open.type === "temporary" ? <Kv label="Expected return" value={open.expected ? dfmt(open.expected) : "-"} /> : null}
+						{open.type === "temporary" ? <Kv label="Returned" value={open.returned ? dfmt(open.returned) : "-"} /> : null}
+						<Kv label="Note" value={open.note || "-"} />
+						<Kv label="Created by" value={open.by || "-"} />
+						<Kv label="Status" value={statusPill(open)} last />
+						{canChange && canReturn(open) ? <Button label={open.kind === "garment" ? "Mark returned" : "Return units"} block onPress={() => { const t = open; setOpenId(""); if (t.kind === "garment") setReturning(t); else setUnitsFor(t); }} /> : null}
+						{canChange && canCancel(open) ? <Button label="Cancel transfer" variant="danger" block onPress={() => { setCancelling(open); setOpenId(""); }} /> : null}
+					</>
+				) : null}
+			</Sheet>
+
+			<ConfirmSheet
+				visible={!!returning}
+				title="Mark returned"
+				text={returning ? `Move ${returning.name} back to ${returning.from}?` : ""}
+				label="Mark returned"
+				danger={false}
+				onClose={() => setReturning(null)}
+				onConfirm={() => {
+					if (!returning) return;
+					const m = dispatch(markTransferReturned(returning.id));
+					const from = returning.from;
+					setReturning(null);
+					toast(m || "Garment returned to " + from);
+				}}
+			/>
+
+			<Sheet
+				visible={!!unitsFor}
+				title="Return units"
+				onClose={() => setUnitsFor(null)}
+				footer={<Button label="Return" block onPress={() => {
+					if (!unitsFor) return;
+					const m = dispatch(returnTransferUnits(unitsFor.id, Number(units)));
+					if (m) return toast(m);
+					const from = unitsFor.from;
+					setUnitsFor(null);
+					toast("Units returned to " + from);
+				}} />}
+			>
+				{unitsFor ? (
+					<>
+						<AppText color="muted">Move units of {unitsFor.name} back from {unitsFor.to} to {unitsFor.from}.</AppText>
+						<TextField label="Units to return" keyboard="number-pad" value={units} onChange={(v) => setUnits(v.replace(/\D/g, ""))} hint={outstanding(unitsFor) + " still out. You can return some now and the rest later."} />
 					</>
 				) : null}
 			</Sheet>
@@ -104,29 +179,20 @@ export default function TransfersPage() {
 			<ReasonSheet
 				visible={!!cancelling}
 				title="Cancel transfer"
-				text={cancelling ? `${cancelling.name} goes back to ${cancelling.from}.` : ""}
+				text={cancelling ? (cancelling.status === "returned" ? `Cancel this transfer made by mistake? ${cancelling.name} is already back in ${cancelling.from}, so nothing moves; the transfer stays in the list as cancelled.` : cancelling.status === "scheduled" ? `Cancel this scheduled transfer? ${cancelling.name} has not moved yet; the transfer stays in the list as cancelled.` : cancelling.kind === "product" ? `Cancel this transfer made by mistake? ${outstanding(cancelling)} unit(s) of ${cancelling.name} still out go back to ${cancelling.from}. The transfer stays in the list as cancelled.` : `Cancel this transfer made by mistake? ${cancelling.name} goes back to ${cancelling.from} and the transfer stays in the list as cancelled.`) : ""}
 				label="Cancel transfer"
 				onClose={() => setCancelling(null)}
 				onConfirm={(reason) => {
 					if (!cancelling) return;
-					sendBack(cancelling);
-					dispatch(setTransferStatus({ id: cancelling.id, status: "cancelled", note: (cancelling.note ? cancelling.note + " · " : "") + "Cancelled: " + reason }));
+					const m = dispatch(cancelTransfer(cancelling.id, reason));
+					const name = cancelling.name;
 					setCancelling(null);
-					toast("Transfer cancelled");
+					toast(m || "Transfer cancelled, " + name + " is back where it was");
 				}}
 			/>
 
-			<Sheet visible={form} title={`New ${kind} transfer`} onClose={() => setForm(false)}>
-				<TextField label="Source branch" value={branch.name} onChange={() => undefined} disabled />
-				<SelectField label="Destination branch" req value={f.to} onChange={p("to")} options={branches.filter((b) => b.id !== branch.id).map((b) => [b.id, b.name])} placeholder="Select branch" />
-				<SelectField label={`Select ${kind}`} req value={f.item} onChange={p("item")} placeholder={`Select ${kind}`} options={kind === "garment" ? garments.filter((g) => g.status === "available" && g.branch === branch.id).map((g) => [g.name + "|" + g.bc, g.name + " · " + g.bc]) : products.map((x) => [x.name + "|" + x.sku, x.name])} />
-				<SelectField label="Type" value={f.type} onChange={p("type")} options={[["permanent", "Permanent"], ["temporary", "Temporary"]]} />
-				<DateField label="Transfer date" max={TODAY} value={f.date} onChange={p("date")} />
-				{f.type === "temporary" ? <DateField label="Expected return date" min={f.date} value={f.expected} onChange={p("expected")} /> : null}
-				<TextField label="Note" multiline value={f.note} onChange={p("note")} />
-				<Button label="Create transfer" block onPress={create} />
-			</Sheet>
+			<TransferFormSheet visible={form} kind={kind} onClose={() => setForm(false)} />
+			<TransferFilterSheet visible={filterOpen} value={filters} branches={scope.all ? branches.map((b) => [b.id, b.name] as [string, string]) : []} onClose={() => setFilterOpen(false)} onApply={setFilters} />
 		</>
 	);
 }
-

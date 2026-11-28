@@ -1,6 +1,10 @@
 import { useMemo } from "react";
 
 import { discountRights } from "@/common/utils/discount";
+import { specialAllowed } from "@/common/utils/permissions";
+import type { SpecialKey } from "@/modules/staff/types/staff.types";
+import { inScope, resolveScope } from "@/common/utils/scope";
+import { isRoleStaff } from "@/modules/staff/utils/staffTypes";
 import { useAppSelector } from "@/store/hooks";
 
 export const useCfg = () => useAppSelector((s) => s.settings);
@@ -9,22 +13,96 @@ export const useCfg = () => useAppSelector((s) => s.settings);
 export function useDiscountRights() {
 	const staff = useAppSelector((s) => s.staff.staff);
 	const settings = useAppSelector((s) => s.settings);
-	return useMemo(() => discountRights(staff, settings), [staff, settings]);
+	const roles = useAppSelector((s) => s.staff.roles);
+	const special = useAppSelector((s) => s.staff.special);
+	return useMemo(() => discountRights(staff, settings, { roles, special }), [staff, settings, roles, special]);
 }
 
+// Which branch(es) the signed-in person works in: their own branch, or (super admin) all or the one they picked.
+export function useScope() {
+	const staff = useAppSelector((s) => s.staff.staff);
+	const settings = useAppSelector((s) => s.settings);
+	return useMemo(() => resolveScope(staff, settings), [staff, settings]);
+}
+
+// A test for "is this record's branch in my scope", for filtering lists and totals.
+export function useInScope() {
+	const scope = useScope();
+	return useMemo(() => (branchId: string | undefined) => inScope(scope, branchId), [scope]);
+}
+
+// The branch new records go to by default: the one being worked in, or the first branch when working across all.
 export function useBranch() {
-	const id = useAppSelector((s) => s.settings.branchId);
+	const { branchId } = useScope();
 	const branches = useAppSelector((s) => s.branches.branches);
-	return branches.find((b) => b.id === id) ?? branches[0];
+	return branches.find((b) => b.id === branchId) ?? branches[0];
 }
 
 export const useUser = () => useAppSelector((s) => s.settings.user);
+
+// What the signed-in person's role allows, from the Roles & Permissions screen: can("Invoice") = may view invoices,
+// can("Invoice", "change") = may add or change them. A person whose role is switched off can do nothing.
+export function useCan() {
+	const staff = useAppSelector((s) => s.staff.staff);
+	const roles = useAppSelector((s) => s.staff.roles);
+	const perms = useAppSelector((s) => s.staff.perms);
+	const userId = useAppSelector((s) => s.settings.userId);
+	return useMemo(() => {
+		const me = staff.find((x) => x.id === userId);
+		const role = roles.find((r) => r.name === me?.role && r.active);
+		return (module: string, key: "view" | "change" = "view") => !!role && !!perms[role.id]?.[module]?.[key];
+	}, [staff, roles, perms, userId]);
+}
+
+// The extra permissions of the signed-in person's role: useSpecial()("skip_advance").
+export function useSpecial() {
+	const staff = useAppSelector((s) => s.staff.staff);
+	const roles = useAppSelector((s) => s.staff.roles);
+	const special = useAppSelector((s) => s.staff.special);
+	const userId = useAppSelector((s) => s.settings.userId);
+	return useMemo(() => (key: SpecialKey) => specialAllowed(staff, roles, special, userId, key), [staff, roles, special, userId]);
+}
 
 export const useCustomers = () => useAppSelector((s) => s.customers.customers);
 
 export const useGarments = () => useAppSelector((s) => s.inventory.garments);
 
-export const useBookings = () => useAppSelector((s) => s.bookings.bookings);
+// The records of the branch(es) being worked in. Use these for lists and totals; use the plain hooks above to look a
+// record up by its id.
+export function useScopedGarments() {
+	const all = useGarments();
+	const inBranch = useInScope();
+	return useMemo(() => all.filter((g) => inBranch(g.branch)), [all, inBranch]);
+}
+
+export function useScopedCustomers() {
+	const all = useCustomers();
+	const inBranch = useInScope();
+	return useMemo(() => all.filter((c) => inBranch(c.branch)), [all, inBranch]);
+}
+
+export function useScopedExpenses() {
+	const all = useAppSelector((s) => s.expenses.expenses);
+	const inBranch = useInScope();
+	return useMemo(() => all.filter((e) => inBranch(e.branch)), [all, inBranch]);
+}
+
+// Reminders belong to a booking, so they follow that booking's branch.
+export function useScopedReminders() {
+	const all = useAppSelector((s) => s.reminders.reminders);
+	const bookings = useBookings();
+	return useMemo(() => all.filter((r) => bookings.some((b) => b.id === r.booking)), [all, bookings]);
+}
+
+// Every booking, whatever the branch. Use this to look a booking up by its number.
+export const useAllBookings = () => useAppSelector((s) => s.bookings.bookings);
+
+// The bookings in the branch(es) being worked in.
+export function useBookings() {
+	const all = useAllBookings();
+	const inBranch = useInScope();
+	return useMemo(() => all.filter((b) => inBranch(b.branch)), [all, inBranch]);
+}
 
 export function useCustomer(id: string) {
 	return useCustomers().find((c) => c.id === id);
@@ -35,10 +113,16 @@ export function useGarment(id: string) {
 }
 
 export function useBooking(id: string) {
-	return useBookings().find((b) => b.id === id);
+	return useAllBookings().find((b) => b.id === id);
 }
 
-export function useSalesStaff(role?: string) {
+// Staff to choose from (a sales person, a tailor). They belong to the branch the work is for: pass that branch (a booking's,
+// a sale's); without one, the branch(es) being worked in. Nobody sees another branch's staff.
+export function useSalesStaff(role?: string, branchId?: string) {
 	const staff = useAppSelector((s) => s.staff.staff);
-	return staff.filter((s) => s.active && (role ? s.role === role : s.role === "Sales" || s.role === "Branch manager"));
+	const inBranch = useInScope();
+	return useMemo(
+		() => staff.filter((s) => s.active && (role ? isRoleStaff(s, role) : isRoleStaff(s, "Sales") || isRoleStaff(s, "Branch manager")) && (branchId ? s.branch === branchId : inBranch(s.branch))),
+		[staff, role, branchId, inBranch],
+	);
 }

@@ -7,7 +7,7 @@ import { Avatar } from "@/common/components/ui/Avatar";
 import { Badge, Pill } from "@/common/components/ui/Badge";
 import { Button } from "@/common/components/ui/Button";
 import { Icon, type IconName } from "@/common/components/ui/Icon";
-import { useCfg, useCustomers } from "@/common/hooks/useLookups";
+import { useCan, useCfg, useCustomers } from "@/common/hooks/useLookups";
 import { useTheme } from "@/common/theme/ThemeProvider";
 import { shadow } from "@/common/theme/shadows";
 import { radius } from "@/common/theme/tokens";
@@ -42,6 +42,7 @@ function BookingCardBase({ booking: b }: { booking: Booking }) {
 	const { colors } = useTheme();
 	const dispatch = useAppDispatch();
 	const cfg = useCfg();
+	const can = useCan();
 	const garments = useAppSelector((s) => s.inventory.garments);
 	const cust = useCustomers().find((c) => c.id === b.cust)!;
 	const L = lateOf(b, cfg);
@@ -52,9 +53,9 @@ function BookingCardBase({ booking: b }: { booking: Booking }) {
 	const rental = () => router.push({ pathname: "/rental/[id]", params: { id: b.id } });
 
 	const action =
-		b.status === "ready_to_deliver" ? <Button label="Hand over" icon="hanger" flex={1.3} onPress={rental} />
-		: b.status === "booked" ? <Button label="Mark ready" flex={1.3} onPress={() => { const m = dispatch(markReady(b.id)); toast(m || `${b.id} is ready to deliver`); }} />
-		: b.status === "delivered" ? <Button label="Receive return" flex={1.3} onPress={rental} />
+		b.status === "ready_to_deliver" ? (can("Rental", "change") ? <Button label="Hand over" icon="hanger" flex={1.3} onPress={rental} /> : null)
+		: b.status === "booked" ? (!can("Booking", "change") ? null : <Button label="Mark ready" flex={1.3} onPress={() => { const m = dispatch(markReady(b.id)); toast(m || `${b.id} is ready to deliver`); }} />)
+		: b.status === "delivered" ? (can("Rental", "change") ? <Button label="Receive return" flex={1.3} onPress={rental} /> : null)
 		: b.status === "cancelled" ? <Button label="Cancelled" variant="ghost" flex={1.3} />
 		: <Button label="Returned" icon="check" variant="tonal" flex={1.3} />;
 
@@ -66,7 +67,7 @@ function BookingCardBase({ booking: b }: { booking: Booking }) {
 					<AppText size="lg" weight="bold" numberOfLines={1}>{cust.name}</AppText>
 					<AppText size="sm" color="muted" mono numberOfLines={1}>{cust.phone}</AppText>
 					<View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-						<AppText size="sm" color="muted" mono>{b.id} · {plural(b.items.length, "item")}</AppText>
+						<AppText size="sm" color="muted" mono>{b.id} · {plural(b.items.filter((i) => i.status !== "removed").length, "item")}</AppText>
 						{b.bulk ? <Pill label="Bulk" color="primary" /> : null}
 					</View>
 				</View>

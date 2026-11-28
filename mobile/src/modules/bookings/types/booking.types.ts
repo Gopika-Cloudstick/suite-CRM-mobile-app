@@ -8,15 +8,26 @@ export interface Alteration {
 	tailor: string;
 	due: string;
 	status: AlterationStatus;
+	/** When the work was finished. */
+	completedAt?: string;
+	/** Each change of status: from, to, when, and who. */
+	history?: [from: string, to: string, at: string, by: string][];
 }
 
 export interface BookingItem {
 	gid: string;
 	acc: string[];
 	alt: Alteration | null;
+	/** Further alterations on the same garment (the website allows several). */
+	more?: Alteration[];
 	deliveredAt: string | null;
 	returnedAt: string | null;
 	status: "active" | "removed";
+	/** Who handed this garment over, and who received it back. */
+	deliveredBy?: string;
+	returnedBy?: string;
+	/** The rent agreed for this garment when it differs from its listed rent (a raised price, or an exchange for a dearer garment). */
+	price?: number;
 }
 
 export interface Payment {
@@ -24,6 +35,11 @@ export interface Payment {
 	mode: string;
 	date: string;
 	ref: string;
+	/** Whether it was the advance taken with the booking or a later payment. */
+	type?: "advance" | "payment";
+	/** Who took it, and when. */
+	by?: string;
+	at?: string;
 }
 
 export interface Invoice {
@@ -38,7 +54,16 @@ export interface Invoice {
 	payments: Payment[];
 	/** Late fee and damage charges added to the invoice. When a security deposit covers them they are not added here; only what the deposit could not cover is. */
 	lateFee?: number;
+	/** How many days late the garments came back, when that was charged. */
+	lateDays?: number;
 	damage?: number;
+	/** Who raised the invoice. */
+	by?: string;
+	notes?: string;
+	/** Why it was cancelled or closed, by whom and when. */
+	statusReason?: string;
+	statusBy?: string;
+	statusAt?: string;
 }
 
 export interface Deposit {
@@ -46,7 +71,11 @@ export interface Deposit {
 	collected: number;
 	late: number;
 	damage: number;
-	status: "collected" | "settled";
+	status: "collected" | "settled" | "refunded";
+	/** How the deposit was collected at handover. */
+	collectedVia?: { mode: string; bank: string; ref: string };
+	/** What was given back when the deposit was settled. */
+	refund?: { amount: number; mode: string; bank: string; ref: string; at: string; by: string };
 }
 
 export interface Handover {
@@ -57,6 +86,8 @@ export interface Handover {
 	idOk: boolean;
 	notes: string;
 	staff: string;
+	/** When the handover was recorded. */
+	at?: string;
 }
 
 export interface Damage {
@@ -65,6 +96,10 @@ export interface Damage {
 	missing: string;
 	repair: number;
 	replace: number;
+	/** The accessories that came back missing (an id for each one, repeated for several). */
+	missingIds?: string[];
+	/** Photos of the damage (up to 5). */
+	photos?: string[];
 }
 
 export type HistoryEntry = [text: string, at: string, by: string];
@@ -100,7 +135,9 @@ export interface BookingFilters {
 	bulk: boolean;
 	overdue: boolean;
 	pending: boolean;
-	sort: "day" | "newest" | "pickup_asc" | "pickup_desc" | "customer";
+	/** The branch to show; "" is all of the branches in view. */
+	branch: string;
+	sort: "day" | "newest" | "oldest" | "pickup_asc" | "pickup_desc" | "billing_new" | "billing_old" | "customer" | "customer_desc" | "phone_asc" | "phone_desc";
 }
 
 export interface AlterationInput {
@@ -148,6 +185,8 @@ export interface BookingDraft {
 	disc: string;
 	discCat: string;
 	discReason: string;
+	/** Who the discount is given in the name of. */
+	discCare: string;
 	deposit: string;
 	pays: DraftPayment[];
 	notes: string;

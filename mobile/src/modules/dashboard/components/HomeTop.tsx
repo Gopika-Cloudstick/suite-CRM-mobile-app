@@ -6,11 +6,11 @@ import { AppText } from "@/common/components/ui/AppText";
 import { Segmented } from "@/common/components/ui/Chips";
 import { Icon } from "@/common/components/ui/Icon";
 import { TODAY } from "@/common/config/appConfig";
-import { useBranch, useUser } from "@/common/hooks/useLookups";
+import { useBranch, useScope, useUser } from "@/common/hooks/useLookups";
 import { useTheme } from "@/common/theme/ThemeProvider";
 import { spacing } from "@/common/theme/tokens";
 import { longDate } from "@/common/utils/format";
-import { useActiveTab } from "@/common/utils/tabState";
+import { useActiveTabBy } from "@/common/utils/tabState";
 import { BranchSheet } from "./BranchSheet";
 import { setHomeTopHeight } from "../utils/homeTop";
 
@@ -20,8 +20,10 @@ export function HomeTop({ position }: { position: Animated.AnimatedInterpolation
 	const { colors } = useTheme();
 	const user = useUser();
 	const branch = useBranch();
+	const scope = useScope();
+	const branchLabel = scope.all ? "All branches" : branch.name;
 	const { width } = useWindowDimensions();
-	const page = useActiveTab();
+	const work = useActiveTabBy((p) => p === 1);
 	const [sheet, setSheet] = useState(false);
 	const translateX = position.interpolate({ inputRange: [1, 2], outputRange: [0, -width], extrapolate: "clamp" });
 
@@ -36,15 +38,15 @@ export function HomeTop({ position }: { position: Animated.AnimatedInterpolation
 						<AppText size="xxl" weight="heavy">Hi {user.split(" ")[0]}</AppText>
 						<AppText color="muted">{longDate(TODAY)}</AppText>
 					</View>
-					<Pressable accessibilityRole="button" accessibilityLabel={`Branch ${branch.name}. Change branch`} onPress={() => setSheet(true)} style={{ minHeight: 44, justifyContent: "center" }}>
+					<Pressable accessibilityRole={scope.canSwitch ? "button" : "text"} accessibilityLabel={scope.canSwitch ? `Branch ${branchLabel}. Change branch` : `Branch ${branchLabel}`} disabled={!scope.canSwitch} onPress={() => setSheet(true)} style={{ minHeight: 44, justifyContent: "center" }}>
 						<View style={{ minHeight: 36, paddingHorizontal: 14, borderRadius: 999, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface, flexDirection: "row", alignItems: "center", gap: 6 }}>
 							<Icon name="pin" size={16} color={colors.text} />
-							<AppText size="md" weight="semibold">{branch.name}</AppText>
-							<Icon name="chevron" size={16} color={colors.text} />
+							<AppText size="md" weight="semibold">{branchLabel}</AppText>
+							{scope.canSwitch ? <Icon name="chevron" size={16} color={colors.text} /> : null}
 						</View>
 					</Pressable>
 				</View>
-				<Segmented pill solid value={page === 1 ? "work" : "overview"} onChange={(k) => router.navigate(k === "work" ? "/work" : "/")} options={[["overview", "Overview"], ["work", "Your work"]]} />
+				<Segmented pill solid value={work ? "work" : "overview"} onChange={(k) => router.navigate(k === "work" ? "/work" : "/")} options={[["overview", "Overview"], ["work", "Your work"]]} />
 			</Animated.View>
 			<BranchSheet visible={sheet} onClose={() => setSheet(false)} />
 		</>

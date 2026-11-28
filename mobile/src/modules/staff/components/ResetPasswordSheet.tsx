@@ -37,10 +37,13 @@ export function ResetPasswordSheet({ staff, onClose, onGenerated }: Props) {
 	};
 
 	return (
-		<Sheet visible={staff !== null} title={`Reset password for ${staff?.name ?? ""}`} onClose={onClose}>
+		<Sheet footer={
+				<>
+					<Button label="Save password" block onPress={save} />
+				</>
+			} visible={staff !== null} title={`Reset password for ${staff?.name ?? ""}`} onClose={onClose}>
 			<AppText color="muted">Set a new password, or leave it blank to generate a secure one.</AppText>
 			<TextField label="New password" secure autoCapitalize="none" value={password} placeholder="Leave blank to auto-generate" error={error} hint="At least 8 characters, or leave blank to generate a secure one" onChange={(v) => { setPassword(v); setError(""); }} onSubmit={save} />
-			<Button label="Save password" block onPress={save} />
 		</Sheet>
 	);
 }
