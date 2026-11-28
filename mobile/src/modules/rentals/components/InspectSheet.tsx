@@ -1,7 +1,7 @@
 import { useState } from "react";
 
 import { Button } from "@/common/components/ui/Button";
-import { SwitchRow, TextField } from "@/common/components/ui/Fields";
+import { SwitchGroup, SwitchRow, TextField } from "@/common/components/ui/Fields";
 import { Sheet } from "@/common/components/ui/Sheet";
 import { useGarments } from "@/common/hooks/useLookups";
 import { toast } from "@/common/utils/toast";
@@ -39,15 +39,20 @@ export function InspectSheet({ booking: b, gid, date, visible, onClose }: Props)
 	};
 
 	return (
-		<Sheet visible={visible} title={"Inspect " + g.name} onClose={onClose}>
+		<Sheet footer={
+				<>
+					<Button label="Confirm return" block onPress={confirm} />
+				</>
+			} visible={visible} title={"Inspect " + g.name} onClose={onClose}>
+			<SwitchGroup>
 			{it.acc.map((a) => {
 				const ac = g.acc.find((x) => x.id === a);
 				return ac ? <SwitchRow key={a} label={ac.name + " missing"} value={!!miss[a]} onChange={(v) => setMiss((p) => ({ ...p, [a]: v }))} /> : null;
 			})}
 			<SwitchRow label="Garment is damaged" value={dmg} onChange={setDmg} />
+			</SwitchGroup>
 			{dmg ? <><TextField label="Damage description" multiline value={desc} onChange={setDesc} /><TextField label="Repair cost" keyboard="decimal-pad" value={repair} onChange={setRepair} /></> : null}
 			{missing.length ? <TextField label="Replacement cost" keyboard="decimal-pad" value={repl} onChange={setRepl} /> : null}
-			<Button label="Confirm return" block onPress={confirm} />
 		</Sheet>
 	);
 }

@@ -86,9 +86,12 @@ export default function CustomerDetailPage() {
 				</View>
 			</Screen>
 			<CustomerFormSheet visible={sheet === "edit"} customer={c} onClose={close} />
-			<Sheet visible={sheet === "note"} title="Add note" onClose={close}>
+			<Sheet footer={
+					<>
+						<Button label="Save note" block onPress={() => { if (!note.trim()) return toast("Write a note first"); dispatch(addNote({ id: c.id, text: note.trim(), date: TODAY })); close(); }} />
+					</>
+				} visible={sheet === "note"} title="Add note" onClose={close}>
 				<TextField label="Note" multiline value={note} onChange={setNote} />
-				<Button label="Save note" block onPress={() => { if (!note.trim()) return toast("Write a note first"); dispatch(addNote({ id: c.id, text: note.trim(), date: TODAY })); close(); }} />
 			</Sheet>
 			<ConfirmSheet visible={sheet === "delete"} title="Delete customer" text={`Delete ${c.name}? A customer with bookings, invoices or sales cannot be deleted. This cannot be undone.`} label="Delete" onClose={close} onConfirm={del} />
 		</>

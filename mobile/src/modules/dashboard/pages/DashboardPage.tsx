@@ -13,17 +13,19 @@ import { Icon, type IconName } from "@/common/components/ui/Icon";
 import { IconTile } from "@/common/components/ui/IconTile";
 import { Kv } from "@/common/components/ui/Kv";
 import { Half, Kpi, KpiGrid, ListItem, Row, Stack } from "@/common/components/ui/Rows";
-import { RANGE_MULT, RangeChips } from "@/common/components/ui/RangeChips";
+import { RangeChips } from "@/common/components/ui/RangeChips";
 import { Section, LinkText } from "@/common/components/ui/Section";
-import { useBookings, useCfg, useCustomers, useGarments } from "@/common/hooks/useLookups";
+import { useBookings, useCfg, useCustomers, useInScope, useScopedGarments, useScopedReminders } from "@/common/hooks/useLookups";
+import { inRange as inRangeOf } from "@/common/utils/range";
+import { PAY_MODES } from "@/common/config/appConfig";
+import { useAppSelector } from "@/store/hooks";
 import { useTheme } from "@/common/theme/ThemeProvider";
 import { spacing } from "@/common/theme/tokens";
 import { dshort, money, plural, tfmt, titleCase } from "@/common/utils/format";
 import { STATUS } from "@/common/utils/status";
 import type { ColorName } from "@/common/theme/tokens";
-import { useAppSelector } from "@/store/hooks";
 import { BookingCard } from "@/modules/bookings/components/BookingCard";
-import { altsOf, isOverdue } from "@/modules/bookings/utils/bookingMath";
+import { activeItems, altsOf, balOf, invTotal, isOverdue } from "@/modules/bookings/utils/bookingMath";
 import { useHomeTopHeight } from "../utils/homeTop";
 import { CollectionArc } from "../components/CollectionArc";
 
@@ -46,14 +48,27 @@ export function Dashboard({ view }: { view: DashboardView }) {
 	const cfg = useCfg();
 	const bookings = useBookings();
 	const customers = useCustomers();
-	const garments = useGarments();
-	const reminders = useAppSelector((s) => s.reminders.reminders);
+	const garments = useScopedGarments();
+	const reminders = useScopedReminders();
 	const [range, setRange] = useState("7d");
 	const topH = useHomeTopHeight();
 
-	const mult = RANGE_MULT[range];
-	const k = [18400 * mult, 21200 * mult, 14800 * mult, 6400 * mult];
-	const pct = Math.round((k[2] / k[1]) * 100);
+	// Money in: worked out from the bookings and sales in view, for the chosen range (today, 7 days, ... up to today).
+	const inBranch = useInScope();
+	const sales = useAppSelector((s) => s.sales.sales);
+	const inRange = (d: string) => inRangeOf(range, d);
+	const live = bookings.filter((b) => b.status !== "cancelled" && b.invoice && b.invoice.status !== "cancelled");
+	const billed = live.filter((b) => inRange(b.invoice!.date)).reduce((s, b) => s + invTotal(b), 0);
+	const saleRows = sales.filter((x) => x.status === "completed" && inBranch(x.branch) && inRange(x.date));
+	const saleTotal = saleRows.reduce((s, x) => s + (x.total ?? x.items.reduce((t, i) => t + i[1] * i[2], 0)), 0);
+	const byMode: Record<string, number> = {};
+	const addMode = (mode: string, amt: number) => { const key = PAY_MODES.find(([k, l]) => k === mode || l.toLowerCase() === mode.toLowerCase())?.[0] ?? mode; byMode[key] = (byMode[key] ?? 0) + amt; };
+	bookings.forEach((b) => (b.invoice?.payments ?? []).filter((x) => inRange(x.date)).forEach((x) => addMode(x.mode, x.amt)));
+	saleRows.forEach((x) => (x.payments ?? []).forEach((x2) => addMode(x2.mode, x2.amt)));
+	const collected = Object.values(byMode).reduce((s, n) => s + n, 0);
+	const toCollect = live.reduce((s, b) => s + balOf(b), 0);
+	const k = [billed + saleTotal, billed, collected, toCollect];
+	const pct = k[1] > 0 ? Math.min(100, Math.round((k[2] / k[1]) * 100)) : 0;
 	const over = bookings.filter((b) => isOverdue(b, cfg));
 	const out = bookings.filter((b) => b.status === "delivered");
 	const dels = bookings.filter((b) => b.status === "ready_to_deliver");
@@ -67,7 +82,7 @@ export function Dashboard({ view }: { view: DashboardView }) {
 	const custName = (id: string) => customers.find((c) => c.id === id)?.name ?? "";
 
 	const tasks: Task[] = [];
-	dels.slice(0, 2).forEach((b, i) => tasks.push({ color: "statusReady", icon: "hanger", title: "Hand over to " + custName(b.cust), sub: `${b.ptime ? tfmt(b.ptime) + " · " : ""}${b.id} · ${plural(b.items.length, "garment")}`, label: "Hand over", href: { pathname: "/rental/[id]", params: { id: b.id } }, primary: i === 0 }));
+	dels.slice(0, 2).forEach((b, i) => tasks.push({ color: "statusReady", icon: "hanger", title: "Hand over to " + custName(b.cust), sub: `${b.ptime ? tfmt(b.ptime) + " · " : ""}${b.id} · ${plural(activeItems(b).length, "garment")}`, label: "Hand over", href: { pathname: "/rental/[id]", params: { id: b.id } }, primary: i === 0 }));
 	if (over.length) tasks.push({ color: "danger", icon: "alert", title: `${plural(over.length, "return")} ${over.length > 1 ? "are" : "is"} overdue`, sub: `Late fee ${money(cfg.lateFee)} a day`, label: "View", href: "/overdue", primary: false });
 	fresh.slice(0, 1).forEach((b) => tasks.push({ color: "statusBooked", icon: "calendar", title: `Get ${custName(b.cust)}'s order ready`, sub: `Pickup ${dshort(b.pickup)} · ${b.id}`, label: "View", href: { pathname: "/booking/[id]", params: { id: b.id } }, primary: false }));
 
@@ -115,7 +130,7 @@ export function Dashboard({ view }: { view: DashboardView }) {
 			<Section title="Insights" />
 			<Card style={{ marginTop: 0 }} title="Booking status"><BarList rows={Object.entries(counts).map(([s, n]) => [STATUS[s][0], n])} fmt={String} /></Card>
 			<Section title="Payment collection by mode" />
-			<Card style={{ marginTop: 0 }}><BarList rows={[["Cash", k[2] * 0.2], ["Card", k[2] * 0.3], ["UPI", k[2] * 0.4], ["Bank transfer", k[2] * 0.1]]} fmt={money} /></Card>
+			<Card style={{ marginTop: 0 }}><BarList rows={PAY_MODES.map(([key, label]) => [label, byMode[key] ?? 0] as [string, number])} fmt={money} /></Card>
 			<Section title="Stock by status" />
 			<Card style={{ marginTop: 0 }}><BarList rows={Object.entries(stock).map(([s, n]) => [STATUS[s][0], n])} fmt={String} /></Card>
 			<Section title="High-use products" />

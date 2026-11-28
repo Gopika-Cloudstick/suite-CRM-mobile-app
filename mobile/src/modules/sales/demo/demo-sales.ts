@@ -9,7 +9,8 @@ export const demoProducts: Product[] = [
 ];
 
 export const demoSales: Sale[] = [
-	{ id: "SL-512", date: "2026-11-22", cust: "Walk-in Arjun", staff: "Priya Nair", items: [["Pocket square set", 1, 1200]], mode: "UPI", status: "completed", notes: "" },
-	{ id: "SL-511", date: "2026-11-21", cust: "Diya Nair", staff: "Rahul Verma", items: [["Formal shoes (brown)", 1, 3400]], mode: "Card", status: "completed", notes: "" },
-	{ id: "SL-510", date: "2026-11-19", cust: "-", staff: "Priya Nair", items: [["Cufflinks", 1, 850]], mode: "Cash", status: "cancelled", notes: "Customer changed mind" }
+	{ id: "SL-512", branch: "b1", date: "2026-11-22", cust: "Walk-in Arjun", staff: "Priya Nair", items: [["Pocket square set", 1, 1200]], mode: "UPI", status: "completed", notes: "" },
+	{ id: "SL-511", branch: "b1", date: "2026-11-21", cust: "Diya Nair", staff: "Rahul Verma", items: [["Formal shoes (brown)", 1, 3400]], mode: "Card", status: "completed", notes: "" },
+	{ id: "SL-510", branch: "b1", date: "2026-11-19", cust: "-", staff: "Priya Nair", items: [["Cufflinks", 1, 850]], mode: "Cash", status: "cancelled", notes: "Customer changed mind" },
+	{ id: "SL-509", branch: "b2", date: "2026-11-18", cust: "Walk-in Nikhil", staff: "Divya Rao", items: [["Silk tie", 2, 650]], mode: "Cash", status: "completed", notes: "" }
 ];

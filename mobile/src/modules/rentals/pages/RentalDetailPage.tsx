@@ -14,12 +14,12 @@ import { Row, Swatch } from "@/common/components/ui/Rows";
 import { useBooking, useCfg, useCustomers, useGarments, useUser } from "@/common/hooks/useLookups";
 import { useTheme } from "@/common/theme/ThemeProvider";
 import { TODAY } from "@/common/config/appConfig";
-import { dfmt, money } from "@/common/utils/format";
+import { daysBetween, dfmt, money } from "@/common/utils/format";
 import { toast } from "@/common/utils/toast";
 import { useAppDispatch } from "@/store/hooks";
 import { PaymentSheet } from "@/modules/bookings/components/PaymentSheet";
 import { depositSettled } from "@/modules/bookings/store/bookingSlice";
-import { balOf, effStatus, invTotal, lateOf, paidOf } from "@/modules/bookings/utils/bookingMath";
+import { activeItems, balOf, effStatus, invTotal, paidOf } from "@/modules/bookings/utils/bookingMath";
 import { DeliverSheet } from "../components/DeliverSheet";
 import { HandoverCard } from "../components/HandoverCard";
 import { InspectSheet } from "../components/InspectSheet";
@@ -38,7 +38,9 @@ export default function RentalDetailPage() {
 	const [gid, setGid] = useState("");
 
 	if (!b || !c) return <Screen title="Rental"><AppText color="muted">Booking not found.</AppText></Screen>;
-	const L = lateOf(b, cfg);
+
+	// The late fee is counted up to the return date chosen here, as it will be when the garments are returned.
+	const lateDays = Math.max(0, daysBetween(b.ret, rdate));
 	const bal = balOf(b);
 	const inv = b.invoice;
 	const hasDep = cfg.deposit && !!b.deposit;
@@ -76,7 +78,7 @@ export default function RentalDetailPage() {
 						</Card>
 						<HandoverCard booking={b} kind="pickup" />
 						<Card title="Garments">
-							{b.items.map((it) => {
+							{activeItems(b).map((it) => {
 								const g = gOf(it.gid);
 								return (
 									<View key={it.gid} style={{ flexDirection: "row", gap: 12, alignItems: "center", paddingVertical: 6 }}>
@@ -99,7 +101,7 @@ export default function RentalDetailPage() {
 						<Card title="Return garments">
 							<DateField label="Return date" min={b.pickup} max={TODAY} value={rdate} onChange={setRdate} hint="Late fees are counted up to this date" />
 							<View style={{ marginTop: 8 }}>
-								{b.items.map((it) => {
+								{activeItems(b).map((it) => {
 									const g = gOf(it.gid);
 									return (
 										<View key={it.gid} style={{ flexDirection: "row", gap: 12, alignItems: "center", paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: colors.border }}>
@@ -116,7 +118,7 @@ export default function RentalDetailPage() {
 						</Card>
 						<HandoverCard booking={b} kind="return" />
 						<Card title={hasDep ? "Late fee and settlement" : "Late fee and damage"}>
-							<KvList rows={[["Late days", String(L.days)], ["Late fee", money(L.fee)], ...(hasDep ? [["Deposit collected", money(b.deposit!.collected)] as [string, string]] : [])]} />
+							<KvList rows={[["Late days", String(lateDays)], ["Late fee", money(lateDays * cfg.lateFee)], ...(hasDep ? [["Deposit collected", money(b.deposit!.collected)] as [string, string]] : [])]} />
 							<AppText size="sm" color="muted" style={{ marginTop: 6 }}>Finish returning every garment to settle this booking.</AppText>
 						</Card>
 					</>
@@ -125,7 +127,8 @@ export default function RentalDetailPage() {
 				{b.status === "returned" || b.status === "cancelled" ? (
 					<>
 						<Card title="Returned">
-							<KvList rows={[["Returned on", dfmt(b.actual)], ["Late fee", money(b.deposit ? b.deposit.late + (inv?.lateFee ?? 0) : inv?.lateFee ?? 0)], ["Damage charges", money(b.damages.reduce((s, d) => s + d.repair + d.replace, 0))]]} />
+							<KvList rows={[["Returned on", dfmt(b.actual)], ...(bal > 0 ? [["Balance due", <AppText key="bd" weight="semibold" color="danger">{money(bal)}</AppText>] as [string, React.ReactNode]] : []), ["Late fee", money(b.deposit ? b.deposit.late + (inv?.lateFee ?? 0) : inv?.lateFee ?? 0)], ["Damage charges", money(b.damages.reduce((s, d) => s + d.repair + d.replace, 0))]]} />
+						{bal > 0 && b.status === "returned" ? <View style={{ marginTop: 10 }}><Button label={`Collect ${money(bal)}`} block onPress={() => setSheet("pay")} /></View> : null}
 						</Card>
 						{b.handovers.some((h) => h.kind === "return") ? <HandoverCard booking={b} kind="return" /> : null}
 						{hasDep && b.deposit ? (() => {

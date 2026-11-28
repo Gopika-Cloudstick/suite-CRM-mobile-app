@@ -27,14 +27,17 @@ export function EnquiryFilterSheet({ visible, value, staff, onClose, onApply }: 
 	const [f, setF] = useState(value);
 	useOnOpen(visible, () => { setF(value); });
 	return (
-		<Sheet visible={visible} title="Filter enquiries" onClose={onClose}>
+		<Sheet footer={
+				<>
+					<Row>
+						<Flex><Button label="Clear" variant="ghost" block onPress={() => { onApply(NO_ENQUIRY_FILTERS); onClose(); }} /></Flex>
+						<Flex><Button label="Apply" block onPress={() => { onApply(f); onClose(); }} /></Flex>
+					</Row>
+				</>
+			} visible={visible} title="Filter enquiries" onClose={onClose}>
 			<DateField label="Received from" max={f.to || undefined} value={f.from} onChange={(v) => setF((x) => ({ ...x, from: v }))} />
 			<DateField label="Received to" min={f.from || undefined} value={f.to} onChange={(v) => setF((x) => ({ ...x, to: v }))} />
 			<SelectField label="Handled by" value={f.staff} onChange={(v) => setF((x) => ({ ...x, staff: v }))} options={staff.map((s) => [s, s])} placeholder="All staff" />
-			<Row>
-				<Flex><Button label="Clear" variant="ghost" block onPress={() => { onApply(NO_ENQUIRY_FILTERS); onClose(); }} /></Flex>
-				<Flex><Button label="Apply" block onPress={() => { onApply(f); onClose(); }} /></Flex>
-			</Row>
 		</Sheet>
 	);
 }

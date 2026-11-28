@@ -46,7 +46,7 @@ export function RentalCard({ booking: b, queue: f }: Props) {
 						<AppText size="lg" weight="bold" numberOfLines={1} style={{ flex: 1 }}>{c.name}</AppText>
 						<Badge status={effStatus(b, cfg)} />
 					</View>
-					<AppText size="sm" color="muted" mono>{b.id} · {plural(b.items.length, "garment")} · {b.staff}</AppText>
+					<AppText size="sm" color="muted" mono>{b.id} · {plural(b.items.filter((i) => i.status !== "removed").length, "garment")} · {b.staff}</AppText>
 					<AppText size="sm" color="muted">
 						{f === "overdue" ? "Was due " : f === "completed" ? "Returned " : "Return due "}
 						<AppText size="sm" weight="semibold">{dfmt(f === "completed" ? b.actual || b.ret : b.ret)}</AppText>

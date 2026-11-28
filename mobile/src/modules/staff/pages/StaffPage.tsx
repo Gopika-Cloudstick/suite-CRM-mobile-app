@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { router } from "expo-router";
+import { useInScope } from "@/common/hooks/useLookups";
 
 import { Screen } from "@/common/components/layout/Screen";
 import { Pill } from "@/common/components/ui/Badge";
@@ -11,7 +12,9 @@ import { CredentialsSheet, type Credentials } from "../components/CredentialsShe
 import { StaffFormSheet } from "../components/StaffFormSheet";
 
 export default function StaffPage() {
-	const staff = useAppSelector((s) => s.staff.staff);
+	const allStaff = useAppSelector((s) => s.staff.staff);
+	const inBranch = useInScope();
+	const staff = allStaff.filter((s) => inBranch(s.branch));
 	const branches = useAppSelector((s) => s.branches.branches);
 	const [q, setQ] = useState("");
 	const [form, setForm] = useState(false);
@@ -26,7 +29,7 @@ export default function StaffPage() {
 					data: rows,
 					keyOf: (s) => s.id,
 					empty: <Empty text="No staff found" />,
-					render: (s) => <ListItem avatar={s.name} title={s.name} subtitle={`${s.role} · ${branches.find((b) => b.id === s.branch)?.name}`} right={<Pill label={s.active ? "Active" : "Inactive"} color={s.active ? "success" : "statusRetired"} />} onPress={() => router.push({ pathname: "/staff/[id]", params: { id: s.id } })} />
+					render: (s) => <ListItem avatar={s.name} title={s.name} subtitle={`${s.role} · ${branches.find((b) => b.id === s.branch)?.name ?? "All branches"}`} right={<Pill label={s.active ? "Active" : "Inactive"} color={s.active ? "success" : "statusRetired"} />} onPress={() => router.push({ pathname: "/staff/[id]", params: { id: s.id } })} />
 				}}
 			>
 				<SearchBox value={q} onChangeText={setQ} placeholder="Name, staff ID, email or phone" />

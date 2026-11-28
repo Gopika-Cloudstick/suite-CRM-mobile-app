@@ -5,19 +5,23 @@ import { Screen } from "@/common/components/layout/Screen";
 import { Pill } from "@/common/components/ui/Badge";
 import { IconTile } from "@/common/components/ui/IconTile";
 import { ListItem } from "@/common/components/ui/Rows";
+import { useScope } from "@/common/hooks/useLookups";
 import { useAppSelector } from "@/store/hooks";
 import { BranchFormSheet } from "../components/BranchFormSheet";
 
 export default function BranchesPage() {
-	const branches = useAppSelector((s) => s.branches.branches);
-	const current = useAppSelector((s) => s.settings.branchId);
+	const all = useAppSelector((s) => s.branches.branches);
+	const scope = useScope();
+	// A branch user sees only their own branch; a super admin sees them all.
+	const branches = all.filter((b) => scope.isBound ? b.id === scope.branchId : true);
+	const current = scope.branchId;
 	const [form, setForm] = useState(false);
 
 	return (
 		<>
 			<Screen
 				title="Branches"
-				fab={{ label: "Add branch", onPress: () => setForm(true) }}
+				fab={scope.canSwitch ? { label: "Add branch", onPress: () => setForm(true) } : undefined}
 				list={{
 					data: branches,
 					keyOf: (b) => b.id,

@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { Children, useState, type ReactNode } from "react";
 import { Platform, Pressable, StyleSheet, Switch, TextInput, View, type KeyboardTypeOptions } from "react-native";
 import DateTimePicker, { type DateTimePickerEvent } from "@react-native-community/datetimepicker";
 
@@ -199,7 +199,22 @@ export function SwitchRow({ label, value, onChange }: SwitchRowProps) {
 	return (
 		<View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: 12, minHeight: sizes.control }}>
 			<AppText weight="semibold" style={{ flex: 1 }}>{label}</AppText>
-			<Switch value={value} onValueChange={onChange} accessibilityLabel={label} trackColor={{ false: colors.border, true: colors.success }} thumbColor={colors.white} />
+			{/* The Android switch has built-in side padding; pull it back so the track ends flush with the field edges above and below. */}
+			<Switch value={value} onValueChange={onChange} accessibilityLabel={label} trackColor={{ false: colors.border, true: colors.success }} thumbColor={colors.white} style={Platform.OS === "android" ? { marginRight: -6 } : undefined} />
+		</View>
+	);
+}
+
+// Switches that belong together, in one bordered block with hairlines between them, so a run of toggles under
+// the fields of a sheet reads as one group instead of loose rows floating at uneven distances.
+export function SwitchGroup({ children }: { children: ReactNode }) {
+	const { colors } = useTheme();
+	const rows = Children.toArray(children);
+	return (
+		<View style={{ borderWidth: 1, borderColor: colors.border, borderRadius: radius.md, paddingHorizontal: spacing.s3, overflow: "hidden" }}>
+			{rows.map((row, i) => (
+				<View key={i} style={{ borderTopWidth: i ? 1 : 0, borderTopColor: colors.border }}>{row}</View>
+			))}
 		</View>
 	);
 }

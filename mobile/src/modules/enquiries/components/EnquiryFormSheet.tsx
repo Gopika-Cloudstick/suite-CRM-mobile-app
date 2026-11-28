@@ -6,7 +6,7 @@ import { LinkText } from "@/common/components/ui/Section";
 import { Sheet } from "@/common/components/ui/Sheet";
 import { TODAY } from "@/common/config/appConfig";
 import { useOnOpen } from "@/common/hooks/useOnOpen";
-import { useGarments, useUser } from "@/common/hooks/useLookups";
+import { useBranch, useGarments, useUser } from "@/common/hooks/useLookups";
 import { toTitleCase } from "@/common/utils/format";
 import { toast } from "@/common/utils/toast";
 import { useAppDispatch, useAppSelector } from "@/store/hooks";
@@ -30,6 +30,7 @@ export function EnquiryFormSheet({ visible, enquiry, onClose }: Props) {
 	const garments = useGarments();
 	const categories = useAppSelector((s) => s.inventory.categories);
 	const all = useAppSelector((s) => s.enquiries.enquiries);
+	const branch = useBranch();
 	const editing = !!enquiry;
 	const [f, setF] = useState(blank);
 	const [newCat, setNewCat] = useState(false);
@@ -55,14 +56,18 @@ export function EnquiryFormSheet({ visible, enquiry, onClose }: Props) {
 		if (!editing && !f.notes.trim()) return toast("Enter the reason");
 		const details = { name: toTitleCase(f.name.trim()), phone: f.phone, type: f.type as "garment" | "event", subject: f.subject.trim(), event: f.type === "event" ? f.event : "", source: f.source, cat: f.cat, date: f.date, qty, notes: f.notes.trim() };
 		if (enquiry) dispatch(updateEnquiry({ id: enquiry.id, changes: details }));
-		else dispatch(addEnquiry({ id: "e" + Date.now(), code: nextEnquiryCode(all), status: "new", by: user, received: TODAY, followups: [], ...details }));
+		else dispatch(addEnquiry({ id: "e" + Date.now(), code: nextEnquiryCode(all), status: "new", branch: branch.id, by: user, received: TODAY, followups: [], ...details }));
 		onClose();
 		toast(editing ? "Enquiry updated" : "Enquiry saved");
 	};
 
 	return (
 		<>
-			<Sheet visible={visible} title={editing ? "Edit enquiry " + (enquiry?.code ?? "") : "New enquiry"} onClose={onClose}>
+			<Sheet footer={
+					<>
+						<Button label={editing ? "Save changes" : "Save enquiry"} block onPress={save} />
+					</>
+				} visible={visible} title={editing ? "Edit enquiry " + (enquiry?.code ?? "") : "New enquiry"} onClose={onClose}>
 				<TextField label="Name" req autoCapitalize="words" value={f.name} onChange={(v) => p("name")(toTitleCase(v))} />
 				<TextField label="Phone" req keyboard="phone-pad" maxLength={10} value={f.phone} onChange={(v) => p("phone")(v.replace(/\D/g, ""))} />
 				<SelectField label="Enquiry source" value={f.source} onChange={p("source")} options={[["walk_in", "Walk-in"], ["phone", "Phone"], ["whatsapp", "WhatsApp"], ["other", "Other"]]} />
@@ -83,7 +88,6 @@ export function EnquiryFormSheet({ visible, enquiry, onClose }: Props) {
 				<DateField label="Required date (optional)" min={editing ? undefined : TODAY} value={f.date} onChange={p("date")} />
 				<TextField label="Quantity (optional)" keyboard="number-pad" value={f.qty} onChange={(v) => p("qty")(v.replace(/\D/g, ""))} />
 				<TextField label="Reason" req={!editing} multiline value={f.notes} onChange={p("notes")} />
-				<Button label={editing ? "Save changes" : "Save enquiry"} block onPress={save} />
 			</Sheet>
 			<CategorySheet visible={newCat} onClose={() => setNewCat(false)} onAdded={(name) => setF((x) => ({ ...x, cat: name }))} />
 		</>

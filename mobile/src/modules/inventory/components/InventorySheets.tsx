@@ -52,9 +52,12 @@ export function CategorySheet({ visible, onClose, onAdded }: SheetProps & { onAd
 		onClose();
 	};
 	return (
-		<Sheet visible={visible} title="New category" onClose={onClose}>
+		<Sheet footer={
+				<>
+					<Button label="Save" block onPress={save} />
+				</>
+			} visible={visible} title="New category" onClose={onClose}>
 			<TextField label="Category name" req autoCapitalize="words" value={name} onChange={(v) => setName(toTitleCase(v))} onSubmit={save} />
-			<Button label="Save" block onPress={save} />
 		</Sheet>
 	);
 }
@@ -78,14 +81,17 @@ export function StockInSheet({ visible, onClose }: SheetProps) {
 	};
 
 	return (
-		<Sheet visible={visible} title="Stock in" onClose={onClose}>
+		<Sheet footer={
+				<>
+					<Button label="Add to stock" block onPress={save} />
+				</>
+			} visible={visible} title="Stock in" onClose={onClose}>
 			<TextField label="Garment name" req value={f.name} onChange={p("name")} />
 			<SelectField label="Category" req value={f.cat} onChange={p("cat")} options={categories.map((c) => [c, c])} placeholder="Select category" />
 			<Row><Flex><TextField label="Size" value={f.size} onChange={p("size")} /></Flex><Flex><TextField label="Colour" value={f.color} onChange={p("color")} /></Flex></Row>
 			<TextField label="Brand" value={f.brand} onChange={p("brand")} />
 			<Row><Flex><TextField label="Rental price" keyboard="decimal-pad" value={f.rent} onChange={p("rent")} /></Flex><Flex><TextField label="Purchase cost" keyboard="decimal-pad" value={f.cost} onChange={p("cost")} /></Flex></Row>
 			<TextField label="Quantity" keyboard="number-pad" value={f.qty} onChange={p("qty")} />
-			<Button label="Add to stock" block onPress={save} />
 		</Sheet>
 	);
 }

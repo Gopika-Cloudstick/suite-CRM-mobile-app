@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import { View } from "react-native";
 import { router } from "expo-router";
+import { useInScope } from "@/common/hooks/useLookups";
 
 import { Screen } from "@/common/components/layout/Screen";
 import { Badge } from "@/common/components/ui/Badge";
@@ -22,7 +23,9 @@ import type { Enquiry } from "../types/enquiry.types";
 
 export default function EnquiriesPage() {
 	const dispatch = useAppDispatch();
-	const enquiries = useAppSelector((s) => s.enquiries.enquiries);
+	const allEnquiries = useAppSelector((s) => s.enquiries.enquiries);
+	const inBranch = useInScope();
+	const enquiries = allEnquiries.filter((e) => inBranch(e.branch));
 	const [status, setStatus] = useState("all");
 	const [q, setQ] = useState("");
 	const [filters, setFilters] = useState<EnquiryFilters>(NO_ENQUIRY_FILTERS);

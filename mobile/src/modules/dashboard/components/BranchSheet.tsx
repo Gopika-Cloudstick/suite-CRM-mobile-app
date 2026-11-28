@@ -4,6 +4,7 @@ import { Sheet } from "@/common/components/ui/Sheet";
 import { useTheme } from "@/common/theme/ThemeProvider";
 import { toast } from "@/common/utils/toast";
 import { useAppDispatch, useAppSelector } from "@/store/hooks";
+import { useScope } from "@/common/hooks/useLookups";
 import { setBranch } from "@/modules/settings/store/settingsSlice";
 
 interface Props {
@@ -15,9 +16,13 @@ export function BranchSheet({ visible, onClose }: Props) {
 	const { colors } = useTheme();
 	const dispatch = useAppDispatch();
 	const branches = useAppSelector((s) => s.branches.branches);
-	const current = useAppSelector((s) => s.settings.branchId);
+	const scope = useScope();
+	const current = scope.branchId;
+	// Only a super admin has this choice; a branch user is always in their own branch.
+	if (!scope.canSwitch) return null;
 	return (
-		<Sheet visible={visible} title="Switch branch" onClose={onClose}>
+		<Sheet visible={visible} title="Work in" onClose={onClose}>
+			<PickRow title="All branches" subtitle="Every branch together" on={current === ""} leading={<Icon name="building" size={16} color={colors.text} />} onPress={() => { dispatch(setBranch("")); onClose(); toast("Showing all branches"); }} />
 			{branches.map((b) => (
 				<PickRow key={b.id} title={b.name} on={current === b.id} leading={<Icon name="building" size={16} color={colors.text} />} onPress={() => { dispatch(setBranch(b.id)); onClose(); toast("Switched to " + b.name); }} />
 			))}

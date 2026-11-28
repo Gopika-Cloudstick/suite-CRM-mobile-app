@@ -42,7 +42,7 @@ export default function InvoiceDetailPage() {
 					</Row>
 				</Card>
 				<Card title="Items">
-					{b.items.map((it) => <Kv key={it.gid} label={garments.find((g) => g.id === it.gid)!.name} value={money(itemRent(it, garments.find((g) => g.id === it.gid)!))} />)}
+					{b.items.filter((i) => i.status !== "removed").map((it) => <Kv key={it.gid} label={garments.find((g) => g.id === it.gid)!.name} value={money(itemRent(it, garments.find((g) => g.id === it.gid)!))} />)}
 					<KvList rows={[["Subtotal", money(inv.sub)], ...(inv.discount ? [["Discount", "- " + money(inv.discount)] as [string, string]] : []), [`Tax (${cfg.tax}%)`, money(inv.tax)], ...(inv.lateFee ? [["Late fee", money(inv.lateFee)] as [string, string]] : []), ...(inv.damage ? [["Damage charges", money(inv.damage)] as [string, string]] : []), ["Total", money(invTotal(b)), true], ["Paid", money(paidOf(b))], ["Balance", money(balOf(b))]]} />
 				</Card>
 				<Card title="Payments">
@@ -51,7 +51,7 @@ export default function InvoiceDetailPage() {
 				<View style={{ marginTop: 12, gap: 12 }}>
 					{balOf(b) > 0 && inv.status === "active" ? <Button label="Add payment" block onPress={() => setSheet("pay")} /> : null}
 					<Button label="View invoice" variant="ghost" block onPress={() => setSheet("invoice")} />
-					<Button label="Add discount" variant="ghost" block onPress={() => setSheet("discount")} />
+					{inv.status === "active" ? <Button label="Add discount" variant="ghost" block onPress={() => setSheet("discount")} /> : null}
 				</View>
 			</Screen>
 			<PaymentSheet booking={b} visible={sheet === "pay"} onClose={close} />

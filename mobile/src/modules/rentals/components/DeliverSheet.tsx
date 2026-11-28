@@ -20,7 +20,7 @@ import { useAppDispatch } from "@/store/hooks";
 import { CameraScanner } from "@/modules/bookings/components/wizard/CameraScanner";
 import { deliverBooking } from "@/modules/bookings/store/bookingThunks";
 import type { Booking } from "@/modules/bookings/types/booking.types";
-import { balOf, invTotal, paidOf } from "@/modules/bookings/utils/bookingMath";
+import { activeItems, balOf, invTotal, paidOf } from "@/modules/bookings/utils/bookingMath";
 import { useOnOpen } from "@/common/hooks/useOnOpen";
 
 interface Props {
@@ -44,11 +44,12 @@ export function DeliverSheet({ booking: b, visible, onClose }: Props) {
 
 	const bal = balOf(b);
 	const depNeed = !!(cfg.deposit && b.deposit && b.deposit.collected < b.deposit.required);
-	const left = b.items.filter((i) => !checked[i.gid]).length;
+	const items = activeItems(b);
+	const left = items.filter((i) => !checked[i.gid]).length;
 	const gOf = (id: string) => garments.find((g) => g.id === id)!;
 
 	const mark = (code: string) => {
-		const it = b.items.find((i) => gOf(i.gid).bc === code.trim().toUpperCase());
+		const it = items.find((i) => gOf(i.gid).bc === code.trim().toUpperCase());
 		if (!it) return toast("That barcode is not on this booking");
 		setChecked((p) => ({ ...p, [it.gid]: true }));
 		setScan("");
@@ -78,13 +79,18 @@ export function DeliverSheet({ booking: b, visible, onClose }: Props) {
 
 	return (
 		<>
-			<Sheet visible={visible} title={"Hand over " + b.id} onClose={onClose}>
+			<Sheet footer={
+					<>
+						<Button label="Hand over garments" icon="hanger" block disabled={left > 0 || bal > 0} onPress={confirm} />
+						<AppText size="xs" color="muted" align="center">{bal > 0 ? "Collect the balance of " + money(bal) + " first." : left ? `${plural(left, "garment")} left to check.` : "All set. The booking moves to Delivered."}</AppText>
+					</>
+				} visible={visible} title={"Hand over " + b.id} onClose={onClose}>
 				<Row>
 					<View style={{ flex: 1, flexDirection: "row", alignItems: "center", gap: 12, padding: 12, borderRadius: 16, backgroundColor: colors.surface2 }}>
 						<Avatar name={c.name} />
 						<View style={{ flex: 1 }}>
 							<AppText weight="bold">{c.name}</AppText>
-							<AppText size="sm" color="muted">{plural(b.items.length, "garment")} · Return due {dfmt(b.ret)}</AppText>
+							<AppText size="sm" color="muted">{plural(items.length, "garment")} · Return due {dfmt(b.ret)}</AppText>
 						</View>
 					</View>
 				</Row>
@@ -99,7 +105,7 @@ export function DeliverSheet({ booking: b, visible, onClose }: Props) {
 					</View>
 					<View style={{ paddingTop: 22 }}><Button icon="scan" square accessibilityLabel="Scan with camera" onPress={() => setCamera(true)} /></View>
 				</Row>
-				{b.items.map((it) => {
+				{items.map((it) => {
 					const g = gOf(it.gid);
 					const on = !!checked[it.gid];
 					return (
@@ -121,8 +127,6 @@ export function DeliverSheet({ booking: b, visible, onClose }: Props) {
 						</Stack>
 					</Card>
 				) : null}
-				<Button label="Hand over garments" icon="hanger" block disabled={left > 0 || bal > 0} onPress={confirm} />
-				<AppText size="xs" color="muted" align="center">{bal > 0 ? "Collect the balance of " + money(bal) + " first." : left ? `${plural(left, "garment")} left to check.` : "All set. The booking moves to Delivered."}</AppText>
 			</Sheet>
 			<CameraScanner visible={camera} onClose={() => setCamera(false)} onScanned={(code) => { setCamera(false); mark(code); }} />
 		</>

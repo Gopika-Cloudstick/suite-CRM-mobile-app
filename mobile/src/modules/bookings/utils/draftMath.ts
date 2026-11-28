@@ -47,7 +47,7 @@ export function nbTotals(d: BookingDraft, garments: Garment[], cfg: AppSettings,
 	const req = round2((total * cfg.advance) / 100);
 	const paid = d.pays.reduce((s, p) => s + (+p.amt || 0), 0);
 	// The security deposit is a share of the rent and accessories, before any discount or tax.
-	const depDefault = branch.deposit && cfg.deposit ? round2((sub * cfg.depositPct) / 100) : 0;
+	const depDefault = branch.deposit && cfg.deposit ? round2((sub * (branch.depositPct || cfg.depositPct)) / 100) : 0;
 	return { rent, acc, sub, want, d: disc, pend: over ? { pct: round2(discountPct(sub, want)), amount: want } : null, base, tax, total, req, paid, bal: Math.max(0, round2(total - paid)), depDefault };
 }
 
@@ -56,6 +56,10 @@ export function checkStep(step: number, d: BookingDraft, garments: Garment[], cf
 		if (!d.branch) return "Select a branch";
 		if (!d.staff) return "Select a sales person";
 		if (!d.items.length) return "Add at least one garment";
+		for (const it of d.items) {
+			const g = garments.find((x) => x.id === it.gid);
+			if (!g || g.status !== "available" || g.branch !== d.branch) return (g?.name ?? "A chosen garment") + " is not available at this branch";
+		}
 		if (!d.pickup) return "Select the pickup date";
 		if (d.pickup < TODAY) return "Pickup date cannot be in the past";
 		if (d.ret < d.pickup) return "Return date must be on or after the pickup date";

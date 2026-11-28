@@ -10,7 +10,7 @@ import { SelectField, TextField } from "@/common/components/ui/Fields";
 import { Kv } from "@/common/components/ui/Kv";
 import { Flex, PickRow, Row, Stack } from "@/common/components/ui/Rows";
 import { BANKS, PAY_MODES, TODAY } from "@/common/config/appConfig";
-import { useCfg, useSalesStaff } from "@/common/hooks/useLookups";
+import { useBranch, useCfg, useSalesStaff } from "@/common/hooks/useLookups";
 import { money, titleCase } from "@/common/utils/format";
 import { toast } from "@/common/utils/toast";
 import { useAppDispatch, useAppSelector } from "@/store/hooks";
@@ -31,7 +31,8 @@ const modeLabel = (mode: string) => PAY_MODES.find(([k]) => k === mode)?.[1] ?? 
 export default function NewSalePage() {
 	const dispatch = useAppDispatch();
 	const cfg = useCfg();
-	const staff = useSalesStaff();
+	const branch = useBranch();
+	const staff = useSalesStaff(undefined, branch.id);
 	const products = useAppSelector((s) => s.sales.products);
 	const sales = useAppSelector((s) => s.sales.sales);
 	const [who, setWho] = useState("");
@@ -80,6 +81,7 @@ export default function NewSalePage() {
 		const nextNo = sales.reduce((m, s) => Math.max(m, parseInt(s.id.replace(/\D/g, ""), 10) || 0), 0) + 1;
 		dispatch(saleCompleted({
 			id: "SL-" + nextNo,
+			branch: branch.id,
 			date: TODAY,
 			cust: name.trim() || "Walk-in",
 			staff: who,

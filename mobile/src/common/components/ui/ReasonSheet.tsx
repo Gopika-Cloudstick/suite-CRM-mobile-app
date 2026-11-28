@@ -20,10 +20,13 @@ export function ReasonSheet({ visible, title, text, label, onClose, onConfirm }:
 	const [reason, setReason] = useState("");
 	useOnOpen(visible, () => { setReason(""); });
 	return (
-		<Sheet visible={visible} title={title} onClose={onClose}>
+		<Sheet footer={
+				<>
+					<Button label={label} variant="danger" block onPress={() => (reason.trim() ? onConfirm(reason.trim()) : toast("Enter a reason"))} />
+				</>
+			} visible={visible} title={title} onClose={onClose}>
 			<AppText color="muted">{text}</AppText>
 			<TextField label="Reason" req multiline value={reason} onChange={setReason} />
-			<Button label={label} variant="danger" block onPress={() => (reason.trim() ? onConfirm(reason.trim()) : toast("Enter a reason"))} />
 		</Sheet>
 	);
 }
@@ -40,10 +43,13 @@ interface ConfirmProps {
 
 export function ConfirmSheet({ visible, title, text, label, danger = true, onClose, onConfirm }: ConfirmProps) {
 	return (
-		<Sheet visible={visible} title={title} onClose={onClose}>
+		<Sheet footer={
+				<>
+					<Button label={label} variant={danger ? "danger" : "solid"} block onPress={onConfirm} />
+					<Button label="Keep as is" variant="ghost" block onPress={onClose} />
+				</>
+			} visible={visible} title={title} onClose={onClose}>
 			<AppText color="muted">{text}</AppText>
-			<Button label={label} variant={danger ? "danger" : "solid"} block onPress={onConfirm} />
-			<Button label="Keep as is" variant="ghost" block onPress={onClose} />
 		</Sheet>
 	);
 }

@@ -16,6 +16,8 @@ export interface SalePayment {
 
 export interface Sale {
 	id: string;
+	/** The branch the sale was made at. */
+	branch: string;
 	date: string;
 	cust: string;
 	staff: string;

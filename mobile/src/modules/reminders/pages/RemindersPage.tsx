@@ -9,10 +9,10 @@ import { Card } from "@/common/components/ui/Card";
 import { ChipRow } from "@/common/components/ui/Chips";
 import { Empty } from "@/common/components/ui/Empty";
 import { Row } from "@/common/components/ui/Rows";
-import { useBookings, useCfg, useCustomers } from "@/common/hooks/useLookups";
+import { useBookings, useCfg, useCustomers, useScopedReminders } from "@/common/hooks/useLookups";
 import { dfmt, titleCase } from "@/common/utils/format";
 import { toast } from "@/common/utils/toast";
-import { useAppDispatch, useAppSelector } from "@/store/hooks";
+import { useAppDispatch } from "@/store/hooks";
 import { setReminderStatus } from "../store/reminderSlice";
 
 export default function RemindersPage() {
@@ -20,7 +20,7 @@ export default function RemindersPage() {
 	const cfg = useCfg();
 	const bookings = useBookings();
 	const customers = useCustomers();
-	const reminders = useAppSelector((s) => s.reminders.reminders);
+	const reminders = useScopedReminders();
 	const [status, setStatus] = useState("");
 	const [type, setType] = useState("");
 

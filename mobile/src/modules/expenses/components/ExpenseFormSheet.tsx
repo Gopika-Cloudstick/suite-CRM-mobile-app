@@ -4,7 +4,7 @@ import { Button } from "@/common/components/ui/Button";
 import { DateField, SelectField, TextField } from "@/common/components/ui/Fields";
 import { Sheet } from "@/common/components/ui/Sheet";
 import { BANKS, PAY_MODES, TODAY } from "@/common/config/appConfig";
-import { useBranch } from "@/common/hooks/useLookups";
+import { useBranch, useScope } from "@/common/hooks/useLookups";
 import { useOnOpen } from "@/common/hooks/useOnOpen";
 import { toast } from "@/common/utils/toast";
 import { useAppDispatch, useAppSelector } from "@/store/hooks";
@@ -23,6 +23,7 @@ const fromExpense = (e: Expense) => ({ date: e.date, branch: e.branch, cat: e.ca
 export function ExpenseFormSheet({ visible, expense, onClose }: Props) {
 	const dispatch = useAppDispatch();
 	const branch = useBranch();
+	const scope = useScope();
 	const { expenses, categories } = useAppSelector((s) => s.expenses);
 	const branches = useAppSelector((s) => s.branches.branches);
 	const editing = !!expense;
@@ -45,15 +46,18 @@ export function ExpenseFormSheet({ visible, expense, onClose }: Props) {
 	};
 
 	return (
-		<Sheet visible={visible} title={editing ? "Edit expense " + (expense?.voucher ?? "") : "Add expense"} onClose={onClose}>
+		<Sheet footer={
+				<>
+					<Button label={editing ? "Save changes" : "Save expense"} block onPress={save} />
+				</>
+			} visible={visible} title={editing ? "Edit expense " + (expense?.voucher ?? "") : "Add expense"} onClose={onClose}>
 			<DateField label="Date" req max={TODAY} value={f.date} onChange={p("date")} />
-			<SelectField label="Branch" req value={f.branch} onChange={p("branch")} options={branches.map((b) => [b.id, b.name])} />
+			<SelectField label="Branch" req disabled={scope.isBound} value={f.branch} onChange={p("branch")} options={branches.map((b) => [b.id, b.name])} />
 			<SelectField label="Category" req value={f.cat} onChange={p("cat")} options={categories.map((c) => [c, c])} placeholder="Select category" />
 			<TextField label="Amount" req keyboard="decimal-pad" value={f.amount} onChange={(v) => p("amount")(v.replace(/[^\d.]/g, ""))} />
 			<SelectField label="Payment mode" value={f.mode} onChange={p("mode")} options={PAY_MODES} />
 			{f.mode !== "cash" ? <SelectField label="Bank" req value={f.bank} onChange={p("bank")} options={BANKS.map((b) => [b, b])} placeholder="Select bank" /> : null}
 			<TextField label="Remarks" multiline value={f.notes} onChange={p("notes")} />
-			<Button label={editing ? "Save changes" : "Save expense"} block onPress={save} />
 		</Sheet>
 	);
 }

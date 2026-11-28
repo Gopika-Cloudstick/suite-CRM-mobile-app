@@ -8,7 +8,7 @@ import { SelectField, TextField } from "@/common/components/ui/Fields";
 import { Sheet } from "@/common/components/ui/Sheet";
 import { AppText } from "@/common/components/ui/AppText";
 import { ID_RULES, TODAY } from "@/common/config/appConfig";
-import { useBranch } from "@/common/hooks/useLookups";
+import { useBranch, useScope } from "@/common/hooks/useLookups";
 import { toast } from "@/common/utils/toast";
 import { useAppDispatch, useAppSelector } from "@/store/hooks";
 import { useOnOpen } from "@/common/hooks/useOnOpen";
@@ -29,6 +29,7 @@ export function CustomerFormSheet({ visible, customer, sale, onClose }: Props) {
 	const total = useAppSelector((s) => s.customers.customers.length);
 	const branches = useAppSelector((s) => s.branches.branches);
 	const current = useBranch();
+	const scope = useScope();
 	const [f, setF] = useState<CustomerInput>(blank);
 	const [branchId, setBranchId] = useState(current.id);
 	const [doc, setDoc] = useState("");
@@ -65,14 +66,18 @@ export function CustomerFormSheet({ visible, customer, sale, onClose }: Props) {
 		if (!sale && !f.idType) return toast("Select the ID proof type");
 		if (f.idType && !ID_RULES[f.idType].re.test(f.idNo)) return toast(f.idType + ": " + ID_RULES[f.idType].hint);
 		if (customer) dispatch(updateCustomer({ ...customer, ...f }));
-		else dispatch(addCustomer({ id: "c" + (total + 1), code: "UC-C" + String(total + 1).padStart(4, "0"), type: sale ? "sale" : "rental", since: TODAY, notes: [], ...f }));
+		else dispatch(addCustomer({ id: "c" + (total + 1), code: "UC-C" + String(total + 1).padStart(4, "0"), type: sale ? "sale" : "rental", branch: branchId, since: TODAY, notes: [], ...f }));
 		onClose();
 		toast("Customer saved");
 	};
 
 	return (
-		<Sheet visible={visible} title={customer ? "Edit customer" : sale ? "Add sale customer" : "Add customer"} onClose={onClose}>
-			<SelectField label="Branch" value={branchId} onChange={setBranchId} options={branches.map((b) => [b.id, b.name])} />
+		<Sheet footer={
+				<>
+					<Button label="Save" block onPress={save} />
+				</>
+			} visible={visible} title={customer ? "Edit customer" : sale ? "Add sale customer" : "Add customer"} onClose={onClose}>
+			<SelectField label="Branch" req disabled={scope.isBound} value={branchId} onChange={setBranchId} options={branches.map((b) => [b.id, b.name])} />
 			<TextField label="Name" req value={f.name} autoCapitalize="words" onChange={(v) => patch({ name: v })} />
 			<TextField label="Phone" req keyboard="phone-pad" maxLength={10} placeholder="10-digit mobile number" value={f.phone} onChange={(v) => patch({ phone: v.replace(/\D/g, "") })} />
 			{sale ? null : (
@@ -87,7 +92,6 @@ export function CustomerFormSheet({ visible, customer, sale, onClose }: Props) {
 					<Button label="Choose a PDF or file" icon="plus" variant="ghost" onPress={pickFile} />
 				</>
 			)}
-			<Button label="Save" block onPress={save} />
 		</Sheet>
 	);
 }

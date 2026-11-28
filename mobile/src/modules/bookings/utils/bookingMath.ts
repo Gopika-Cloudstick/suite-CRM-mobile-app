@@ -1,14 +1,19 @@
 import { TODAY } from "@/common/config/appConfig";
-import { addDays, daysBetween } from "@/common/utils/format";
+import { addDays, daysBetween, dfmt } from "@/common/utils/format";
 import type { Garment } from "@/modules/inventory/types/inventory.types";
 import type { AppSettings } from "@/modules/settings/types/settings.types";
 import type { Booking, BookingItem } from "../types/booking.types";
+
+/** The garments still on the booking (ones taken off before handover are left out). */
+export const activeItems = (b: Booking) => b.items.filter((i) => i.status !== "removed");
 
 export const BUCKETS = ["Today", "Tomorrow", "This week", "Later", "Earlier"] as const;
 
 export const accPrice = (g: Garment, id: string) => g.acc.find((x) => x.id === id)?.price ?? 0;
 
-export const itemRent = (it: BookingItem, g: Garment) => g.rent + it.acc.reduce((s, a) => s + accPrice(g, a), 0);
+// The garment's rent (or the price agreed for it on this booking) plus its accessories.
+export const baseRent = (it: BookingItem, g: Garment) => it.price ?? g.rent;
+export const itemRent = (it: BookingItem, g: Garment) => baseRent(it, g) + it.acc.reduce((s, a) => s + accPrice(g, a), 0);
 
 export const lateOf = (b: Booking, cfg: AppSettings) => {
 	const days = b.status === "delivered" ? Math.max(0, daysBetween(b.ret, TODAY)) : 0;
@@ -52,10 +57,10 @@ export function stepsOf(b: Booking, garments: Garment[]) {
 	const pend = pendingAlts(b);
 	const invHint = inv ? (balOf(b) <= 0 && inv.total > 0 ? "Paid in full" : adv ? "Advance paid" : "Advance pending") : "Not billed";
 	const steps = [
-		{ label: "Booked", hint: "", done: true },
-		{ label: "Invoice", hint: invHint, done: !!inv },
+		{ label: "Booked", hint: dfmt(b.booked), done: true },
+		{ label: "Invoice and advance", hint: invHint, done: !!inv },
 		...(altsOf(b).length ? [{ label: "Alterations", hint: pend ? `${pend} pending` : "All completed", done: pend === 0 || readyDone }] : []),
-		{ label: "Ready", hint: "", done: readyDone },
+		{ label: "Ready to deliver", hint: "", done: readyDone },
 		{ label: "Picked up", hint: "", done: del },
 		{ label: "Returned", hint: "", done: b.status === "returned" }
 	];

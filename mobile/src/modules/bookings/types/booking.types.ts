@@ -17,6 +17,8 @@ export interface BookingItem {
 	deliveredAt: string | null;
 	returnedAt: string | null;
 	status: "active" | "removed";
+	/** The rent agreed for this garment when it differs from its listed rent (a raised price, or an exchange for a dearer garment). */
+	price?: number;
 }
 
 export interface Payment {
@@ -46,7 +48,7 @@ export interface Deposit {
 	collected: number;
 	late: number;
 	damage: number;
-	status: "collected" | "settled";
+	status: "collected" | "settled" | "refunded";
 }
 
 export interface Handover {

@@ -33,11 +33,14 @@ export default function FinancialYearsPage() {
 				fab={{ label: "Add year", onPress: () => setForm(true) }}
 				list={{ data: years, keyOf: (y) => y.id, render: (y) => <ListItem title={y.label} subtitle={`${dfmt(y.start)} → ${dfmt(y.end)}`} right={<Pill label={y.locked ? "Locked" : "Open"} color={y.locked ? "statusRetired" : "success"} />} /> }}
 			/>
-			<Sheet visible={form} title="Add financial year" onClose={() => setForm(false)}>
+			<Sheet footer={
+					<>
+						<Button label="Save" block onPress={save} />
+					</>
+				} visible={form} title="Add financial year" onClose={() => setForm(false)}>
 				<TextField label="Label" req placeholder="2027-28" value={f.label} onChange={(v) => setF({ ...f, label: v })} />
 				<DateField label="Start date" req value={f.start} onChange={(v) => setF({ ...f, start: v })} />
 				<DateField label="End date" req value={f.end} onChange={(v) => setF({ ...f, end: v })} />
-				<Button label="Save" block onPress={save} />
 			</Sheet>
 		</>
 	);

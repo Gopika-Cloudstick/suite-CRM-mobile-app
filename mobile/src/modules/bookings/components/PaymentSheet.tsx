@@ -39,7 +39,11 @@ export function PaymentSheet({ booking, visible, onClose }: Props) {
 	};
 
 	return (
-		<Sheet visible={visible} title={"Add payment · " + (booking.invoice?.no ?? "")} onClose={onClose}>
+		<Sheet footer={
+				<>
+					<Button label="Record payment" block onPress={save} />
+				</>
+			} visible={visible} title={"Add payment · " + (booking.invoice?.no ?? "")} onClose={onClose}>
 			<Kv label="Balance" value={money(bal)} last />
 			<TextField label="Amount" value={amt} onChange={setAmt} keyboard="decimal-pad" />
 			<SelectField label="Mode" value={mode} onChange={setMode} options={PAY_MODES} />
@@ -49,7 +53,6 @@ export function PaymentSheet({ booking, visible, onClose }: Props) {
 					<TextField label="Reference" value={ref} onChange={setRef} />
 				</>
 			) : null}
-			<Button label="Record payment" block onPress={save} />
 		</Sheet>
 	);
 }

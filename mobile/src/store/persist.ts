@@ -1,3 +1,4 @@
+import { mergeAccounts } from "@/common/utils/mergeAccounts";
 import { loadJson, saveJson } from "@/common/utils/persist";
 import { staffRestored } from "@/modules/staff/store/staffSlice";
 import type { Staff } from "@/modules/staff/types/staff.types";
@@ -22,7 +23,8 @@ export async function restoreAccounts(): Promise<void> {
 	started = true;
 	const saved = await loadJson<Saved>();
 	if (saved?.v === 1 && Array.isArray(saved.staff) && saved.staff.length > 0 && saved.staff.every(isStaff)) {
-		store.dispatch(staffRestored(saved.staff));
+		// Layered over the built-in accounts, so accounts added to the app since this was saved still appear.
+		store.dispatch(staffRestored(mergeAccounts(store.getState().staff.staff, saved.staff)));
 	}
 	let last = store.getState().staff.staff;
 	let timer: ReturnType<typeof setTimeout> | null = null;

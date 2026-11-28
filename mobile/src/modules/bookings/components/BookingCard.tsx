@@ -66,7 +66,7 @@ function BookingCardBase({ booking: b }: { booking: Booking }) {
 					<AppText size="lg" weight="bold" numberOfLines={1}>{cust.name}</AppText>
 					<AppText size="sm" color="muted" mono numberOfLines={1}>{cust.phone}</AppText>
 					<View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-						<AppText size="sm" color="muted" mono>{b.id} · {plural(b.items.length, "item")}</AppText>
+						<AppText size="sm" color="muted" mono>{b.id} · {plural(b.items.filter((i) => i.status !== "removed").length, "item")}</AppText>
 						{b.bulk ? <Pill label="Bulk" color="primary" /> : null}
 					</View>
 				</View>

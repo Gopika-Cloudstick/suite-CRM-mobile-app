@@ -28,13 +28,20 @@ export function InvoiceSheet({ booking: b, visible, onClose }: Props) {
 	const share = () => Share.share({ message: `${cfg.company} invoice ${inv.no}\nTotal ${money(invTotal(b))}, paid ${money(paidOf(b))}, balance ${money(balOf(b))}` }).catch(() => toast("Could not share"));
 
 	return (
-		<Sheet visible={visible} title={"Invoice " + inv.no} onClose={onClose}>
+		<Sheet footer={
+				<>
+					<Row>
+						<Button label="Download PDF" icon="download" variant="ghost" flex={1} onPress={() => toast("Invoice PDF is not available in the demo build")} />
+						<Button label="Share" icon="chat" flex={1} onPress={share} />
+					</Row>
+				</>
+			} visible={visible} title={"Invoice " + inv.no} onClose={onClose}>
 			<Card style={{ marginTop: 0 }}>
 				<AppText size="lg" weight="bold">{cfg.company}</AppText>
 				<AppText size="sm" color="muted">{branch.address}{"\n"}GST {branch.gst}</AppText>
 				<Kv label="Bill to" value={cust.name} />
 				<Kv label="Date" value={dfmt(inv.date)} />
-				{b.items.map((it) => {
+				{b.items.filter((i) => i.status !== "removed").map((it) => {
 					const g = garments.find((x) => x.id === it.gid)!;
 					return <Kv key={it.gid} label={g.name} value={money(itemRent(it, g))} />;
 				})}
@@ -44,10 +51,6 @@ export function InvoiceSheet({ booking: b, visible, onClose }: Props) {
 				<Kv label="Paid" value={money(paidOf(b))} />
 				<Kv label="Balance" value={money(balOf(b))} last />
 			</Card>
-			<Row>
-				<Button label="Download PDF" icon="download" variant="ghost" flex={1} onPress={() => toast("Invoice PDF is not available in the demo build")} />
-				<Button label="Share" icon="chat" flex={1} onPress={share} />
-			</Row>
 		</Sheet>
 	);
 }

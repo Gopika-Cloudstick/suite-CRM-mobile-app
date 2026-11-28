@@ -15,7 +15,7 @@ const staffSlice = createSlice({
 	name: "staff",
 	initialState,
 	reducers: {
-		// Replaces the built-in demo accounts with the ones saved on this device (see store/persist.ts).
+		// Sets the accounts: the built-in ones with what was saved on this device laid over them (see store/persist.ts).
 		staffRestored(state, action: PayloadAction<Staff[]>) {
 			state.staff = action.payload;
 		},

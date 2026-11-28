@@ -15,7 +15,7 @@ export function Kv({ label, value, total, last }: Props) {
 	const { colors } = useTheme();
 	return (
 		<View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "flex-start", gap: 16, paddingVertical: 9, borderBottomWidth: last ? 0 : 1, borderBottomColor: colors.border }}>
-			<AppText color="muted" style={{ flexShrink: 0 }}>{label}</AppText>
+			<AppText color="muted" style={{ flexShrink: 1, maxWidth: "60%" }}>{label}</AppText>
 			<View style={{ flex: 1, minWidth: 0 }}>
 				{typeof value === "string" || typeof value === "number" ? (
 					<AppText weight={total ? "heavy" : "semibold"} align="right">{value}</AppText>

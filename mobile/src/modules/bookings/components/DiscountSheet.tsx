@@ -59,19 +59,22 @@ export function DiscountSheet({ booking: b, visible, onClose }: Props) {
 			dispatch(addRequest({ id: "d" + Date.now(), invoice: inv.no, cust: cust.name, pct, amount, by: cfg.user, reason: DISCOUNT_REASONS.find((r) => r[0] === cat)![1] + ": " + reason.trim(), status: "pending" }));
 			toast(`${pct}% is above what you can still give (${free}%): sent for approval`);
 		} else {
-			dispatch(discountApplied({ id: b.id, amount, taxPct: cfg.tax }));
+			dispatch(discountApplied({ id: b.id, amount, taxPct: cfg.tax, advancePct: cfg.advance, by: cfg.user }));
 			toast("Discount applied");
 		}
 		onClose();
 	};
 
 	return (
-		<Sheet visible={visible} title="Add discount" onClose={onClose}>
+		<Sheet footer={
+				<>
+					<Button label="Apply" block onPress={apply} />
+				</>
+			} visible={visible} title="Add discount" onClose={onClose}>
 			<SelectField label="Discount type" value={mode} onChange={(v) => { setMode(v as "percent" | "amount"); setValue(""); }} options={[["percent", "Percent (%)"], ["amount", "Fixed amount (₹, tax included)"]]} />
 			<TextField label={mode === "percent" ? "Discount (%)" : "Discount (₹)"} req value={value} onChange={(v) => setValue(v.replace(/[^\d.]/g, ""))} keyboard="decimal-pad" hint={`You can still give ${free}% (your limit is ${limit}%, ${round2(given)}% is already used or waiting). Above it is sent for approval.`} />
 			<SelectField label="Reason category" req value={cat} onChange={setCat} options={DISCOUNT_REASONS} placeholder="Select a category" />
 			<TextField label="Reason" req value={reason} onChange={setReason} />
-			<Button label="Apply" block onPress={apply} />
 		</Sheet>
 	);
 }

@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { router } from "expo-router";
+import { useScopedExpenses } from "@/common/hooks/useLookups";
 
 import { Screen } from "@/common/components/layout/Screen";
 import { AppText } from "@/common/components/ui/AppText";
@@ -12,11 +13,10 @@ import { SearchBox } from "@/common/components/ui/SearchBox";
 import { Section } from "@/common/components/ui/Section";
 import { TODAY } from "@/common/config/appConfig";
 import { dfmt, money, titleCase } from "@/common/utils/format";
-import { useAppSelector } from "@/store/hooks";
 import { ExpenseFormSheet } from "../components/ExpenseFormSheet";
 
 export default function ExpensesPage() {
-	const { expenses } = useAppSelector((s) => s.expenses);
+	const expenses = useScopedExpenses();
 	const [tab, setTab] = useState("expenses");
 	const [q, setQ] = useState("");
 	const [form, setForm] = useState(false);

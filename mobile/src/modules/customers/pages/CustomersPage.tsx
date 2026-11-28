@@ -8,7 +8,7 @@ import { Pill } from "@/common/components/ui/Badge";
 import { Empty } from "@/common/components/ui/Empty";
 import { ToggleChip } from "@/common/components/ui/Chips";
 import { Kpi, ListItem } from "@/common/components/ui/Rows";
-import { useBookings, useCustomers } from "@/common/hooks/useLookups";
+import { useBookings, useScopedCustomers } from "@/common/hooks/useLookups";
 import { dfmt, money } from "@/common/utils/format";
 import { spacing } from "@/common/theme/tokens";
 import { CustomerFormSheet } from "../components/CustomerFormSheet";
@@ -18,7 +18,7 @@ import { useCustomersQuery, useCustomersTopHeight } from "../utils/customersUi";
 // One of the two Customers pages. The Rental / Sale switch and search are pinned above the pager (CustomersTop),
 // so each page is only its own stats and list, and swiping between them is the pager's own swipe.
 export function CustomersKindPage({ kind }: { kind: "rental" | "sale" }) {
-	const customers = useCustomers();
+	const customers = useScopedCustomers();
 	const bookings = useBookings();
 	const q = useCustomersQuery().toLowerCase();
 	const topH = useCustomersTopHeight();

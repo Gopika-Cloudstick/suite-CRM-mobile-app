@@ -18,14 +18,14 @@ export function resolveDiscount(sub: number, mode: "percent" | "amount", value: 
 /** The same discount as a percentage of the subtotal (what the limit is compared with). */
 export const discountPct = (sub: number, amount: number) => (sub > 0 ? (amount / sub) * 100 : 0);
 
-const APPROVER_ROLES = ["Admin", "Branch manager"];
+const APPROVER_ROLES = ["Super Admin", "Admin", "Branch manager"];
 
 /** Who is signed in, and what they may do with discounts. Admin has no limit; others have their own maximum. */
 export function discountRights(staff: Staff[], settings: SettingsState): { limit: number; canApprove: boolean; user: string } {
 	const me = staff.find((x) => x.id === settings.userId);
 	const role = me?.role ?? "";
 	return {
-		limit: role === "Admin" ? 100 : me?.maxDiscount ?? settings.discountLimit,
+		limit: role === "Admin" || role === "Super Admin" ? 100 : me?.maxDiscount ?? settings.discountLimit,
 		canApprove: APPROVER_ROLES.includes(role),
 		user: settings.user,
 	};

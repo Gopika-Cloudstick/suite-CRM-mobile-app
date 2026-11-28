@@ -9,6 +9,8 @@ export interface Customer {
 	idType: string;
 	idNo: string;
 	type: "rental" | "sale";
+	/** The branch the customer was registered at. */
+	branch: string;
 	since: string;
 	notes: [text: string, date: string][];
 }

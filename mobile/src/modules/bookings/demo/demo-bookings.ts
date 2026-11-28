@@ -19,6 +19,7 @@ interface Seed {
 	actual?: string | null;
 	status: Booking["status"];
 	staff: string;
+	branch?: string;
 	invNo: string;
 	invStatus?: "active" | "cancelled";
 	pays: PaySeed[];
@@ -40,7 +41,7 @@ function seedBooking(o: Seed): Booking {
 	return {
 		id: o.id,
 		cust: o.cust,
-		branch: "b1",
+		branch: o.branch ?? "b1",
 		items,
 		booked: o.booked,
 		pickup: o.pickup,
@@ -79,5 +80,6 @@ export const demoBookings: Booking[] = [
 	seedBooking({ id: "BK-1046", cust: "c3", items: [{ gid: "g4", acc: ["a6"], deliveredAt: "2026-11-18" }], booked: "2026-11-15", pickup: "2026-11-18", ptime: "12:00", ret: "2026-11-21", status: "delivered", staff: "Priya Nair", invNo: "INV-3019", pays: [["full", "upi", "2026-11-18", "UPI-77120"]], dep: [900], handovers: [self("pickup", "Rohan Kapoor", "9886077889", "Priya Nair")], history: [["Booking created", "2026-11-15 14:00", "Priya Nair"], ["Delivered to customer", "2026-11-18 12:05", "Priya Nair"]] }),
 	seedBooking({ id: "BK-1045", cust: "c4", items: [{ gid: "g2", acc: ["a3"], deliveredAt: "2026-11-20" }, { gid: "g6", deliveredAt: "2026-11-20" }], booked: "2026-11-14", pickup: "2026-11-20", ptime: "09:30", ret: "2026-11-25", status: "delivered", staff: "Priya Nair", invNo: "INV-3018", pays: [["full", "card", "2026-11-20", "ICICI-5521"]], dep: [1740], handovers: [self("pickup", "Meera Iyer", "9742033210", "Priya Nair")], history: [["Booking created", "2026-11-14 10:00", "Priya Nair"], ["Delivered to customer", "2026-11-20 09:40", "Priya Nair"]] }),
 	seedBooking({ id: "BK-1044", cust: "c5", items: [{ gid: "g7", acc: ["a9"], deliveredAt: "2026-11-12", returnedAt: "2026-11-15" }], booked: "2026-11-08", pickup: "2026-11-12", ptime: "", ret: "2026-11-15", actual: "2026-11-15", status: "returned", staff: "Karan Patel", invNo: "INV-3016", pays: [["full", "cash", "2026-11-12"]], dep: [1040, 0, 0, "settled"], handovers: [self("pickup", "Vikram Shah", "9036055120", "Karan Patel"), self("return", "Vikram Shah", "9036055120", "Karan Patel")], history: [["Booking created", "2026-11-08 17:00", "Karan Patel"], ["Delivered to customer", "2026-11-12 10:10", "Karan Patel"], ["Returned, deposit settled", "2026-11-15 18:30", "Karan Patel"]] }),
-	seedBooking({ id: "BK-1043", cust: "c6", items: [{ gid: "g3" }], booked: "2026-11-05", pickup: "2026-11-10", ptime: "", ret: "2026-11-13", status: "cancelled", staff: "Rahul Verma", invNo: "INV-3014", invStatus: "cancelled", pays: [], history: [["Booking created", "2026-11-05 11:00", "Rahul Verma"], ["Booking cancelled: Customer changed plans", "2026-11-07 15:30", "Rahul Verma"]] })
+	seedBooking({ id: "BK-1043", cust: "c6", items: [{ gid: "g3" }], booked: "2026-11-05", pickup: "2026-11-10", ptime: "", ret: "2026-11-13", status: "cancelled", staff: "Rahul Verma", invNo: "INV-3014", invStatus: "cancelled", pays: [], history: [["Booking created", "2026-11-05 11:00", "Rahul Verma"], ["Booking cancelled: Customer changed plans", "2026-11-07 15:30", "Rahul Verma"]] }),
+	seedBooking({ id: "BK-1050", branch: "b2", cust: "c8", items: [{ gid: "g13" }], booked: "2026-11-24", pickup: "2026-12-05", ptime: "10:00", ret: "2026-12-07", status: "booked", staff: "Divya Rao", invNo: "INV-3023", pays: [[3000, "upi", "2026-11-24", "UPI-9911"]], history: [["Booking created", "2026-11-24 10:15", "Manoj Kumar"]] })
 ];

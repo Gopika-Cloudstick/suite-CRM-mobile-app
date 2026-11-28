@@ -9,7 +9,7 @@ import { Icon } from "@/common/components/ui/Icon";
 import { PickRow, Row, Stack, Swatch } from "@/common/components/ui/Rows";
 import { SearchBox } from "@/common/components/ui/SearchBox";
 import { TODAY } from "@/common/config/appConfig";
-import { useGarments, useSalesStaff } from "@/common/hooks/useLookups";
+import { useGarments, useSalesStaff, useScope } from "@/common/hooks/useLookups";
 import { useTheme } from "@/common/theme/ThemeProvider";
 import { money } from "@/common/utils/format";
 import { toast } from "@/common/utils/toast";
@@ -23,9 +23,10 @@ interface Props {
 }
 
 export function GarmentsStep({ draft, set }: Props) {
+	const scope = useScope();
 	const { colors } = useTheme();
 	const garments = useGarments();
-	const staff = useSalesStaff();
+	const staff = useSalesStaff(undefined, draft.branch);
 	const branches = useAppSelector((s) => s.branches.branches);
 	const [q, setQ] = useState("");
 	const [scan, setScan] = useState(false);
@@ -46,7 +47,7 @@ export function GarmentsStep({ draft, set }: Props) {
 		<>
 			<Card title="Find garment">
 				<Stack>
-					<SelectField label="Branch" req value={draft.branch} onChange={(v) => set("branch", v)} options={branches.map((b) => [b.id, b.name])} disabled={draft.items.length > 0} />
+					<SelectField label="Branch" req value={draft.branch} onChange={(v) => { set("branch", v); set("staff", ""); }} options={branches.map((b) => [b.id, b.name])} disabled={draft.items.length > 0 || scope.isBound} />
 					<SelectField label="Sales person" req value={draft.staff} onChange={(v) => set("staff", v)} options={staff.map((s) => [s.name, s.name])} placeholder="Select sales person" />
 					<DateField label="Pickup date" req min={TODAY} value={draft.pickup} onChange={(v) => set("pickup", v)} />
 					<DateField label="Return date" req min={draft.pickup} value={draft.ret} onChange={(v) => set("ret", v)} />

@@ -29,6 +29,7 @@
 		},
 		"plugins": [
 			"expo-router",
+			["expo-navigation-bar", { "enforceContrast": false }],
 			[
 				"expo-splash-screen",
 				{ "backgroundColor": "#1c2541", "image": "./assets/images/splash-icon.png", "imageWidth": 76 }

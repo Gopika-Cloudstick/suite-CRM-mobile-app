@@ -11,7 +11,7 @@ import { ReasonSheet } from "@/common/components/ui/ReasonSheet";
 import { Row, Stack } from "@/common/components/ui/Rows";
 import { Sheet } from "@/common/components/ui/Sheet";
 import { TODAY } from "@/common/config/appConfig";
-import { useDiscountRights } from "@/common/hooks/useLookups";
+import { useDiscountRights, useInScope } from "@/common/hooks/useLookups";
 import { useOnOpen } from "@/common/hooks/useOnOpen";
 import { round2 } from "@/common/utils/discount";
 import { dfmt, money } from "@/common/utils/format";
@@ -27,12 +27,15 @@ export function DiscountList() {
 	const requests = useAppSelector((s) => s.discounts.requests);
 	const bookings = useAppSelector((s) => s.bookings.bookings);
 	const tax = useAppSelector((s) => s.settings.tax);
+	const advance = useAppSelector((s) => s.settings.advance);
 	const { canApprove, user } = useDiscountRights();
 	const [tab, setTab] = useState("pending");
 	const [act, setAct] = useState<{ d: DiscountRequest; kind: "approve" | "reject" } | null>(null);
 	const [note, setNote] = useState("");
 	useOnOpen(!!act, () => { setNote(""); });
-	const rows = requests.filter((d) => d.status === tab);
+	const inBranch = useInScope();
+	// A request belongs to the branch of the invoice it is for.
+	const rows = requests.filter((d) => d.status === tab && inBranch(bookings.find((x) => x.invoice?.no === d.invoice)?.branch));
 
 	// Deciding is for a manager or admin, never on one's own request.
 	const start = (d: DiscountRequest, kind: "approve" | "reject") => {
@@ -50,7 +53,7 @@ export function DiscountList() {
 		// Approval changes the invoice: the discount comes off, tax is worked out again, and the total drops.
 		const reduction = round2(d.amount * (1 + tax / 100));
 		if (reduction > balOf(b) + 0.005) return toast("The discount is more than the balance now due (" + money(balOf(b)) + "), so it cannot be applied");
-		dispatch(discountApplied({ id: b.id, amount: d.amount, taxPct: tax }));
+		dispatch(discountApplied({ id: b.id, amount: d.amount, taxPct: tax, advancePct: advance, by: user }));
 		dispatch(decide({ id: d.id, status: "approved", by: user, on: TODAY, note: note.trim() || undefined }));
 		setAct(null);
 		toast("Discount approved and applied to " + d.invoice);
@@ -77,10 +80,13 @@ export function DiscountList() {
 					</Card>
 				)) : <Empty text="Nothing here" />}
 			</Stack>
-			<Sheet visible={act?.kind === "approve"} title="Approve discount" onClose={() => setAct(null)}>
+			<Sheet footer={
+					<>
+						<Button label="Approve and apply" block onPress={approve} />
+					</>
+				} visible={act?.kind === "approve"} title="Approve discount" onClose={() => setAct(null)}>
 				<AppText color="muted">{act ? `${act.d.pct}% (${money(act.d.amount)}) on ${act.d.invoice} for ${act.d.cust}. The invoice total goes down once you approve.` : ""}</AppText>
 				<TextField label="Note (optional)" multiline value={note} onChange={setNote} />
-				<Button label="Approve and apply" block onPress={approve} />
 			</Sheet>
 			<ReasonSheet
 				visible={act?.kind === "reject"}

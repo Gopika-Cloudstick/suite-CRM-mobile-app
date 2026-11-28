@@ -33,11 +33,14 @@ export function EditProfileSheet({ visible, me, onClose }: Props) {
 	};
 
 	return (
-		<Sheet visible={visible} title="Edit details" onClose={onClose}>
+		<Sheet footer={
+				<>
+					<Button label="Save details" block onPress={save} />
+				</>
+			} visible={visible} title="Edit details" onClose={onClose}>
 			<TextField label="Email (login)" value={me.email} disabled onChange={() => {}} />
 			<TextField label="Name" req value={name} error={errors.name} autoCapitalize="words" onChange={(v) => { setName(v); setErrors((e) => ({ ...e, name: undefined })); }} />
 			<TextField label="Contact number" keyboard="phone-pad" maxLength={10} placeholder="10-digit mobile number" value={phone} error={errors.phone} onChange={(v) => { setPhone(v.replace(/\D/g, "")); setErrors((e) => ({ ...e, phone: undefined })); }} onSubmit={save} />
-			<Button label="Save details" block onPress={save} />
 		</Sheet>
 	);
 }

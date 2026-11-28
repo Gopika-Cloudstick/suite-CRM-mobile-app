@@ -6,6 +6,7 @@ import { Sheet } from "@/common/components/ui/Sheet";
 import { toast } from "@/common/utils/toast";
 import { useAppDispatch, useAppSelector } from "@/store/hooks";
 import { useOnOpen } from "@/common/hooks/useOnOpen";
+import { branchRenamed } from "@/modules/transfers/store/transferSlice";
 import { saveBranch } from "../store/branchSlice";
 import type { Branch } from "../types/branch.types";
 
@@ -38,12 +39,17 @@ export function BranchFormSheet({ visible, branch, onClose }: Props) {
 		if (f.gst.trim() && !/^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/.test(f.gst.trim().toUpperCase())) return toast("Enter a valid 15-character GSTIN, for example 29ABCDE1234F1Z5");
 		if (f.dep === "yes" && !(Number(f.pct) >= 1 && Number(f.pct) <= 100)) return toast("The deposit must be between 1 and 100 percent");
 		dispatch(saveBranch({ id: branch?.id ?? "b" + (count + 1), prefix: branch?.prefix ?? "UC" + code[0], name: f.name.trim(), code, city: f.city, phone: f.phone, email: f.email, gst: f.gst.trim().toUpperCase(), deposit: f.dep === "yes", depositPct: +f.pct || 0, address: f.address }));
+		if (branch && branch.name !== f.name.trim()) dispatch(branchRenamed({ from: branch.name, to: f.name.trim() }));
 		onClose();
 		toast("Branch saved");
 	};
 
 	return (
-		<Sheet visible={visible} title={branch ? "Edit branch" : "Add branch"} onClose={onClose}>
+		<Sheet footer={
+				<>
+					<Button label="Save" block onPress={save} />
+				</>
+			} visible={visible} title={branch ? "Edit branch" : "Add branch"} onClose={onClose}>
 			<TextField label="Branch name" req value={f.name} onChange={p("name")} />
 			<TextField label="Branch code" req autoCapitalize="characters" value={f.code} onChange={p("code")} />
 			<TextField label="City" value={f.city} onChange={p("city")} />
@@ -53,7 +59,6 @@ export function BranchFormSheet({ visible, branch, onClose }: Props) {
 			<SelectField label="Security deposit" value={f.dep} onChange={p("dep")} options={[["yes", "On"], ["no", "Off"]]} />
 			{f.dep === "yes" ? <TextField label="Deposit (% of rent)" keyboard="decimal-pad" value={f.pct} onChange={p("pct")} /> : null}
 			<TextField label="Address" req multiline value={f.address} onChange={p("address")} />
-			<Button label="Save" block onPress={save} />
 		</Sheet>
 	);
 }

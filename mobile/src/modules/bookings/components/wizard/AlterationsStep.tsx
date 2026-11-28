@@ -13,7 +13,7 @@ interface Props {
 
 export function AlterationsStep({ draft, set }: Props) {
 	const garments = useGarments();
-	const tailors = useSalesStaff("Tailor");
+	const tailors = useSalesStaff("Tailor", draft.branch);
 	if (!draft.items.length) return <Empty text="Add garments first" />;
 	const patch = (i: number, p: Partial<AlterationInput>) => set("items", draft.items.map((it, k) => (k === i ? { ...it, alt: { ...it.alt, ...p } } : it)));
 

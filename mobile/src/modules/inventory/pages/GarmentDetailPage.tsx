@@ -64,10 +64,12 @@ export default function GarmentDetailPage() {
 				<Stack>{bs.length ? bs.map((b) => <BookingCard key={b.id} booking={b} />) : <Empty text="Never rented" />}</Stack>
 				<View style={{ marginTop: 16, gap: 12 }}>
 					<Row>
-						<Button label="Send to inspection" variant="ghost" flex={1} onPress={() => { dispatch(setGarmentStatus({ id: g.id, status: "inspection" })); toast("Sent to inspection"); }} />
+						{g.status === "inspection" || g.status === "damaged"
+							? <Button label="Return to stock" variant="ghost" flex={1} onPress={() => { dispatch(setGarmentStatus({ id: g.id, status: "available" })); toast("Back in stock"); }} />
+							: <Button label="Send to inspection" variant="ghost" flex={1} disabled={g.status !== "available"} onPress={() => { dispatch(setGarmentStatus({ id: g.id, status: "inspection" })); toast("Sent to inspection"); }} />}
 						<Button label="Book this" flex={1} disabled={g.status !== "available"} onPress={() => router.push({ pathname: "/booking/new", params: { garment: g.id } })} />
 					</Row>
-					<Button label="Retire garment" variant="danger" block disabled={g.status === "retired"} onPress={() => setRetire(true)} />
+					<Button label="Retire garment" variant="danger" block disabled={!["available", "inspection", "damaged"].includes(g.status)} onPress={() => setRetire(true)} />
 				</View>
 			</Screen>
 			<ReasonSheet visible={retire} title="Retire garment" text="Retired garments cannot be booked." label="Retire" onClose={() => setRetire(false)} onConfirm={(reason) => { dispatch(setGarmentStatus({ id: g.id, status: "retired", reason })); setRetire(false); toast("Garment retired"); }} />

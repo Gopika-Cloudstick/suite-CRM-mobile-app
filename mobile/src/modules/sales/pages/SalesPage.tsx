@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { router } from "expo-router";
+import { useInScope } from "@/common/hooks/useLookups";
 
 import { Screen } from "@/common/components/layout/Screen";
 import { AppText } from "@/common/components/ui/AppText";
@@ -20,7 +21,9 @@ import { saleTotal } from "../utils/saleMath";
 
 export default function SalesPage() {
 	const dispatch = useAppDispatch();
-	const sales = useAppSelector((s) => s.sales.sales);
+	const allSales = useAppSelector((s) => s.sales.sales);
+	const inBranch = useInScope();
+	const sales = allSales.filter((s) => inBranch(s.branch));
 	const products = useAppSelector((s) => s.sales.products);
 	const [tab, setTab] = useState("sales");
 	const [q, setQ] = useState("");
@@ -80,12 +83,15 @@ export default function SalesPage() {
 					{header}
 				</Screen>
 			)}
-			<Sheet visible={form} title="Add product" onClose={() => setForm(false)}>
+			<Sheet footer={
+					<>
+						<Button label="Save" block onPress={saveProduct} />
+					</>
+				} visible={form} title="Add product" onClose={() => setForm(false)}>
 				<TextField label="Name" req value={f.name} onChange={(v) => setF({ ...f, name: v })} />
 				<TextField label="Category" value={f.cat} onChange={(v) => setF({ ...f, cat: v })} />
 				<TextField label="Price" req keyboard="decimal-pad" value={f.price} onChange={(v) => setF({ ...f, price: v })} />
 				<TextField label="Opening stock" keyboard="number-pad" value={f.stock} onChange={(v) => setF({ ...f, stock: v })} />
-				<Button label="Save" block onPress={saveProduct} />
 			</Sheet>
 		</>
 	);

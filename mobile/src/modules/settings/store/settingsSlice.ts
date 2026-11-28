@@ -29,10 +29,12 @@ const settingsSlice = createSlice({
 	name: "settings",
 	initialState,
 	reducers: {
-		signIn(state, action: PayloadAction<{ userId: string; name: string }>) {
+		// Signing in sets the person's own branch. A super admin has none, so starts in "All branches".
+		signIn(state, action: PayloadAction<{ userId: string; name: string; branch: string }>) {
 			state.signedIn = true;
 			state.userId = action.payload.userId;
 			state.user = action.payload.name;
+			state.branchId = action.payload.branch;
 		},
 		setUserName(state, action: PayloadAction<string>) {
 			state.user = action.payload;

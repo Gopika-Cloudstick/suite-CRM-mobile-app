@@ -12,7 +12,7 @@ import { Empty } from "@/common/components/ui/Empty";
 import { Kv } from "@/common/components/ui/Kv";
 import { ListItem, Swatch } from "@/common/components/ui/Rows";
 import { SearchBox } from "@/common/components/ui/SearchBox";
-import { useBranch } from "@/common/hooks/useLookups";
+import { useBranch, useInScope, useScopedGarments } from "@/common/hooks/useLookups";
 import { useTheme } from "@/common/theme/ThemeProvider";
 import { money } from "@/common/utils/format";
 import { STATUS } from "@/common/utils/status";
@@ -32,7 +32,8 @@ const MOVES: [string, string, string][] = [
 export default function InventoryPage() {
 	const { colors } = useTheme();
 	const branch = useBranch();
-	const garments = useAppSelector((s) => s.inventory.garments);
+	const garments = useScopedGarments();
+	const inBranch = useInScope();
 	const categories = useAppSelector((s) => s.inventory.categories);
 	const filters = useAppSelector((s) => s.inventory.filters);
 	const branches = useAppSelector((s) => s.branches.branches);
@@ -49,7 +50,7 @@ export default function InventoryPage() {
 		(!filters.color || g.color.toLowerCase().includes(filters.color.toLowerCase())) &&
 		(!filters.cat || g.cat === filters.cat)
 	);
-	const stock = branches.map((b) => [b.name, ...GSTAT.map((s) => garments.filter((g) => g.branch === b.id && g.status === s).length)] as (string | number)[]);
+	const stock = branches.filter((b) => inBranch(b.id)).map((b) => [b.name, ...GSTAT.map((s) => garments.filter((g) => g.branch === b.id && g.status === s).length)] as (string | number)[]);
 	const sorted = (dir: 1 | -1, n: number) => garments.slice().sort((a, b) => dir * (a.rents - b.rents)).slice(0, n);
 
 	const header = (

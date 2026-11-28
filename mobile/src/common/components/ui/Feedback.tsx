@@ -33,12 +33,14 @@ interface NoteProps {
 	action?: ReactNode;
 	onPress?: () => void;
 	chevron?: boolean;
+	/** No space below the note, for a screen that spaces its cards itself. */
+	flush?: boolean;
 }
 
-export function Note({ color, icon, title, text, action, onPress, chevron }: NoteProps) {
+export function Note({ color, icon, title, text, action, onPress, chevron, flush }: NoteProps) {
 	const { colors } = useTheme();
 	const body = (
-		<View style={{ flexDirection: "row", alignItems: action ? "flex-start" : "center", gap: 12, padding: 14, paddingLeft: 16, borderRadius: radius.lg, backgroundColor: colors[color] + "1a", borderWidth: 1, borderColor: colors[color] + "4d", marginBottom: spacing.s3 }}>
+		<View style={{ flexDirection: "row", alignItems: action ? "flex-start" : "center", gap: 12, padding: 14, paddingLeft: 16, borderRadius: radius.lg, backgroundColor: colors[color] + "1a", borderWidth: 1, borderColor: colors[color] + "4d", marginBottom: flush ? 0 : spacing.s3 }}>
 			<View style={{ width: 40, height: 40, borderRadius: 20, alignItems: "center", justifyContent: "center", backgroundColor: colors[color] + "29" }}>
 				<Icon name={icon} size={20} color={colors[color]} />
 			</View>
@@ -100,11 +102,14 @@ export function Stepper({ steps, current }: { steps: StepItem[]; current: number
 					// Equal columns with no inner padding and a minimum width of zero, so a long label wraps inside its own
 					// column instead of pushing into its neighbour.
 					<View key={s.label} style={{ flex: 1, minWidth: 0, alignItems: "center" }}>
-						{i > 0 ? <View style={{ position: "absolute", top: 13, left: "-50%", width: "100%", height: 2, backgroundColor: s.done ? colors.success : colors.border }} /> : null}
-						<View style={{ zIndex: 1, width: 28, height: 28, borderRadius: 14, borderWidth: 2, borderColor: s.done ? colors.success : now ? colors.primary : colors.border, backgroundColor: bg, alignItems: "center", justifyContent: "center", marginBottom: 6 }}>
+						{/* The line to the previous step (left half) and to the next step (right half) are drawn first and end at this circle's
+						    centre, so the circle, drawn after them, always covers the line instead of being crossed by it. */}
+						{i > 0 ? <View style={{ position: "absolute", top: 13, left: 0, right: "50%", height: 2, backgroundColor: s.done ? colors.success : colors.border }} /> : null}
+						{i < steps.length - 1 ? <View style={{ position: "absolute", top: 13, left: "50%", right: 0, height: 2, backgroundColor: steps[i + 1].done ? colors.success : colors.border }} /> : null}
+						<View style={{ width: 28, height: 28, borderRadius: 14, borderWidth: 2, borderColor: s.done ? colors.success : now ? colors.primary : colors.border, backgroundColor: bg, alignItems: "center", justifyContent: "center", marginBottom: 6 }}>
 							<AppText size="md" weight="bold" style={{ color: fg }}>{s.done ? "✓" : String(i + 1)}</AppText>
 						</View>
-						<AppText weight={now ? "bold" : "semibold"} color={s.done || now ? "text" : "muted"} align="center" style={{ fontSize: 10, lineHeight: 13 }}>{s.label}</AppText>
+						<AppText weight={now ? "bold" : "semibold"} color={s.done || now ? "text" : "muted"} align="center" style={{ fontSize: 10, lineHeight: 13, paddingHorizontal: 3 }}>{s.label}</AppText>
 						{s.hint ? <AppText color="muted" align="center" style={{ fontSize: 9, lineHeight: 12, marginTop: 1 }}>{s.hint}</AppText> : null}
 					</View>
 				);
