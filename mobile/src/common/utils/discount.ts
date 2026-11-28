@@ -1,5 +1,6 @@
 import type { SettingsState } from "@/modules/settings/types/settings.types";
-import type { Staff } from "@/modules/staff/types/staff.types";
+import type { Role, SpecialMap, Staff } from "@/modules/staff/types/staff.types";
+import { specialAllowed } from "@/common/utils/permissions";
 
 export const round2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
 
@@ -21,12 +22,14 @@ export const discountPct = (sub: number, amount: number) => (sub > 0 ? (amount /
 const APPROVER_ROLES = ["Super Admin", "Admin", "Branch manager"];
 
 /** Who is signed in, and what they may do with discounts. Admin has no limit; others have their own maximum. */
-export function discountRights(staff: Staff[], settings: SettingsState): { limit: number; canApprove: boolean; user: string } {
+export function discountRights(staff: Staff[], settings: SettingsState, perm?: { roles: Role[]; special: SpecialMap }): { limit: number; canApprove: boolean; user: string; role: string } {
 	const me = staff.find((x) => x.id === settings.userId);
 	const role = me?.role ?? "";
 	return {
 		limit: role === "Admin" || role === "Super Admin" ? 100 : me?.maxDiscount ?? settings.discountLimit,
-		canApprove: APPROVER_ROLES.includes(role),
+		// Whoever holds "can approve discount" may decide requests (before roles were editable it was the managers and admins).
+		canApprove: perm ? specialAllowed(staff, perm.roles, perm.special, settings.userId, "approve_discount") : APPROVER_ROLES.includes(role),
 		user: settings.user,
+		role,
 	};
 }

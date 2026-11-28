@@ -1,11 +1,59 @@
 import { TODAY } from "@/common/config/appConfig";
+import { round2 } from "@/common/utils/discount";
 import { addDays, daysBetween, dfmt } from "@/common/utils/format";
 import type { Garment } from "@/modules/inventory/types/inventory.types";
 import type { AppSettings } from "@/modules/settings/types/settings.types";
-import type { Booking, BookingItem } from "../types/booking.types";
+import type { Branch } from "@/modules/branches/types/branch.types";
+import type { Alteration, AlterationStatus, Booking, BookingItem } from "../types/booking.types";
 
 /** The garments still on the booking (ones taken off before handover are left out). */
 export const activeItems = (b: Booking) => b.items.filter((i) => i.status !== "removed");
+
+/**
+ * The security deposit percentage a branch asks for, the way the website works it out: only when the deposit is switched on in
+ * Settings AND the branch collects it, and it is the branch's own percentage (there is no fallback to the general one).
+ * 0 means no deposit is asked for on new bookings.
+ */
+export const depositPctOf = (branch: Branch | undefined, cfg: AppSettings) => (cfg.deposit && branch?.deposit ? Number(branch.depositPct) || 0 : 0);
+
+/**
+ * Whether a booking's deposit is relevant. With the deposit switched on, every booking that has one. Switched off, only a booking
+ * that already holds money: that has to be settled or refunded however the setting is now.
+ */
+export const depositActive = (b: Booking, cfg: AppSettings) => !!b.deposit && (cfg.deposit || b.deposit.collected > 0);
+
+// A booking holds its garments from the day it is made until they come back.
+export const HOLDING = ["booked", "ready_to_deliver", "delivered"];
+const NOT_RENTABLE = ["inspection", "damaged", "retired", "alteration"];
+
+/** A garment that is in stock to be rented (not removed from stock, inactive, in inspection, damaged, in alteration or retired). */
+export const rentable = (g: Garment) => g.active && !NOT_RENTABLE.includes(g.status);
+
+/**
+ * Whether a garment is free for the days from..to, the way the website works it out: no other open booking holds it over
+ * those days, with the "days between rentals" of Settings kept clear before and after. A garment that is out and past
+ * its return day is held until today. `skip` is the booking being changed, which does not count against itself.
+ */
+export function garmentFree(gid: string, from: string, to: string, bookings: Booking[], buffer = 0, skip?: string): boolean {
+	return !bookings.some((b) => {
+		if (b.id === skip || !HOLDING.includes(b.status)) return false;
+		if (!b.items.some((i) => i.gid === gid && i.status !== "removed" && !i.returnedAt)) return false;
+		const end = b.status === "delivered" && b.ret < TODAY ? TODAY : b.ret;
+		return from <= addDays(end, buffer) && to >= addDays(b.pickup, -buffer);
+	});
+}
+
+/** Whether a garment can go on a booking for these days. */
+export const canBook = (g: Garment, from: string, to: string, bookings: Booking[], buffer = 0, skip?: string) => rentable(g) && garmentFree(g.id, from, to, bookings, buffer, skip);
+
+/** A garment's accessories on a booking, with how many of each (an accessory can be taken more than once). */
+export function accGroups(g: Garment, ids: string[]) {
+	const count = new Map<string, number>();
+	ids.forEach((id) => count.set(id, (count.get(id) ?? 0) + 1));
+	return [...count].map(([id, qty]) => ({ id, qty, name: g.acc.find((x) => x.id === id)?.name ?? "", price: accPrice(g, id) }));
+}
+
+export const accText = (g: Garment, ids: string[]) => accGroups(g, ids).map((a) => a.name + (a.qty > 1 ? " ×" + a.qty : "")).join(", ");
 
 export const BUCKETS = ["Today", "Tomorrow", "This week", "Later", "Earlier"] as const;
 
@@ -15,11 +63,33 @@ export const accPrice = (g: Garment, id: string) => g.acc.find((x) => x.id === i
 export const baseRent = (it: BookingItem, g: Garment) => it.price ?? g.rent;
 export const itemRent = (it: BookingItem, g: Garment) => baseRent(it, g) + it.acc.reduce((s, a) => s + accPrice(g, a), 0);
 
+export type LateRules = Pick<AppSettings, "lateFeeType" | "lateFee" | "lateGraceDays" | "lateCap" | "lateSlabs">;
+
+/**
+ * The late fee for a booking that is `days` days late, by the rules in Settings: the grace days are free; then either the daily amount
+ * for every late day, or the slab the late days fall in; and never more than the maximum late fee (0 = no limit).
+ */
+export function lateFeeFor(days: number, r: LateRules): number {
+	const d = Math.max(0, days - (r.lateGraceDays || 0));
+	if (d <= 0) return 0;
+	let fee = d * r.lateFee;
+	if (r.lateFeeType === "slab") {
+		const slabs = r.lateSlabs.slice().sort((a, b) => a.from - b.from);
+		const hit = slabs.find((s) => d >= s.from && (s.to === 0 || d <= s.to)) ?? slabs.filter((s) => s.from <= d).pop();
+		fee = hit?.amount ?? 0;
+	}
+	if (r.lateCap > 0) fee = Math.min(fee, r.lateCap);
+	return round2(fee);
+}
+
+export const lateRulesOf = (cfg: AppSettings): LateRules => ({ lateFeeType: cfg.lateFeeType, lateFee: cfg.lateFee, lateGraceDays: cfg.lateGraceDays, lateCap: cfg.lateCap, lateSlabs: cfg.lateSlabs });
+
 export const lateOf = (b: Booking, cfg: AppSettings) => {
 	const days = b.status === "delivered" ? Math.max(0, daysBetween(b.ret, TODAY)) : 0;
-	return { days, fee: days * cfg.lateFee };
+	return { days, fee: lateFeeFor(days, cfg) };
 };
 
+// Overdue once the return day has passed; the grace days only decide when a fee starts.
 export const isOverdue = (b: Booking, cfg: AppSettings) => lateOf(b, cfg).days > 0;
 
 export const effStatus = (b: Booking, cfg: AppSettings) => (isOverdue(b, cfg) ? "overdue" : b.status);
@@ -41,7 +111,18 @@ export const payStatus = (b: Booking) => {
 
 export const altsOf = (b: Booking) => b.items.filter((i) => i.alt && i.status !== "removed");
 
-export const pendingAlts = (b: Booking) => altsOf(b).filter((i) => i.alt!.status !== "completed").length;
+/** Every alteration on a garment: the first, then any further ones. */
+export const itemAlts = (it: BookingItem): Alteration[] => (it.alt ? [it.alt, ...(it.more ?? [])] : []);
+
+/** Every alteration of the booking, one entry each, with its place on the garment (0 is the first). */
+export const altEntries = (b: Booking) => altsOf(b).flatMap((it) => itemAlts(it).map((alt, i) => ({ it, alt, i })));
+
+export const pendingAlts = (b: Booking) => altEntries(b).filter((e) => e.alt.status !== "completed").length;
+
+/** A garment's alterations as one status: done when all are, working when any has started. */
+export const altGroupStatus = (list: Alteration[]): AlterationStatus => (list.every((a) => a.status === "completed") ? "completed" : list.some((a) => a.status !== "pending") ? "in_progress" : "pending");
+
+export const altOverdue = (a: Alteration) => a.status !== "completed" && !!a.due && a.due < TODAY;
 
 export const bkBucket = (b: Booking) =>
 	b.pickup === TODAY ? "Today" : b.pickup === addDays(TODAY, 1) ? "Tomorrow" : b.pickup < TODAY ? "Earlier" : b.pickup <= addDays(TODAY, 7) ? "This week" : "Later";

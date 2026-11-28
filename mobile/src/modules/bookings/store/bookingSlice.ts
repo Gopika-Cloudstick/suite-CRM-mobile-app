@@ -2,8 +2,9 @@ import { createSlice, type PayloadAction } from "@reduxjs/toolkit";
 
 import { round2 } from "@/common/utils/discount";
 import { nowStamp } from "@/common/utils/format";
+import { lateFeeFor, type LateRules } from "../utils/bookingMath";
 import { demoBookings } from "../demo/demo-bookings";
-import type { AlterationStatus, Booking, BookingFilters, BookingItem, Damage, Handover, Payment } from "../types/booking.types";
+import type { Alteration, AlterationStatus, Booking, BookingFilters, BookingItem, Damage, Handover, Payment } from "../types/booking.types";
 
 interface BookingState {
 	bookings: Booking[];
@@ -11,7 +12,7 @@ interface BookingState {
 	seq: number;
 }
 
-export const defaultFilters: BookingFilters = { pay: "", staff: "", dateBy: "booking", from: "", to: "", bulk: false, overdue: false, pending: false, sort: "day" };
+export const defaultFilters: BookingFilters = { pay: "", staff: "", dateBy: "booking", from: "", to: "", bulk: false, overdue: false, pending: false, branch: "", sort: "day" };
 
 const initialState: BookingState = { bookings: demoBookings, filters: defaultFilters, seq: 1050 };
 
@@ -63,6 +64,7 @@ const bookingSlice = createSlice({
 			if (!b) return;
 			b.status = "cancelled";
 			if (b.invoice) b.invoice.status = "cancelled";
+			if (b.invoice) { b.invoice.statusReason = action.payload.reason; b.invoice.statusBy = action.payload.by; b.invoice.statusAt = nowStamp(); }
 			log(b, "Booking cancelled: " + action.payload.reason, action.payload.by);
 			const refund = action.payload.refund;
 			if (refund && b.deposit) {
@@ -82,6 +84,29 @@ const bookingSlice = createSlice({
 			b.invoice.payments.push(action.payload.payment);
 			log(b, action.payload.label, action.payload.by);
 		},
+		// Closing an invoice ends payments on it; cancelling goes through bookingCancelled, which cancels the booking too.
+		invoiceClosed(state, action: PayloadAction<{ id: string; reason: string; by: string }>) {
+			const b = find(state, action.payload.id);
+			if (!b?.invoice || b.invoice.status !== "active") return;
+			b.invoice.status = "closed";
+			b.invoice.statusReason = action.payload.reason;
+			b.invoice.statusBy = action.payload.by;
+			b.invoice.statusAt = nowStamp();
+			log(b, "Invoice " + b.invoice.no + " closed: " + action.payload.reason, action.payload.by);
+		},
+		invoiceNotesSet(state, action: PayloadAction<{ id: string; notes: string; by: string }>) {
+			const b = find(state, action.payload.id);
+			if (!b?.invoice || b.invoice.notes === action.payload.notes) return;
+			b.invoice.notes = action.payload.notes;
+			log(b, "Invoice " + b.invoice.no + " notes updated", action.payload.by);
+		},
+		// Only an invoice that is no longer active can be deleted, together with its payments.
+		invoiceDeleted(state, action: PayloadAction<{ id: string; by: string }>) {
+			const b = find(state, action.payload.id);
+			if (!b?.invoice || b.invoice.status === "active") return;
+			log(b, "Invoice " + b.invoice.no + " deleted", action.payload.by);
+			b.invoice = null;
+		},
 		discountApplied(state, action: PayloadAction<{ id: string; amount: number; taxPct: number; advancePct?: number; by?: string }>) {
 			const b = find(state, action.payload.id);
 			const inv = b?.invoice;
@@ -96,30 +121,39 @@ const bookingSlice = createSlice({
 		handoverSaved(state, action: PayloadAction<{ id: string; handover: Handover }>) {
 			const b = find(state, action.payload.id);
 			if (!b) return;
-			b.handovers.push(action.payload.handover);
-			log(b, (action.payload.handover.kind === "pickup" ? "Pickup" : "Return") + " handover recorded", action.payload.handover.staff);
+			const h = { ...action.payload.handover, at: nowStamp() };
+			const at = b.handovers.findIndex((x) => x.kind === h.kind);
+			if (at >= 0) b.handovers[at] = h;
+			else b.handovers.push(h);
+			log(b, (h.kind === "pickup" ? "Pickup" : "Return") + " handover " + (at >= 0 ? "updated" : "recorded"), h.staff);
 		},
-		delivered(state, action: PayloadAction<{ id: string; date: string; deposit: number | null; by: string }>) {
+		delivered(state, action: PayloadAction<{ id: string; date: string; deposit: number | null; by: string; via?: { mode: string; bank: string; ref: string } }>) {
 			const b = find(state, action.payload.id);
 			if (!b) return;
 			b.status = "delivered";
-			b.items.forEach((i) => { if (i.status !== "removed") i.deliveredAt = action.payload.date; });
-			if (b.deposit && action.payload.deposit !== null) b.deposit.collected = action.payload.deposit;
+			b.items.forEach((i) => { if (i.status !== "removed") { i.deliveredAt = action.payload.date; i.deliveredBy = action.payload.by; } });
+			if (b.deposit && action.payload.deposit !== null) {
+				const v = action.payload.via;
+				b.deposit.collected = action.payload.deposit;
+				if (v) b.deposit.collectedVia = v;
+				log(b, `Security deposit of ₹${action.payload.deposit} collected${v ? " (" + v.mode + (v.bank || v.ref ? ", " + (v.bank || v.ref) : "") + ")" : ""}`, action.payload.by);
+			}
 			log(b, "Delivered to customer", action.payload.by);
 		},
-		garmentReturned(state, action: PayloadAction<{ id: string; gid: string; date: string; damage: Damage | null; lateFeePerDay: number; by: string }>) {
-			const { id, gid, date, damage, lateFeePerDay, by } = action.payload;
+		garmentReturned(state, action: PayloadAction<{ id: string; gid: string; date: string; damage: Damage | null; late: LateRules; by: string }>) {
+			const { id, gid, date, damage, late, by } = action.payload;
 			const b = find(state, id);
 			const it = b?.items.find((i) => i.gid === gid && i.status !== "removed");
 			if (!b || !it || it.returnedAt) return;
 			it.returnedAt = date;
+			it.returnedBy = by;
 			if (damage) {
 				b.damages.push(damage);
 				log(b, "Returned with damage or missing items", by);
 			} else log(b, "Returned item", by);
 			if (b.items.every((i) => i.status === "removed" || i.returnedAt)) {
 				const days = Math.max(0, Math.round((Date.parse(date) - Date.parse(b.ret)) / 864e5));
-				const fee = days * lateFeePerDay;
+				const fee = lateFeeFor(days, late);
 				const dmg = b.damages.reduce((s, x) => s + x.repair + x.replace, 0);
 				b.status = "returned";
 				b.actual = date;
@@ -135,26 +169,86 @@ const bookingSlice = createSlice({
 				}
 				if (b.invoice) {
 					b.invoice.lateFee = fee - lateCovered;
+					b.invoice.lateDays = days;
 					b.invoice.damage = dmg - damageCovered;
 				}
 				log(b, "All garments returned", by);
 			}
 		},
-		depositSettled(state, action: PayloadAction<{ id: string; by: string }>) {
+		depositSettled(state, action: PayloadAction<{ id: string; by: string; mode?: string; bank?: string; ref?: string }>) {
 			const b = find(state, action.payload.id);
 			if (!b?.deposit) return;
-			b.deposit.status = "settled";
-			log(b, "Deposit settled", action.payload.by);
+			const d = b.deposit;
+			const { by, mode = "cash", bank = "", ref = "" } = action.payload;
+			// The late fee is recovered from the deposit first, then the damage; the rest goes back to the customer.
+			const refund = Math.max(0, d.collected - d.late - d.damage);
+			d.status = "settled";
+			d.refund = { amount: refund, mode, bank, ref, at: nowStamp(), by };
+			log(b, "Deposit settled" + (refund ? `, ₹${refund} refunded (${mode}${bank || ref ? ", " + (bank || ref) : ""})` : ", nothing left to refund"), by);
 		},
-		alterationStatusSet(state, action: PayloadAction<{ id: string; gid: string; to: AlterationStatus; by: string }>) {
+		// Starting work starts every pending alteration of the booking (as on the website); completing finishes the one chosen.
+		alterationTailorSet(state, action: PayloadAction<{ id: string; gid: string; index?: number; tailor: string; by: string }>) {
 			const b = find(state, action.payload.id);
 			const it = b?.items.find((i) => i.gid === action.payload.gid);
-			if (!b || !it?.alt) return;
-			it.alt.status = action.payload.to;
-			log(b, `Alteration ${action.payload.to === "completed" ? "completed" : "started"}: ${it.alt.loc}`, it.alt.tailor);
+			const index = action.payload.index ?? 0;
+			const a = index === 0 ? it?.alt : it?.more?.[index - 1];
+			if (!b || !a || a.status === "completed" || a.tailor === action.payload.tailor) return;
+			a.tailor = action.payload.tailor;
+			log(b, `Tailor changed to ${action.payload.tailor}: ${a.loc}`, action.payload.by);
+		},
+		alterationStatusSet(state, action: PayloadAction<{ id: string; gid: string; index?: number; to: AlterationStatus; by: string }>) {
+			const b = find(state, action.payload.id);
+			const { gid, to, by } = action.payload;
+			const index = action.payload.index ?? 0;
+			if (!b) return;
+			const move = (a: Alteration) => {
+				(a.history ??= []).push([a.status, to, nowStamp(), by]);
+				a.status = to;
+				if (to === "completed") a.completedAt = nowStamp();
+				log(b, `Alteration ${to === "completed" ? "completed" : "started"}: ${a.loc}`, by);
+			};
+			if (to === "in_progress") {
+				b.items.filter((i) => i.status !== "removed").forEach((i) => [i.alt, ...(i.more ?? [])].forEach((a) => { if (a && a.status === "pending") move(a); }));
+				return;
+			}
+			const it = b.items.find((i) => i.gid === gid);
+			const a = index === 0 ? it?.alt : it?.more?.[index - 1];
+			if (a && a.status !== "completed") move(a);
+		},
+		alterationSaved(state, action: PayloadAction<{ id: string; gid: string; index: number; alt: Pick<Alteration, "loc" | "req" | "desc" | "tailor" | "due">; by: string; reason?: string }>) {
+			const b = find(state, action.payload.id);
+			const it = b?.items.find((i) => i.gid === action.payload.gid);
+			if (!b || !it) return;
+			const { alt, index, by, reason } = action.payload;
+			if (index < 0) {
+				const fresh: Alteration = { ...alt, status: "pending", history: [] };
+				if (!it.alt) it.alt = fresh;
+				else (it.more ??= []).push(fresh);
+				log(b, "Alteration added: " + alt.loc, by);
+				return;
+			}
+			const cur = index === 0 ? it.alt : it.more?.[index - 1];
+			if (!cur) return;
+			const from = cur.tailor;
+			Object.assign(cur, alt);
+			log(b, "Alteration updated: " + alt.loc + (from !== alt.tailor ? `, tailor changed from ${from} to ${alt.tailor}${reason ? " (" + reason + ")" : ""}` : ""), by);
+		},
+		// Only an alteration nobody has started can be deleted.
+		alterationDeleted(state, action: PayloadAction<{ id: string; gid: string; index: number; by: string }>) {
+			const b = find(state, action.payload.id);
+			const it = b?.items.find((i) => i.gid === action.payload.gid);
+			if (!b || !it) return;
+			const { index, by } = action.payload;
+			const cur = index === 0 ? it.alt : it.more?.[index - 1];
+			if (!cur || cur.status !== "pending") return;
+			if (index === 0) {
+				it.alt = it.more?.[0] ?? null;
+				it.more = it.more?.slice(1);
+			} else it.more = it.more!.filter((_, k) => k !== index - 1);
+			log(b, "Alteration deleted: " + cur.loc, by);
 		}
 	}
 });
 
-export const { staffRenamed, setFilters, bookingCreated, bookingEdited, bookingItemsChanged, bookingCancelled, markedReady, paymentAdded, discountApplied, handoverSaved, delivered, garmentReturned, depositSettled, alterationStatusSet } = bookingSlice.actions;
+export const { invoiceClosed, invoiceNotesSet, invoiceDeleted, staffRenamed, setFilters, bookingCreated, bookingEdited, bookingItemsChanged, bookingCancelled, markedReady, paymentAdded, discountApplied, handoverSaved, delivered, garmentReturned, depositSettled, alterationTailorSet, alterationStatusSet, alterationSaved, alterationDeleted } = bookingSlice.actions;
 export default bookingSlice.reducer;

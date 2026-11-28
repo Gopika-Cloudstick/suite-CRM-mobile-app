@@ -1,53 +1,93 @@
 import { useState } from "react";
 
+import { Banner } from "@/common/components/ui/Feedback";
 import { Button } from "@/common/components/ui/Button";
 import { Card } from "@/common/components/ui/Card";
-import { SwitchRow, TextField } from "@/common/components/ui/Fields";
+import { SwitchGroup, SwitchRow, TextField } from "@/common/components/ui/Fields";
 import { KvList } from "@/common/components/ui/Kv";
+import { AppText } from "@/common/components/ui/AppText";
 import { Stack } from "@/common/components/ui/Rows";
 import { useCustomers, useUser } from "@/common/hooks/useLookups";
+import { dfmt, money, tfmt } from "@/common/utils/format";
 import { toast } from "@/common/utils/toast";
 import { useAppDispatch } from "@/store/hooks";
 import { handoverSaved } from "@/modules/bookings/store/bookingSlice";
-import type { Booking } from "@/modules/bookings/types/booking.types";
+import type { Booking, Handover } from "@/modules/bookings/types/booking.types";
+import { balOf } from "@/modules/bookings/utils/bookingMath";
+import { returnedCount, liveCount } from "../utils/rentalMath";
 
 interface Props {
 	booking: Booking;
 	kind: "pickup" | "return";
 }
 
+const COPY = {
+	pickup: { title: "Pickup handover", who: "Collected by", byCustomer: "Collected by the customer", confirm: "Confirm pickup handover", hint: "Record who takes the garments away. Available once the full balance is paid." },
+	return: { title: "Return handover", who: "Returned by", byCustomer: "Returned by the customer", confirm: "Confirm return handover", hint: "Record who brings the garments back. Available once all the garments are received." }
+} as const;
+
+const stamp = (at?: string) => (at ? dfmt(at.slice(0, 10)) + (at.length > 10 ? ", " + tfmt(at.slice(11)) : "") : "");
+
+// Who took the garments away, or brought them back. The details are prefilled from the customer, can be edited
+// after they are saved, and are only open once the booking is ready for them (as on the website).
 export function HandoverCard({ booking: b, kind }: Props) {
 	const dispatch = useAppDispatch();
 	const user = useUser();
 	const c = useCustomers().find((x) => x.id === b.cust)!;
-	const [f, setF] = useState({ name: "", phone: "", self: true, idOk: false, notes: "" });
-	const title = kind === "pickup" ? "Pickup handover" : "Return handover";
 	const h = b.handovers.find((x) => x.kind === kind);
+	const copy = COPY[kind];
+	const blank = (x?: Handover) => ({ name: x?.name ?? c.name, phone: x?.phone ?? c.phone, self: x?.self ?? true, idOk: x?.idOk ?? false, notes: x?.notes ?? "" });
+	const [f, setF] = useState(() => blank(h));
+	const [err, setErr] = useState<{ name?: string; phone?: string }>({});
+	const [editing, setEditing] = useState(false);
 
-	if (h) {
-		return (
-			<Card title={title}>
-				<KvList rows={[[kind === "pickup" ? "Picked up by" : "Returned by", h.name], ["Phone", h.phone], ["Customer", h.self ? "Yes" : "No"], ["ID proof checked", h.idOk ? "Yes" : "No"], ["Recorded by", h.staff]]} />
-			</Card>
-		);
-	}
+	const bal = balOf(b);
+	const allBack = liveCount(b) > 0 && returnedCount(b) === liveCount(b);
+	const ready = kind === "pickup" ? b.status !== "booked" && b.status !== "cancelled" && bal <= 0.005 : allBack && bal <= 0.005;
+	const blocked = ready ? "" : kind === "pickup"
+		? b.status === "booked" ? "Mark the booking ready to deliver first." : "The balance of " + money(bal) + " must be paid in full before the handover can be confirmed."
+		: !allBack ? "Receive all the garments first: the return handover can be confirmed only after every garment is received." : "The balance of " + money(bal) + " must be paid in full before the handover can be confirmed.";
+	const reset = () => { setF(blank(h)); setErr({}); setEditing(false); };
 
 	const save = () => {
-		const phone = f.phone || c.phone;
-		if (phone.length !== 10) return toast("Enter a 10-digit phone");
-		dispatch(handoverSaved({ id: b.id, handover: { kind, name: f.name || c.name, phone, self: f.self, idOk: f.idOk, notes: f.notes, staff: user } }));
-		toast("Handover saved");
+		const name = f.name.trim();
+		const phone = f.phone.trim();
+		const e: { name?: string; phone?: string } = {};
+		if (!name) e.name = "Enter the person's name";
+		if (phone && phone.length !== 10) e.phone = "Enter a 10-digit phone";
+		setErr(e);
+		if (e.name || e.phone) return;
+		dispatch(handoverSaved({ id: b.id, handover: { kind, name, phone, self: f.self, idOk: f.idOk, notes: f.notes.trim(), staff: user } }));
+		setEditing(false);
+		toast(copy.title + (h ? " updated" : " saved"));
 	};
 
 	return (
-		<Card title={title}>
+		<Card title={copy.title}>
 			<Stack>
-				<TextField label={kind === "pickup" ? "Who is collecting" : "Who is returning"} placeholder={c.name} value={f.name} onChange={(v) => setF({ ...f, name: v })} autoCapitalize="words" />
-				<TextField label="Phone" keyboard="phone-pad" maxLength={10} placeholder={c.phone} value={f.phone} onChange={(v) => setF({ ...f, phone: v.replace(/\D/g, "") })} />
-				<SwitchRow label={kind === "pickup" ? "Collected by the customer" : "Returned by the customer"} value={f.self} onChange={(v) => setF({ ...f, self: v })} />
-				<SwitchRow label="ID proof checked" value={f.idOk} onChange={(v) => setF({ ...f, idOk: v })} />
-				<TextField label="Notes" multiline value={f.notes} onChange={(v) => setF({ ...f, notes: v })} />
-				<Button label="Save handover" variant="ghost" onPress={save} />
+				{h ? (
+					<Banner color="success" title={`${copy.who} ${h.name}`} text={`${h.self ? "The customer" : "A representative"}, ID ${h.idOk ? "checked" : "not checked"}. Confirmed by ${h.staff || "staff"}${h.at ? " on " + stamp(h.at) : ""}.`} />
+				) : (
+					<AppText size="sm" color={blocked ? "warningText" : "muted"}>{blocked || copy.hint}</AppText>
+				)}
+				{!h || editing ? (
+					<>
+						<TextField label={copy.who} value={f.name} onChange={(v) => { setF({ ...f, name: v }); setErr({ ...err, name: undefined }); }} autoCapitalize="words" disabled={!ready} error={err.name} />
+						<TextField label="Phone" keyboard="phone-pad" maxLength={10} placeholder="10-digit mobile number" value={f.phone} onChange={(v) => { setF({ ...f, phone: v.replace(/\D/g, "") }); setErr({ ...err, phone: undefined }); }} disabled={!ready} error={err.phone} />
+						<SwitchGroup>
+							<SwitchRow label={copy.byCustomer} value={f.self} onChange={(v) => ready && setF({ ...f, self: v })} />
+							<SwitchRow label="ID proof checked" value={f.idOk} onChange={(v) => ready && setF({ ...f, idOk: v })} />
+						</SwitchGroup>
+						<TextField label="Notes" multiline value={f.notes} onChange={(v) => setF({ ...f, notes: v })} disabled={!ready} />
+						<Button label={h ? "Save changes" : copy.confirm} disabled={!ready} onPress={save} block />
+						{h ? <Button label="Cancel" variant="ghost" onPress={reset} block /> : null}
+					</>
+				) : (
+					<>
+						<KvList rows={[["Phone", h.phone || "-"], ["Notes", h.notes || "-"], ["Recorded by", h.staff || "staff"]]} />
+						<Button label="Edit details" variant="ghost" disabled={!ready} onPress={() => { setF(blank(h)); setEditing(true); }} block />
+					</>
+				)}
 			</Stack>
 		</Card>
 	);

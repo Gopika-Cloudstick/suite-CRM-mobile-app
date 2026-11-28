@@ -10,7 +10,7 @@ import { useAppDispatch } from "@/store/hooks";
 import type { ColorName } from "@/common/theme/tokens";
 import { markReady } from "../store/bookingThunks";
 import type { Booking } from "../types/booking.types";
-import { balOf, lateOf, stepsOf } from "../utils/bookingMath";
+import { balOf, depositActive, lateOf, stepsOf } from "../utils/bookingMath";
 
 interface Props {
 	booking: Booking;
@@ -32,8 +32,8 @@ export function NextStepNote({ booking: b }: Props) {
 
 	if (b.status === "cancelled") {
 		color = "statusRetired"; icon = "x"; title = "This booking is cancelled"; text = "Nothing more to do. The timeline shows what happened.";
-	} else if (b.status === "returned" && (balOf(b) > 0 || (cfg.deposit && b.deposit && b.deposit.collected > 0 && b.deposit.status === "collected"))) {
-		const dep = cfg.deposit && b.deposit && b.deposit.collected > 0 && b.deposit.status === "collected";
+	} else if (b.status === "returned" && (balOf(b) > 0 || (depositActive(b, cfg) && b.deposit!.collected > 0 && b.deposit!.status === "collected"))) {
+		const dep = depositActive(b, cfg) && b.deposit!.collected > 0 && b.deposit!.status === "collected";
 		color = "warning"; icon = "alert";
 		title = dep ? "Garments are back, the deposit is not settled" : "Garments are back, payment is pending";
 		text = dep ? "Settle the security deposit (refund it or keep it for charges) to complete the booking." : `${money(balOf(b))} is still due on the invoice. Collect it to complete the booking.`;

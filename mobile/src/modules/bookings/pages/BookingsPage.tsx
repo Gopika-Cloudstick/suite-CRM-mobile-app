@@ -9,7 +9,7 @@ import { ChipRow } from "@/common/components/ui/Chips";
 import { Empty } from "@/common/components/ui/Empty";
 import { Icon } from "@/common/components/ui/Icon";
 import { SearchBox } from "@/common/components/ui/SearchBox";
-import { useBookings, useCfg, useCustomers } from "@/common/hooks/useLookups";
+import { useBookings, useCan, useCfg, useCustomers } from "@/common/hooks/useLookups";
 import { useTheme } from "@/common/theme/ThemeProvider";
 import { addDays, dshort } from "@/common/utils/format";
 import { TODAY } from "@/common/config/appConfig";
@@ -20,6 +20,8 @@ import { setFilters } from "../store/bookingSlice";
 import type { Booking } from "../types/booking.types";
 import { BUCKETS, bkBucket, isOverdue, payStatus } from "../utils/bookingMath";
 
+const bkNo = (b: Booking) => parseInt(b.id.replace(/\D/g, ""), 10) || 0;
+
 type Row = { key: string; kind: "head"; label: string; sub: string } | { key: string; kind: "card"; booking: Booking };
 
 export default function BookingsPage() {
@@ -28,35 +30,44 @@ export default function BookingsPage() {
 	const cfg = useCfg();
 	const bookings = useBookings();
 	const customers = useCustomers();
+	const can = useCan();
 	const filters = useAppSelector((s) => s.bookings.filters);
 	const [status, setStatus] = useState("all");
 	const [query, setQuery] = useState("");
 	const [open, setOpen] = useState(false);
 
 	const count = (fn: (b: Booking) => boolean) => bookings.filter(fn).length;
-	const filterCount = [filters.pay, filters.staff, filters.from, filters.to, filters.bulk, filters.overdue, filters.pending, filters.sort !== "day"].filter(Boolean).length;
+	const filterCount = [filters.pay, filters.staff, filters.branch, filters.from, filters.to, filters.bulk, filters.overdue, filters.pending, filters.sort !== "day"].filter(Boolean).length;
 
 	const rows = useMemo<Row[]>(() => {
 		const q = query.toLowerCase();
 		const cust = (id: string) => customers.find((c) => c.id === id)!;
 		let list = bookings.filter((b) => {
 			const c = cust(b.cust);
-			return (status === "all" || (status === "overdue" ? isOverdue(b, cfg) : b.status === status)) && (b.id + c.name + c.phone).toLowerCase().includes(q);
+			return (status === "all" || (status === "overdue" ? isOverdue(b, cfg) : b.status === status)) && (b.id + c.name + c.phone + (b.invoice?.no ?? "")).toLowerCase().includes(q);
 		});
 		if (filters.pay) list = list.filter((b) => payStatus(b) === filters.pay);
 		if (filters.staff) list = list.filter((b) => b.staff === filters.staff);
+		if (filters.branch) list = list.filter((b) => b.branch === filters.branch);
 		if (filters.bulk) list = list.filter((b) => b.bulk);
 		if (filters.overdue) list = list.filter((b) => isOverdue(b, cfg));
 		if (filters.pending) list = list.filter((b) => b.status === "delivered");
-		const field = ({ booking: "booked", pickup: "pickup", return: "ret", billing: "booked" } as const)[filters.dateBy];
-		if (filters.from) list = list.filter((b) => b[field] >= filters.from);
-		if (filters.to) list = list.filter((b) => b[field] <= filters.to);
+		// Billing date is the day the invoice was made; a booking with no invoice has none and drops out of a billing-date range.
+		const dayOf = (b: Booking) => (filters.dateBy === "billing" ? b.invoice?.date ?? "" : ({ booking: b.booked, pickup: b.pickup, return: b.ret } as const)[filters.dateBy]);
+		if (filters.from) list = list.filter((b) => dayOf(b) !== "" && dayOf(b) >= filters.from);
+		if (filters.to) list = list.filter((b) => dayOf(b) !== "" && dayOf(b) <= filters.to);
 		const sorts: Record<string, (a: Booking, b: Booking) => number> = {
 			day: (a, b) => BUCKETS.indexOf(bkBucket(a)) - BUCKETS.indexOf(bkBucket(b)) || a.pickup.localeCompare(b.pickup),
-			newest: (a, b) => b.id.localeCompare(a.id),
+			newest: (a, b) => b.booked.localeCompare(a.booked) || bkNo(b) - bkNo(a),
+			oldest: (a, b) => a.booked.localeCompare(b.booked) || bkNo(a) - bkNo(b),
 			pickup_asc: (a, b) => a.pickup.localeCompare(b.pickup),
 			pickup_desc: (a, b) => b.pickup.localeCompare(a.pickup),
-			customer: (a, b) => cust(a.cust).name.localeCompare(cust(b.cust).name)
+			billing_new: (a, b) => (b.invoice?.date ?? "").localeCompare(a.invoice?.date ?? ""),
+			billing_old: (a, b) => (a.invoice?.date ?? "9999").localeCompare(b.invoice?.date ?? "9999"),
+			customer: (a, b) => cust(a.cust).name.localeCompare(cust(b.cust).name),
+			customer_desc: (a, b) => cust(b.cust).name.localeCompare(cust(a.cust).name),
+			phone_asc: (a, b) => cust(a.cust).phone.localeCompare(cust(b.cust).phone),
+			phone_desc: (a, b) => cust(b.cust).phone.localeCompare(cust(a.cust).phone)
 		};
 		list = [...list].sort(sorts[filters.sort]);
 		if (filters.sort !== "day") return list.map((b) => ({ key: b.id, kind: "card", booking: b }));
@@ -73,7 +84,7 @@ export default function BookingsPage() {
 	const pinned = (
 		<View>
 			<View style={{ flexDirection: "row", gap: 8, marginBottom: 10 }}>
-				<SearchBox flat value={query} onChangeText={setQuery} placeholder="Name, phone or booking no." />
+				<SearchBox flat value={query} onChangeText={setQuery} placeholder="Booking, invoice, name or mobile" />
 				<View>
 					<Button icon="filter" variant="ghost" square accessibilityLabel="Filters" onPress={() => setOpen(true)} />
 					{filterCount ? (
@@ -97,7 +108,7 @@ export default function BookingsPage() {
 			title="Bookings"
 			root
 			pinned={pinned}
-			fab={{ label: "New booking", onPress: () => router.push("/booking/new") }}
+			fab={can("Booking", "change") ? { label: "New booking", onPress: () => router.push("/booking/new") } : undefined}
 			list={{
 				data: rows,
 				keyOf: (r) => r.key,

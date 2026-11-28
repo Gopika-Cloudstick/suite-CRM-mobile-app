@@ -7,7 +7,7 @@ import { AppText } from "@/common/components/ui/AppText";
 import { Button } from "@/common/components/ui/Button";
 import { Card, Hero } from "@/common/components/ui/Card";
 import { Pill } from "@/common/components/ui/Badge";
-import { BarList } from "@/common/components/ui/Feedback";
+import { Banner, BarList } from "@/common/components/ui/Feedback";
 import { Empty } from "@/common/components/ui/Empty";
 import { Icon, type IconName } from "@/common/components/ui/Icon";
 import { IconTile } from "@/common/components/ui/IconTile";
@@ -15,7 +15,7 @@ import { Kv } from "@/common/components/ui/Kv";
 import { Half, Kpi, KpiGrid, ListItem, Row, Stack } from "@/common/components/ui/Rows";
 import { RangeChips } from "@/common/components/ui/RangeChips";
 import { Section, LinkText } from "@/common/components/ui/Section";
-import { useBookings, useCfg, useCustomers, useInScope, useScopedGarments, useScopedReminders } from "@/common/hooks/useLookups";
+import { useBookings, useCan, useCfg, useCustomers, useInScope, useScopedGarments, useScopedReminders } from "@/common/hooks/useLookups";
 import { inRange as inRangeOf } from "@/common/utils/range";
 import { PAY_MODES } from "@/common/config/appConfig";
 import { useAppSelector } from "@/store/hooks";
@@ -24,8 +24,9 @@ import { spacing } from "@/common/theme/tokens";
 import { dshort, money, plural, tfmt, titleCase } from "@/common/utils/format";
 import { STATUS } from "@/common/utils/status";
 import type { ColorName } from "@/common/theme/tokens";
+import { isDueToday, isOverdue as transferOverdue } from "@/modules/transfers/utils/transferUi";
 import { BookingCard } from "@/modules/bookings/components/BookingCard";
-import { activeItems, altsOf, balOf, invTotal, isOverdue } from "@/modules/bookings/utils/bookingMath";
+import { activeItems, altEntries, balOf, invTotal, isOverdue } from "@/modules/bookings/utils/bookingMath";
 import { useHomeTopHeight } from "../utils/homeTop";
 import { CollectionArc } from "../components/CollectionArc";
 
@@ -39,7 +40,7 @@ interface Task {
 	primary: boolean;
 }
 
-const lakh = (n: number) => (n >= 100000 ? "₹" + (n / 100000).toFixed(2) + "L" : "₹" + n.toLocaleString("en-IN"));
+const lakh = (n: number) => (n >= 100000 ? "₹" + (n / 100000).toFixed(2) + "L" : "₹" + Math.round(n).toLocaleString("en-IN"));
 
 export type DashboardView = "overview" | "work";
 
@@ -55,6 +56,9 @@ export function Dashboard({ view }: { view: DashboardView }) {
 
 	// Money in: worked out from the bookings and sales in view, for the chosen range (today, 7 days, ... up to today).
 	const inBranch = useInScope();
+	const can = useCan();
+	const allTransfers = useAppSelector((s) => s.transfers.transfers);
+	const branchList = useAppSelector((s) => s.branches.branches);
 	const sales = useAppSelector((s) => s.sales.sales);
 	const inRange = (d: string) => inRangeOf(range, d);
 	const live = bookings.filter((b) => b.status !== "cancelled" && b.invoice && b.invoice.status !== "cancelled");
@@ -73,7 +77,7 @@ export function Dashboard({ view }: { view: DashboardView }) {
 	const out = bookings.filter((b) => b.status === "delivered");
 	const dels = bookings.filter((b) => b.status === "ready_to_deliver");
 	const fresh = bookings.filter((b) => b.status === "booked");
-	const alts = bookings.flatMap((b) => altsOf(b));
+	const alts = bookings.flatMap((b) => altEntries(b));
 	const pend = reminders.filter((r) => r.status === "pending");
 	const counts: Record<string, number> = {};
 	bookings.forEach((b) => { counts[b.status] = (counts[b.status] || 0) + 1; });
@@ -83,7 +87,7 @@ export function Dashboard({ view }: { view: DashboardView }) {
 
 	const tasks: Task[] = [];
 	dels.slice(0, 2).forEach((b, i) => tasks.push({ color: "statusReady", icon: "hanger", title: "Hand over to " + custName(b.cust), sub: `${b.ptime ? tfmt(b.ptime) + " · " : ""}${b.id} · ${plural(activeItems(b).length, "garment")}`, label: "Hand over", href: { pathname: "/rental/[id]", params: { id: b.id } }, primary: i === 0 }));
-	if (over.length) tasks.push({ color: "danger", icon: "alert", title: `${plural(over.length, "return")} ${over.length > 1 ? "are" : "is"} overdue`, sub: `Late fee ${money(cfg.lateFee)} a day`, label: "View", href: "/overdue", primary: false });
+	if (over.length) tasks.push({ color: "danger", icon: "alert", title: `${plural(over.length, "return")} ${over.length > 1 ? "are" : "is"} overdue`, sub: "Late fees apply as set in Settings", label: "View", href: "/overdue", primary: false });
 	fresh.slice(0, 1).forEach((b) => tasks.push({ color: "statusBooked", icon: "calendar", title: `Get ${custName(b.cust)}'s order ready`, sub: `Pickup ${dshort(b.pickup)} · ${b.id}`, label: "View", href: { pathname: "/booking/[id]", params: { id: b.id } }, primary: false }));
 
 	const stat = (n: number, label: string, color?: ColorName) => (
@@ -93,8 +97,17 @@ export function Dashboard({ view }: { view: DashboardView }) {
 		</Pressable>
 	);
 
+	// Garments on loan to another branch that are due back today or are late (the website shows the same alert).
+	const idOfBranch = (name: string) => branchList.find((b) => b.name === name)?.id;
+	const loansDue = can("Stock transfer") ? allTransfers.filter((t) => t.kind === "garment" && (transferOverdue(t) || isDueToday(t)) && (inBranch(idOfBranch(t.from)) || inBranch(idOfBranch(t.to)))) : [];
+
 	const overview = (
 		<>
+			{loansDue.length ? (
+				<View style={{ marginBottom: 12 }}>
+					<Banner color="warning" title={`Garment transfers to return (${loansDue.length})`} text={loansDue.map((t) => `${t.name} (${t.code}) on loan from ${t.from} to ${t.to} ${isDueToday(t) ? "is due back today" : "was due back on " + dshort(t.expected) + " and is overdue"}`).join("\n")} />
+				</View>
+			) : null}
 			<View style={{ flexDirection: "row", backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, borderRadius: 16, marginBottom: 12 }}>
 				{stat(dels.length, "Ready to hand over", "statusReady")}
 				<View style={{ width: 1, marginVertical: 12, backgroundColor: colors.border }} />
@@ -147,8 +160,8 @@ export function Dashboard({ view }: { view: DashboardView }) {
 				<Half><Kpi label="Pending deliveries" value={dels.length} onPress={() => router.push("/rentals")} /></Half>
 				<Half><Kpi label="Awaiting return" value={out.length} color="warning" onPress={() => router.push("/returns")} /></Half>
 				<Half><Kpi label="Pending bookings" value={fresh.length} onPress={() => router.push("/bookings")} /></Half>
-				<Half><Kpi label="New alterations" value={alts.filter((a) => a.alt!.status === "pending").length} color="warning" onPress={() => router.push("/alterations")} /></Half>
-				<Half><Kpi label="Alterations in progress" value={alts.filter((a) => a.alt!.status === "in_progress").length} onPress={() => router.push("/alterations")} /></Half>
+				<Half><Kpi label="New alterations" value={alts.filter((a) => a.alt.status === "pending").length} color="warning" onPress={() => router.push("/alterations")} /></Half>
+				<Half><Kpi label="Alterations in progress" value={alts.filter((a) => a.alt.status === "in_progress").length} onPress={() => router.push("/alterations")} /></Half>
 				<Half><Kpi label="Pending reminders" value={pend.length} color="success" onPress={() => router.push("/reminders")} /></Half>
 			</KpiGrid>
 			<Section title="Pending deliveries" right={<LinkText label="See all" onPress={() => router.push("/rentals")} />} />

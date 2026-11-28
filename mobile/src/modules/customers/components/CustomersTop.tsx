@@ -5,7 +5,7 @@ import { Segmented } from "@/common/components/ui/Chips";
 import { SearchBox } from "@/common/components/ui/SearchBox";
 import { useTheme } from "@/common/theme/ThemeProvider";
 import { spacing } from "@/common/theme/tokens";
-import { useActiveTab } from "@/common/utils/tabState";
+import { useActiveTabBy } from "@/common/utils/tabState";
 import { setCustomersQuery, setCustomersTopHeight, useCustomersQuery } from "../utils/customersUi";
 
 const FIRST_CUSTOMERS_PAGE = 7; // Rental customers; Sale customers is the page after it
@@ -15,7 +15,7 @@ const FIRST_CUSTOMERS_PAGE = 7; // Rental customers; Sale customers is the page 
 export function CustomersTop({ position }: { position: Animated.AnimatedInterpolation<number> }) {
 	const { colors } = useTheme();
 	const { width } = useWindowDimensions();
-	const page = useActiveTab();
+	const sale = useActiveTabBy((p) => p === FIRST_CUSTOMERS_PAGE + 1);
 	const q = useCustomersQuery();
 	const translateX = position.interpolate({ inputRange: [FIRST_CUSTOMERS_PAGE - 1, FIRST_CUSTOMERS_PAGE], outputRange: [width, 0], extrapolate: "clamp" });
 
@@ -27,7 +27,7 @@ export function CustomersTop({ position }: { position: Animated.AnimatedInterpol
 			<View>
 				<Segmented
 					solid
-					value={page === FIRST_CUSTOMERS_PAGE + 1 ? "sale" : "rental"}
+					value={sale ? "sale" : "rental"}
 					onChange={(k) => router.navigate(k === "sale" ? "/salecustomers" : "/customers")}
 					options={[["rental", "Rental customers"], ["sale", "Sale customers"]]}
 				/>

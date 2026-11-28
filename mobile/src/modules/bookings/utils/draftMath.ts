@@ -4,7 +4,8 @@ import type { AppSettings } from "@/modules/settings/types/settings.types";
 import { TODAY, ID_RULES } from "@/common/config/appConfig";
 import { discountPct, resolveDiscount, round2 } from "@/common/utils/discount";
 import { money } from "@/common/utils/format";
-import type { BookingDraft } from "../types/booking.types";
+import type { Booking, BookingDraft } from "../types/booking.types";
+import { canBook, depositPctOf } from "./bookingMath";
 
 export const emptyCustomer = () => ({ id: "", phone: "", name: "", email: "", address: "", city: "", idType: "", idNo: "" });
 
@@ -21,6 +22,7 @@ export const newDraft = (branch: string, pref: { phone?: string; name?: string; 
 	disc: "",
 	discCat: "",
 	discReason: "",
+	discCare: "",
 	deposit: "",
 	pays: [{ amt: "", mode: "cash", bank: "", ref: "" }],
 	notes: pref.notes ?? "",
@@ -47,18 +49,22 @@ export function nbTotals(d: BookingDraft, garments: Garment[], cfg: AppSettings,
 	const req = round2((total * cfg.advance) / 100);
 	const paid = d.pays.reduce((s, p) => s + (+p.amt || 0), 0);
 	// The security deposit is a share of the rent and accessories, before any discount or tax.
-	const depDefault = branch.deposit && cfg.deposit ? round2((sub * (branch.depositPct || cfg.depositPct)) / 100) : 0;
-	return { rent, acc, sub, want, d: disc, pend: over ? { pct: round2(discountPct(sub, want)), amount: want } : null, base, tax, total, req, paid, bal: Math.max(0, round2(total - paid)), depDefault };
+	const depPct = depositPctOf(branch, cfg);
+	const depDefault = round2((sub * depPct) / 100);
+	return { rent, acc, sub, want, d: disc, depPct, pend: over ? { pct: round2(discountPct(sub, want)), amount: want } : null, base, tax, total, req, paid, bal: Math.max(0, round2(total - paid)), depDefault };
 }
 
-export function checkStep(step: number, d: BookingDraft, garments: Garment[], cfg: AppSettings, branch: Branch, limit: number = cfg.discountLimit): string {
+export const isBulk = (d: BookingDraft, cfg: AppSettings) => cfg.bulkThreshold > 0 && d.items.length >= cfg.bulkThreshold;
+
+export function checkStep(step: number, d: BookingDraft, garments: Garment[], cfg: AppSettings, branch: Branch, limit: number = cfg.discountLimit, bookings: Booking[] = [], canSkipAdvance = false): string {
 	if (step === 0) {
 		if (!d.branch) return "Select a branch";
-		if (!d.staff) return "Select a sales person";
+		// A bulk booking is handed to a staff member automatically, so no sales person has to be chosen for it.
+		if (!d.staff && !isBulk(d, cfg)) return "Select a sales person";
 		if (!d.items.length) return "Add at least one garment";
 		for (const it of d.items) {
 			const g = garments.find((x) => x.id === it.gid);
-			if (!g || g.status !== "available" || g.branch !== d.branch) return (g?.name ?? "A chosen garment") + " is not available at this branch";
+			if (!g || g.branch !== d.branch || !canBook(g, d.pickup, d.ret, bookings, cfg.bufferDays)) return (g?.name ?? "A chosen garment") + " is already booked for these dates. Change the dates or remove it";
 		}
 		if (!d.pickup) return "Select the pickup date";
 		if (d.pickup < TODAY) return "Pickup date cannot be in the past";
@@ -68,8 +74,10 @@ export function checkStep(step: number, d: BookingDraft, garments: Garment[], cf
 		const c = d.cust;
 		if (!/^\d{10}$/.test(c.phone)) return "Enter a 10-digit phone number";
 		if (!c.name.trim()) return "Enter the customer name";
+		if (!c.address.trim()) return c.id ? "This customer has no saved address. Add it from the customer profile" : "Customer address is required";
 		if (c.email && !/^\S+@\S+\.\S+$/.test(c.email)) return "Enter a valid email";
 		if (cfg.requireId && !c.idType) return "ID proof is required for bookings";
+		if (c.idNo && !c.idType) return "Select the ID proof type";
 		if (c.idType && c.idNo && !ID_RULES[c.idType].re.test(c.idNo)) return c.idType + ": " + ID_RULES[c.idType].hint;
 	}
 	if (step === 2) {
@@ -85,12 +93,13 @@ export function checkStep(step: number, d: BookingDraft, garments: Garment[], cf
 	if (step === 3) {
 		const t = nbTotals(d, garments, cfg, branch, limit);
 		if (d.discMode === "percent" && (+d.disc || 0) > 100) return "The discount cannot be more than 100%";
+		if (t.want > 0 && cfg.maxDiscountPct < 100 && discountPct(t.sub, t.want) > cfg.maxDiscountPct + 0.0001) return "A discount on one invoice cannot be more than " + cfg.maxDiscountPct + "%";
 		// Both the category and a written reason are needed for any discount, including one that goes for approval.
 		if (t.want > 0 && !d.discCat) return "Select a discount reason category";
 		if (t.want > 0 && !d.discReason.trim()) return "Enter the reason for the discount";
 		if (d.pays.some((p) => +p.amt > 0 && p.mode !== "cash" && !p.bank)) return "Select the bank for each card, UPI or bank transfer payment (or change the mode to cash)";
 		if (t.paid > t.total) return "Payments exceed the total to pay";
-		if (cfg.enforceAdvance && t.paid < t.req) return "Collect at least the required advance of " + money(t.req);
+		if (cfg.enforceAdvance && !canSkipAdvance && t.paid < t.req) return "Collect at least the required advance of " + money(t.req);
 	}
 	return "";
 }

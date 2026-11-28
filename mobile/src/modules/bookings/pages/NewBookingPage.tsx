@@ -6,10 +6,11 @@ import { Screen } from "@/common/components/layout/Screen";
 import { AppText } from "@/common/components/ui/AppText";
 import { Button } from "@/common/components/ui/Button";
 import { Banner } from "@/common/components/ui/Feedback";
-import { useBranch, useCfg, useCustomers, useDiscountRights, useGarments } from "@/common/hooks/useLookups";
+import { useSpecial, useAllBookings, useBranch, useCfg, useCustomers, useDiscountRights, useGarments } from "@/common/hooks/useLookups";
 import { useTheme } from "@/common/theme/ThemeProvider";
 import { toast } from "@/common/utils/toast";
 import { useAppDispatch, useAppSelector } from "@/store/hooks";
+import { yearBlock } from "@/modules/branches/utils/financialYear";
 import { AlterationsStep } from "../components/wizard/AlterationsStep";
 import { BillingStep } from "../components/wizard/BillingStep";
 import { CustomerStep } from "../components/wizard/CustomerStep";
@@ -28,11 +29,17 @@ export default function NewBookingPage() {
 	const garments = useGarments();
 	const customers = useCustomers();
 	const branches = useAppSelector((s) => s.branches.branches);
+	const years = useAppSelector((s) => s.branches.years);
+	const allStaff = useAppSelector((s) => s.staff.staff);
+	const meId = useAppSelector((s) => s.settings.userId);
 	const current = useBranch();
-	const params = useLocalSearchParams<{ garment?: string; customer?: string; phone?: string; name?: string; enquiry?: string; notes?: string; event?: string }>();
+	const params = useLocalSearchParams<{ garment?: string; customer?: string; phone?: string; name?: string; enquiry?: string; notes?: string; event?: string; branch?: string }>();
 
 	const [draft, setDraft] = useState<BookingDraft>(() => {
-		const d = newDraft(current.id, { phone: params.phone, name: params.name, enquiry: params.enquiry, notes: params.notes, event: params.event });
+		const d = newDraft(branches.some((b) => b.id === params.branch) ? params.branch! : current.id, { phone: params.phone, name: params.name, enquiry: params.enquiry, notes: params.notes, event: params.event });
+		// The signed-in person is the sales person when they are one at this branch, as on the website.
+		const me = allStaff.find((x) => x.id === meId);
+		if (me && me.active && me.branch === d.branch && (me.role === "Sales" || me.role === "Branch manager")) d.staff = me.name;
 		if (params.garment) d.items = [{ gid: params.garment, acc: [], alt: { on: false, loc: "", req: "", desc: "", tailor: "", due: "" } }];
 		const c = params.customer ? customers.find((x) => x.id === params.customer) : undefined;
 		if (c) d.cust = { id: c.id, phone: c.phone, name: c.name, email: c.email, address: c.address, city: c.city, idType: c.idType, idNo: c.idNo };
@@ -44,7 +51,9 @@ export default function NewBookingPage() {
 	const set = <K extends keyof BookingDraft>(k: K, v: BookingDraft[K]) => setDraft((d) => ({ ...d, [k]: v }));
 	const branch = branches.find((b) => b.id === draft.branch) ?? current;
 	const { limit } = useDiscountRights();
-	const check = (s: number) => checkStep(s, draft, garments, cfg, branch, limit);
+	const allBookings = useAllBookings();
+	const can = useSpecial();
+	const check = (s: number) => checkStep(s, draft, garments, cfg, branch, limit, allBookings, can("skip_advance"));
 
 	const goTo = (i: number) => {
 		for (let s = step; s < i; s++) { const m = check(s); if (m) return toast(m); }
@@ -56,6 +65,8 @@ export default function NewBookingPage() {
 
 	const save = () => {
 		for (let s = 0; s < 4; s++) { const m = check(s); if (m) { setStep(s); return toast(m); } }
+		const blocked = yearBlock(years);
+		if (blocked) return toast(blocked);
 		const t = nbTotals(draft, garments, cfg, branch, limit);
 		const id = dispatch(createBooking(draft));
 		toast(t.pend ? `Booking ${id} created at full price. The ${t.pend.pct}% discount is waiting for approval.` : `Booking ${id} created`);

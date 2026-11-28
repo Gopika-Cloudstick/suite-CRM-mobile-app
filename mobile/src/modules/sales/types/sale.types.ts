@@ -3,8 +3,39 @@ export interface Product {
 	sku: string;
 	name: string;
 	cat: string;
+	brand: string;
+	size: string;
+	color: string;
+	/** What the shop paid for one, and what it sells for. */
+	cost: number;
 	price: number;
 	stock: number;
+	/** The branch that holds the stock. */
+	branch: string;
+	/** false once the product is switched off: it cannot be sold. */
+	active: boolean;
+	/** A photo of the product (a local file address). */
+	image?: string;
+	created: string;
+}
+
+export interface SaleCategory {
+	name: string;
+	active: boolean;
+	image?: string;
+}
+
+export type ProductAction = "created" | "updated" | "stock_adjusted" | "sold" | "sale_cancelled" | "activated" | "deactivated";
+
+/** One line of what happened to a product: added, changed, stock counted, sold ... */
+export interface ProductEvent {
+	id: string;
+	pid: string;
+	/** "YYYY-MM-DD HH:mm" */
+	at: string;
+	action: ProductAction;
+	desc: string;
+	by: string;
 }
 
 export interface SalePayment {
@@ -12,6 +43,8 @@ export interface SalePayment {
 	amt: number;
 	bank?: string;
 	ref?: string;
+	/** The day it was taken (sales recorded before this was kept have none: the day of the sale). */
+	at?: string;
 }
 
 export interface Sale {
@@ -20,8 +53,11 @@ export interface Sale {
 	branch: string;
 	date: string;
 	cust: string;
+	/** The customer's phone number, when one was given. */
+	phone?: string;
 	staff: string;
-	items: [name: string, qty: number, price: number][];
+	/** name, quantity, price, and the product sold (sales recorded before products were tracked by id have none). */
+	items: [name: string, qty: number, price: number, pid?: string][];
 	mode: string;
 	status: "completed" | "cancelled";
 	notes: string;
@@ -35,6 +71,9 @@ export interface Sale {
 	payments?: SalePayment[];
 	/** Why the sale was cancelled, kept apart from the notes written when it was made. */
 	cancelReason?: string;
+	cancelledAt?: string;
+	/** What was paid back when the sale was cancelled. */
+	refunds?: SalePayment[];
 }
 
 export interface CartLine {
@@ -42,4 +81,12 @@ export interface CartLine {
 	name: string;
 	price: number;
 	qty: number;
+}
+
+export interface SizeRow {
+	key: number;
+	size: string;
+	qty: string;
+	/** The row of the product being edited (its own size and stock). */
+	own?: boolean;
 }

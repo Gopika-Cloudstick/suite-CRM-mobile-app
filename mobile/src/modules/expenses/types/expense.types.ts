@@ -1,6 +1,19 @@
+/** A payment voucher raised for an expense. On the website it is a separate step, so an expense may have none. */
+export interface Voucher {
+	no: string;
+	date: string;
+	/** Who authorised the payment. */
+	by: string;
+	/** Reference, transaction or cheque number. */
+	details: string;
+	/** The file name of the supporting bill or receipt. */
+	receipt?: string;
+}
+
 export interface Expense {
 	id: string;
-	voucher: string;
+	/** The expense number, like EXP-0001. */
+	code: string;
 	date: string;
 	cat: string;
 	amount: number;
@@ -9,4 +22,10 @@ export interface Expense {
 	bank?: string;
 	branch: string;
 	notes: string;
+	voucher: Voucher | null;
+}
+
+export interface ExpenseCategory {
+	name: string;
+	active: boolean;
 }

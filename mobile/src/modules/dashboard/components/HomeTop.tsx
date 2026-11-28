@@ -10,7 +10,7 @@ import { useBranch, useScope, useUser } from "@/common/hooks/useLookups";
 import { useTheme } from "@/common/theme/ThemeProvider";
 import { spacing } from "@/common/theme/tokens";
 import { longDate } from "@/common/utils/format";
-import { useActiveTab } from "@/common/utils/tabState";
+import { useActiveTabBy } from "@/common/utils/tabState";
 import { BranchSheet } from "./BranchSheet";
 import { setHomeTopHeight } from "../utils/homeTop";
 
@@ -23,7 +23,7 @@ export function HomeTop({ position }: { position: Animated.AnimatedInterpolation
 	const scope = useScope();
 	const branchLabel = scope.all ? "All branches" : branch.name;
 	const { width } = useWindowDimensions();
-	const page = useActiveTab();
+	const work = useActiveTabBy((p) => p === 1);
 	const [sheet, setSheet] = useState(false);
 	const translateX = position.interpolate({ inputRange: [1, 2], outputRange: [0, -width], extrapolate: "clamp" });
 
@@ -46,7 +46,7 @@ export function HomeTop({ position }: { position: Animated.AnimatedInterpolation
 						</View>
 					</Pressable>
 				</View>
-				<Segmented pill solid value={page === 1 ? "work" : "overview"} onChange={(k) => router.navigate(k === "work" ? "/work" : "/")} options={[["overview", "Overview"], ["work", "Your work"]]} />
+				<Segmented pill solid value={work ? "work" : "overview"} onChange={(k) => router.navigate(k === "work" ? "/work" : "/")} options={[["overview", "Overview"], ["work", "Your work"]]} />
 			</Animated.View>
 			<BranchSheet visible={sheet} onClose={() => setSheet(false)} />
 		</>

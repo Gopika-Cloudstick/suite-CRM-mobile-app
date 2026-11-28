@@ -70,7 +70,7 @@ export const radius = { sm: 6, md: 10, lg: 16, hero: 28, sheet: 22, pill: 999 };
 
 export const spacing = { s1: 4, s2: 8, s3: 12, s4: 16, s5: 24, s6: 32, screenX: 16 };
 
-export const sizes = { control: 44, tabbar: 78, tabHeight: 64, header: 56 };
+export const sizes = { control: 44, tabbar: 78, tabHeight: 64, header: 76 };
 
 export const fontSize = { xxs: 9, xs: 11, sm: 12, md: 13, base: 14, lg: 16, xl: 18, xxl: 20, display: 24, hero: 28 };
 

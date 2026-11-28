@@ -1,7 +1,10 @@
 import { useMemo } from "react";
 
 import { discountRights } from "@/common/utils/discount";
+import { specialAllowed } from "@/common/utils/permissions";
+import type { SpecialKey } from "@/modules/staff/types/staff.types";
 import { inScope, resolveScope } from "@/common/utils/scope";
+import { isRoleStaff } from "@/modules/staff/utils/staffTypes";
 import { useAppSelector } from "@/store/hooks";
 
 export const useCfg = () => useAppSelector((s) => s.settings);
@@ -10,7 +13,9 @@ export const useCfg = () => useAppSelector((s) => s.settings);
 export function useDiscountRights() {
 	const staff = useAppSelector((s) => s.staff.staff);
 	const settings = useAppSelector((s) => s.settings);
-	return useMemo(() => discountRights(staff, settings), [staff, settings]);
+	const roles = useAppSelector((s) => s.staff.roles);
+	const special = useAppSelector((s) => s.staff.special);
+	return useMemo(() => discountRights(staff, settings, { roles, special }), [staff, settings, roles, special]);
 }
 
 // Which branch(es) the signed-in person works in: their own branch, or (super admin) all or the one they picked.
@@ -47,6 +52,15 @@ export function useCan() {
 		const role = roles.find((r) => r.name === me?.role && r.active);
 		return (module: string, key: "view" | "change" = "view") => !!role && !!perms[role.id]?.[module]?.[key];
 	}, [staff, roles, perms, userId]);
+}
+
+// The extra permissions of the signed-in person's role: useSpecial()("skip_advance").
+export function useSpecial() {
+	const staff = useAppSelector((s) => s.staff.staff);
+	const roles = useAppSelector((s) => s.staff.roles);
+	const special = useAppSelector((s) => s.staff.special);
+	const userId = useAppSelector((s) => s.settings.userId);
+	return useMemo(() => (key: SpecialKey) => specialAllowed(staff, roles, special, userId, key), [staff, roles, special, userId]);
 }
 
 export const useCustomers = () => useAppSelector((s) => s.customers.customers);
@@ -108,7 +122,7 @@ export function useSalesStaff(role?: string, branchId?: string) {
 	const staff = useAppSelector((s) => s.staff.staff);
 	const inBranch = useInScope();
 	return useMemo(
-		() => staff.filter((s) => s.active && (role ? s.role === role : s.role === "Sales" || s.role === "Branch manager") && (branchId ? s.branch === branchId : inBranch(s.branch))),
+		() => staff.filter((s) => s.active && (role ? isRoleStaff(s, role) : isRoleStaff(s, "Sales") || isRoleStaff(s, "Branch manager")) && (branchId ? s.branch === branchId : inBranch(s.branch))),
 		[staff, role, branchId, inBranch],
 	);
 }

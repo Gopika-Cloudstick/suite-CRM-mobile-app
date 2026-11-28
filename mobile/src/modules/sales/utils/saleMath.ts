@@ -1,4 +1,4 @@
-import type { Sale } from "../types/sale.types";
+import type { Product, Sale } from "../types/sale.types";
 
 export const round2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
 
@@ -27,3 +27,12 @@ export function computeSale(lines: { qty: number; price: number }[], mode: "perc
 // Sales recorded before tax and discount existed have no stored total: they are the plain sum of their lines.
 export const saleSubtotal = (s: Sale) => round2(s.items.reduce((t, i) => t + i[1] * i[2], 0));
 export const saleTotal = (s: Sale) => s.total ?? saleSubtotal(s);
+
+/** How a sale was paid, the way the website words it: one mode, or all of them joined when it was split. */
+export const payLabel = (s: Sale) => {
+	const modes = [...new Set((s.payments ?? []).map((p) => p.mode))];
+	return modes.length > 1 ? modes.join(" + ") : modes[0] ?? s.mode;
+};
+
+/** The categories of the products on a sale (sales made before products were tracked by id have none). */
+export const saleCategories = (s: Sale, products: Product[]) => [...new Set(s.items.map((i) => products.find((p) => p.id === i[3])?.cat).filter((c): c is string => !!c))];

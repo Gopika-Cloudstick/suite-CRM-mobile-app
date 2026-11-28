@@ -63,7 +63,7 @@ interface SegProps {
 	solid?: boolean;
 }
 
-export function Segmented({ options, value, onChange, pill, boxy, solid }: SegProps) {
+export function Segmented({ options, value, onChange, pill, boxy, solid = true }: SegProps) {
 	const { colors } = useTheme();
 	const body = options.map(([k, l, n, c]) => {
 		const on = value === k;

@@ -36,7 +36,7 @@ export function CustomerStep({ draft, set }: Props) {
 				{locked ? <Button label="Use a different customer" variant="ghost" size="sm" onPress={() => set("cust", emptyCustomer())} /> : null}
 				<TextField label="Name" req value={c.name} disabled={locked} autoCapitalize="words" onChange={(v) => patch({ name: v })} />
 				<TextField label="Email" keyboard="email-address" value={c.email} disabled={locked} onChange={(v) => patch({ email: v })} />
-				<TextField label="Address" value={c.address} disabled={locked} onChange={(v) => patch({ address: v })} />
+				<TextField label="Address" req value={c.address} disabled={locked} onChange={(v) => patch({ address: v })} />
 				<TextField label="City" value={c.city} disabled={locked} onChange={(v) => patch({ city: v })} />
 				<SelectField label="ID proof type (optional)" value={c.idType} disabled={locked} placeholder="Select ID proof type" options={Object.keys(ID_RULES).map((k) => [k, k === "Other" ? "Other (add your own)" : k])} onChange={(v) => patch({ idType: v, idNo: "" })} />
 				<TextField label="ID proof number (optional)" value={c.idNo} disabled={locked || !c.idType} placeholder={rule?.ph} maxLength={rule?.len ?? 20} autoCapitalize="characters" hint={rule ? rule.hint : "Select the ID proof type first"} onChange={onIdNo} />

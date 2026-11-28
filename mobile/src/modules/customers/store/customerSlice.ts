@@ -23,11 +23,14 @@ const customerSlice = createSlice({
 		removeCustomer(state, action: PayloadAction<string>) {
 			state.customers = state.customers.filter((c) => c.id !== action.payload);
 		},
-		addNote(state, action: PayloadAction<{ id: string; text: string; date: string }>) {
-			state.customers.find((c) => c.id === action.payload.id)?.notes.push([action.payload.text, action.payload.date]);
+		addNote(state, action: PayloadAction<{ id: string; text: string; date: string; by?: string }>) {
+			state.customers.find((c) => c.id === action.payload.id)?.notes.push([action.payload.text, action.payload.date, action.payload.by]);
+		},
+		removeNote(state, action: PayloadAction<{ id: string; index: number }>) {
+			state.customers.find((c) => c.id === action.payload.id)?.notes.splice(action.payload.index, 1);
 		}
 	}
 });
 
-export const { addCustomer, updateCustomer, removeCustomer, addNote } = customerSlice.actions;
+export const { addCustomer, updateCustomer, removeCustomer, addNote, removeNote } = customerSlice.actions;
 export default customerSlice.reducer;

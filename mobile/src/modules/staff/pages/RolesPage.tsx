@@ -3,46 +3,188 @@ import { Switch, View } from "react-native";
 
 import { Screen } from "@/common/components/layout/Screen";
 import { AppText } from "@/common/components/ui/AppText";
+import { Pill } from "@/common/components/ui/Badge";
+import { Button } from "@/common/components/ui/Button";
+import { Banner } from "@/common/components/ui/Feedback";
 import { Card } from "@/common/components/ui/Card";
-import { ChipRow } from "@/common/components/ui/Chips";
+import { Empty } from "@/common/components/ui/Empty";
 import { SwitchRow } from "@/common/components/ui/Fields";
+import { ConfirmSheet } from "@/common/components/ui/ReasonSheet";
+import { PickRow, Row } from "@/common/components/ui/Rows";
+import { SearchBox } from "@/common/components/ui/SearchBox";
+import { useCan } from "@/common/hooks/useLookups";
 import { useTheme } from "@/common/theme/ThemeProvider";
+import { toast } from "@/common/utils/toast";
 import { useAppDispatch, useAppSelector } from "@/store/hooks";
-import { PERMISSION_MODULES } from "../demo/demo-staff";
-import { togglePerm, toggleRole } from "../store/staffSlice";
+import { RoleFormSheet } from "../components/RoleFormSheet";
+import { SensitiveAccessSheet } from "../components/SensitiveAccessSheet";
+import { deleteRole, rolePermsRestored, setAllPerms, setPerm, setSpecial, toggleRole } from "../store/staffSlice";
+import type { PermissionMap, SpecialMap } from "../types/staff.types";
+import { permissionRows, type PermissionRow } from "../utils/permissionList";
 
-// Fixed width for each switch column, so the "View" / "Change" headings sit exactly over their switches.
-const PERM_COL = 64;
+interface Undo {
+	role: string;
+	message: string;
+	perms: PermissionMap[string];
+	special: SpecialMap[string];
+}
 
+// Choose what each role can see and do. A change is saved the moment it is made.
 export default function RolesPage() {
 	const { colors } = useTheme();
 	const dispatch = useAppDispatch();
-	const { roles, perms } = useAppSelector((s) => s.staff);
-	const [rid, setRid] = useState("ro1");
-	const role = roles.find((r) => r.id === rid)!;
-	const sw = (on: boolean, onChange: () => void, label: string) => (
-		<Switch value={on} onValueChange={onChange} accessibilityLabel={label} trackColor={{ false: colors.border, true: colors.success }} thumbColor={colors.white} />
+	const can = useCan();
+	const mayChange = can("Role", "change");
+	const { roles, perms, special, staff } = useAppSelector((s) => s.staff);
+	const [rid, setRid] = useState(() => (roles.find((r) => !r.system) ?? roles[0]).id);
+	const [q, setQ] = useState("");
+	const [form, setForm] = useState<"" | "new" | "edit">("");
+	const [deleting, setDeleting] = useState(false);
+	const [sensitive, setSensitive] = useState<PermissionRow | null>(null);
+	const [all, setAll] = useState<boolean | null>(null);
+	const [review, setReview] = useState(false);
+	const [undo, setUndo] = useState<Undo | null>(null);
+
+	const role = roles.find((r) => r.id === rid) ?? roles[0];
+	const users = (name: string) => staff.filter((s) => s.role === name).length;
+	const nUsers = users(role.name);
+	const locked = !!role.system || !mayChange;
+	const rows = permissionRows();
+	const valueOf = (r: PermissionRow) => (r.kind === "view" || r.kind === "change" ? !!perms[role.id]?.[r.module]?.[r.kind] : !!special[role.id]?.[r.kind]);
+	const on = rows.filter(valueOf).length;
+	const query = q.trim().toLowerCase();
+	const shown = rows.filter((r) => !query || (r.name + " " + r.description + " " + r.module).toLowerCase().includes(query));
+	const modules = [...new Set(shown.map((r) => r.module))];
+	const tag = role.system ? "System role" : !role.active ? "Inactive" : "Active";
+
+	const set = (r: PermissionRow, value: boolean) => {
+		if (r.kind === "view" || r.kind === "change") dispatch(setPerm({ role: role.id, module: r.module, key: r.kind, value }));
+		else dispatch(setSpecial({ role: role.id, key: r.kind, value }));
+		setUndo(null);
+		toast((value ? "Granted '" : "Revoked '") + r.name + (value ? "' to " : "' from ") + role.name + ". Saved.");
+	};
+	// A sensitive permission asks first when it is granted; taking one away does not.
+	const toggle = (r: PermissionRow, value: boolean) => (value && r.sensitive ? setSensitive(r) : set(r, value));
+
+	const applyAll = (value: boolean) => {
+		const before: Undo = { role: role.id, message: (value ? "Granted all permissions to " : "Revoked all permissions from ") + role.name, perms: JSON.parse(JSON.stringify(perms[role.id])), special: { ...special[role.id] } };
+		dispatch(setAllPerms({ role: role.id, value }));
+		setUndo(before);
+		setAll(null);
+		toast(value ? "All permissions granted" : "All permissions revoked");
+	};
+
+	const sw = (r: PermissionRow) => (
+		<Switch value={valueOf(r)} disabled={locked} onValueChange={(v) => toggle(r, v)} accessibilityLabel={r.name} trackColor={{ false: colors.border, true: colors.success }} thumbColor={colors.white} />
 	);
 
 	return (
-		<Screen title="Roles & Permissions">
-			<AppText size="sm" color="muted" style={{ marginBottom: 12 }}>Choose what each role can see and do. A change is saved the moment you make it.</AppText>
-			<ChipRow value={rid} onChange={setRid} options={roles.map((r) => [r.id, r.name])} />
-			<Card><SwitchRow label={`${role.active ? "Active" : "Inactive"} role`} value={role.active} onChange={() => dispatch(toggleRole(role.id))} /></Card>
-			<Card title="Permissions">
-				<View style={{ flexDirection: "row", alignItems: "center", paddingBottom: 6 }}>
-					<AppText size="sm" color="muted" style={{ flex: 1 }}>Module</AppText>
-					<AppText size="sm" color="muted" align="center" style={{ width: PERM_COL }}>View</AppText>
-					<AppText size="sm" color="muted" align="center" style={{ width: PERM_COL }}>Change</AppText>
-				</View>
-				{PERMISSION_MODULES.map((m) => (
-					<View key={m} style={{ flexDirection: "row", alignItems: "center", minHeight: 48, borderTopWidth: 1, borderTopColor: colors.border }}>
-						<AppText size="md" weight="semibold" style={{ flex: 1 }}>{m}</AppText>
-						<View style={{ width: PERM_COL, alignItems: "center" }}>{sw(perms[rid][m].view, () => dispatch(togglePerm({ role: rid, module: m, key: "view" })), "View " + m)}</View>
-						<View style={{ width: PERM_COL, alignItems: "center" }}>{sw(perms[rid][m].change, () => dispatch(togglePerm({ role: rid, module: m, key: "change" })), "Change " + m)}</View>
+		<>
+			<Screen title="Roles & Permissions">
+				<AppText size="sm" color="muted" style={{ marginBottom: 12 }}>Choose what each role can see and do. A change is saved the moment you make it. People already signed in get it when they sign in again.</AppText>
+
+				<Card title="Roles" actions={mayChange ? <Button label="New role" size="sm" onPress={() => setForm("new")} /> : undefined}>
+					<View style={{ gap: 8 }}>
+						{roles.map((r) => (
+							<PickRow key={r.id} title={r.name} subtitle={`${users(r.name)} ${users(r.name) === 1 ? "user" : "users"}${r.system ? " · system" : ""}${!r.active ? " · inactive" : ""}`} on={r.id === role.id} onPress={() => { setRid(r.id); setUndo(null); }} />
+						))}
 					</View>
-				))}
-			</Card>
-		</Screen>
+				</Card>
+
+				<Card title={role.name + " permissions"}>
+					<View style={{ gap: 12 }}>
+						<Row gap={8}>
+							<Pill label={tag} color={tag === "Active" ? "success" : tag === "Inactive" ? "danger" : "muted"} />
+							<AppText size="sm" color="muted">{on} of {rows.length} on</AppText>
+						</Row>
+						{role.description ? <AppText size="sm" color="muted">{role.description}</AppText> : null}
+
+						{role.system ? <Banner color="info" title="System role" text="This is a system role. Its permissions are fixed and cannot be changed." /> : null}
+						{!role.system && !role.active ? <Banner color="warning" title="Inactive role" text="People assigned to this role cannot sign in until it is activated again." /> : null}
+						{!mayChange ? <AppText size="sm" color="muted">You can view roles. Only someone who may change roles and permissions can edit them.</AppText> : null}
+
+						{mayChange && !role.system ? (
+							<>
+								<SwitchRow label={role.active ? "Active" : "Inactive"} value={role.active} onChange={() => { dispatch(toggleRole(role.id)); toast(role.active ? "Role deactivated. Its users can no longer sign in or use the app." : "Role activated"); }} />
+								<Row>
+									<Button label="Edit role" size="sm" variant="ghost" flex={1} onPress={() => setForm("edit")} />
+									<Button label="Delete role" size="sm" variant="danger" flex={1} onPress={() => (nUsers ? toast("A role that still has people assigned cannot be deleted") : setDeleting(true))} />
+								</Row>
+							</>
+						) : null}
+						<Row>
+							<Button label="Review sensitive access" size="sm" variant="ghost" flex={1} onPress={() => setReview(true)} />
+						</Row>
+						{mayChange ? (
+							<Row>
+								<Button label="Grant all" size="sm" variant="ghost" flex={1} disabled={locked} onPress={() => setAll(true)} />
+								<Button label="Revoke all" size="sm" variant="ghost" flex={1} disabled={locked} onPress={() => setAll(false)} />
+							</Row>
+						) : null}
+
+						{undo && undo.role === role.id ? (
+							<Card style={{ marginTop: 0 }}>
+								<AppText>{undo.message}. Saved.</AppText>
+								<View style={{ marginTop: 8 }}>
+									<Button label="Undo" size="sm" variant="ghost" onPress={() => { dispatch(rolePermsRestored({ role: undo.role, perms: undo.perms, special: undo.special })); setUndo(null); toast("Change undone"); }} />
+								</View>
+							</Card>
+						) : null}
+
+						<SearchBox flat value={q} onChangeText={setQ} placeholder="Search permissions" />
+					</View>
+				</Card>
+
+				{modules.length ? modules.map((m) => {
+					const list = shown.filter((r) => r.module === m);
+					const all = rows.filter((r) => r.module === m);
+					return (
+						<Card key={m} title={m} actions={<AppText size="sm" color="muted">{all.filter(valueOf).length}/{all.length}</AppText>}>
+							{list.map((r, i) => (
+								<View key={r.id} style={{ flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 10, borderTopWidth: i === 0 ? 0 : 1, borderTopColor: colors.border }}>
+									<View style={{ flex: 1, gap: 2 }}>
+										<Row gap={6}>
+											<AppText weight="semibold" style={{ flexShrink: 1 }}>{r.name}</AppText>
+											{r.sensitive ? <Pill label="Sensitive" color="warning" /> : null}
+										</Row>
+										<AppText size="sm" color="muted">{r.description}</AppText>
+									</View>
+									{sw(r)}
+								</View>
+							))}
+						</Card>
+					);
+				}) : <Empty text="No permissions found" />}
+			</Screen>
+
+			<RoleFormSheet visible={form !== ""} role={form === "edit" ? role : null} onClose={() => setForm("")} onCreated={(id) => { setRid(id); setUndo(null); }} />
+			<SensitiveAccessSheet visible={review} onClose={() => setReview(false)} />
+
+			<ConfirmSheet
+				visible={!!sensitive}
+				title="Grant a sensitive permission?"
+				text={sensitive ? `Give '${sensitive.name}' to ${role.name} (${nUsers} ${nUsers === 1 ? "user" : "users"})? ${sensitive.description}` : ""}
+				label="Grant"
+				onClose={() => setSensitive(null)}
+				onConfirm={() => { const r = sensitive; setSensitive(null); if (r) set(r, true); }}
+			/>
+			<ConfirmSheet
+				visible={all !== null}
+				title={all ? "Grant all permissions?" : "Revoke all permissions?"}
+				text={(all ? `Every one of the ${rows.length} permissions will be given to '${role.name}'` : `Every permission will be taken away from '${role.name}'`) + `, which affects ${nUsers} ${nUsers === 1 ? "user" : "users"}. You can undo it right after.`}
+				label={all ? "Grant all" : "Revoke all"}
+				danger={all === false}
+				onClose={() => setAll(null)}
+				onConfirm={() => applyAll(all === true)}
+			/>
+			<ConfirmSheet
+				visible={deleting}
+				title="Delete role"
+				text={`Delete '${role.name}' and all of its permissions? This cannot be undone. A role that still has people assigned cannot be deleted.`}
+				label="Delete"
+				onClose={() => setDeleting(false)}
+				onConfirm={() => { const next = roles.find((r) => r.id !== role.id && !r.system) ?? roles.find((r) => r.id !== role.id)!; dispatch(deleteRole(role.id)); setDeleting(false); setRid(next.id); toast("Role deleted"); }}
+			/>
+		</>
 	);
 }

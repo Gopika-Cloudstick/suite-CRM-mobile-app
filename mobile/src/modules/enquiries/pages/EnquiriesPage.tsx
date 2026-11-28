@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { View } from "react-native";
 import { router } from "expo-router";
-import { useInScope } from "@/common/hooks/useLookups";
+import { useAllBookings, useCan, useGarments, useInScope, useScope } from "@/common/hooks/useLookups";
 
 import { Screen } from "@/common/components/layout/Screen";
 import { Badge } from "@/common/components/ui/Badge";
@@ -18,6 +18,7 @@ import { EnquiryFilterSheet, NO_ENQUIRY_FILTERS, enquiryFiltersActive, type Enqu
 import { EnquiryFormSheet } from "../components/EnquiryFormSheet";
 import { EnquirySheet } from "../components/EnquirySheet";
 import { FollowUpSheet } from "../components/FollowUpSheet";
+import { availabilityOf } from "../utils/availability";
 import { deleteEnquiry } from "../store/enquirySlice";
 import type { Enquiry } from "../types/enquiry.types";
 
@@ -25,6 +26,14 @@ export default function EnquiriesPage() {
 	const dispatch = useAppDispatch();
 	const allEnquiries = useAppSelector((s) => s.enquiries.enquiries);
 	const inBranch = useInScope();
+	const scope = useScope();
+	const can = useCan();
+	const garments = useGarments();
+	const allBookings = useAllBookings();
+	const buffer = useAppSelector((s) => s.settings.bufferDays);
+	const branches = useAppSelector((s) => s.branches.branches);
+	const branchName = (id: string) => branches.find((b) => b.id === id)?.name ?? "";
+	const canChange = can("Enquiry", "change");
 	const enquiries = allEnquiries.filter((e) => inBranch(e.branch));
 	const [status, setStatus] = useState("all");
 	const [q, setQ] = useState("");
@@ -36,13 +45,14 @@ export default function EnquiriesPage() {
 	const [deleting, setDeleting] = useState<Enquiry | null>(null);
 	const [open, setOpen] = useState("");
 
-	const handlers = useMemo(() => [...new Set(enquiries.map((e) => e.by).filter(Boolean))].sort(), [enquiries]);
+	const handlers = useMemo(() => [...new Set(enquiries.filter((e) => !filters.branch || e.branch === filters.branch).map((e) => e.by).filter(Boolean))].sort(), [enquiries, filters.branch]);
 	const rows = enquiries.filter((e) =>
 		(status === "all" || e.status === status)
-		&& (e.name + e.phone + e.code + e.subject).toLowerCase().includes(q.toLowerCase())
+		&& (e.name + e.phone + e.code + e.subject + e.cat).toLowerCase().includes(q.toLowerCase())
 		&& (!filters.from || (e.received && e.received >= filters.from))
 		&& (!filters.to || (e.received && e.received <= filters.to))
-		&& (!filters.staff || e.by === filters.staff));
+		&& (!filters.staff || e.by === filters.staff)
+		&& (!filters.branch || e.branch === filters.branch));
 	const filtered = enquiryFiltersActive(filters);
 
 	// Nothing is saved here: the enquiry is marked converted only once the booking has been created. What the customer
@@ -50,24 +60,25 @@ export default function EnquiriesPage() {
 	const convert = (e: Enquiry) => {
 		if (e.status === "converted") return toast("This enquiry has already been converted to a booking");
 		setOpen("");
-		router.push({ pathname: "/booking/new", params: { phone: e.phone, name: e.name, enquiry: e.code, notes: "Enquiry: " + (e.subject || e.cat) + (e.notes ? " - " + e.notes : ""), event: e.event } });
+		router.push({ pathname: "/booking/new", params: { phone: e.phone, name: e.name, enquiry: e.code, notes: "Enquiry: " + (e.subject || e.cat) + (e.notes ? " - " + e.notes : ""), event: e.event, branch: e.branch } });
 	};
 
 	return (
 		<>
 			<Screen
 				title="Enquiries"
-				fab={{ label: "New enquiry", onPress: () => setForm(true) }}
+				fab={canChange ? { label: "New enquiry", onPress: () => setForm(true) } : undefined}
 				list={{
 					data: rows,
 					keyOf: (e) => e.id,
 					render: (e) => (
 						<ListItem
 							title={e.name}
-							subtitle={`${e.code} · ${e.phone}`}
+							subtitle={`${e.code} · ${e.phone}${scope.all && branchName(e.branch) ? " · " + branchName(e.branch) : ""}`}
 							lines={[
 								`${titleCase(e.type)} · ${e.subject || e.cat || "-"} · ${titleCase(e.source)}`,
 								`Qty ${e.qty || 1} · ${e.date ? "Needed " + dfmt(e.date) : "No date"} · by ${e.by}`,
+								...(e.type === "garment" && e.status !== "converted" && availabilityOf(e, garments, allBookings, buffer) !== "-" ? [`Available: ${availabilityOf(e, garments, allBookings, buffer)}`] : []),
 								...(e.type === "event" && e.event ? [`Event ${dfmt(e.event)}`] : []),
 								...(e.status === "converted" ? [e.booking ? "Booking " + e.booking : "No booking linked"] : [])
 							]}
@@ -79,7 +90,7 @@ export default function EnquiriesPage() {
 				}}
 			>
 				<View style={{ flexDirection: "row", gap: 8, marginBottom: 12 }}>
-					<SearchBox flat value={q} onChangeText={setQ} placeholder="Name, phone, code or subject" />
+					<SearchBox flat value={q} onChangeText={setQ} placeholder="Enquiry ID, name, phone or garment" />
 					<Button icon="filter" variant={filtered ? "solid" : "ghost"} square accessibilityLabel="Filters" onPress={() => setFilterOpen(true)} />
 				</View>
 				<ChipRow value={status} onChange={setStatus} options={[["all", "All"], ["new", "New"], ["followed_up", "Followed up"], ["interested", "Interested"], ["converted", "Converted"], ["lost", "Lost"], ["cancelled", "Cancelled"]]} />
@@ -88,6 +99,8 @@ export default function EnquiriesPage() {
 			<EnquirySheet
 				id={open}
 				onClose={() => setOpen("")}
+				canChange={canChange}
+				canConvert={canChange && can("Booking", "change")}
 				onConvert={convert}
 				onFollowUp={(e) => { setOpen(""); setFollowing(e); }}
 				onEdit={(e) => { setOpen(""); setEditing(e); }}
@@ -102,7 +115,7 @@ export default function EnquiriesPage() {
 				onClose={() => setDeleting(null)}
 				onConfirm={() => { if (deleting) dispatch(deleteEnquiry(deleting.id)); setDeleting(null); toast("Enquiry deleted"); }}
 			/>
-			<EnquiryFilterSheet visible={filterOpen} value={filters} staff={handlers} onClose={() => setFilterOpen(false)} onApply={setFilters} />
+			<EnquiryFilterSheet visible={filterOpen} value={filters} staff={handlers} branches={scope.all ? branches.map((b) => [b.id, b.name] as [string, string]) : []} onClose={() => setFilterOpen(false)} onApply={setFilters} />
 		</>
 	);
 }

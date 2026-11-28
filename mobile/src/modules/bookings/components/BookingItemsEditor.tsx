@@ -7,14 +7,15 @@ import { TextField } from "@/common/components/ui/Fields";
 import { ReasonSheet } from "@/common/components/ui/ReasonSheet";
 import { PickRow, Row, Swatch } from "@/common/components/ui/Rows";
 import { Sheet } from "@/common/components/ui/Sheet";
-import { useGarments } from "@/common/hooks/useLookups";
+import { useAllBookings, useCfg, useGarments } from "@/common/hooks/useLookups";
 import { useOnOpen } from "@/common/hooks/useOnOpen";
 import { money } from "@/common/utils/format";
 import { toast } from "@/common/utils/toast";
 import { useAppDispatch } from "@/store/hooks";
 import { addBookingItems, exchangeItem, removeBookingItem, setItemAccessories, setItemPrice } from "../store/bookingThunks";
 import type { Booking } from "../types/booking.types";
-import { baseRent, itemRent } from "../utils/bookingMath";
+import { accText, baseRent, canBook, itemRent } from "../utils/bookingMath";
+import { AccessoryStepper } from "./AccessoryStepper";
 
 type Op = { kind: "price" | "acc" | "swap" | "remove"; gid: string } | { kind: "add"; gid: "" } | null;
 
@@ -28,6 +29,8 @@ interface Props {
 export function BookingItemsEditor({ booking: b }: Props) {
 	const dispatch = useAppDispatch();
 	const garments = useGarments();
+	const allBookings = useAllBookings();
+	const cfg = useCfg();
 	const [op, setOp] = useState<Op>(null);
 	const [price, setPrice] = useState("");
 	const [reason, setReason] = useState("");
@@ -38,7 +41,7 @@ export function BookingItemsEditor({ booking: b }: Props) {
 	const item = op && op.gid ? active.find((i) => i.gid === op.gid) : undefined;
 	const g = item ? gOf(item.gid) : undefined;
 	// Garments that can be put on this booking: free ones at the booking's branch, not already on it.
-	const free = garments.filter((x) => x.status === "available" && x.branch === b.branch && !active.some((i) => i.gid === x.id));
+	const free = garments.filter((x) => x.branch === b.branch && canBook(x, b.pickup, b.ret, allBookings, cfg.bufferDays, b.id) && !active.some((i) => i.gid === x.id));
 	const close = () => setOp(null);
 	const reset = () => { setPrice(""); setReason(""); setPick([]); setAcc(item?.acc ?? []); };
 	useOnOpen(!!op, reset);
@@ -61,7 +64,7 @@ export function BookingItemsEditor({ booking: b }: Props) {
 								<Swatch hex={gar.hex} size={36} />
 								<View style={{ flex: 1 }}>
 									<AppText weight="semibold" numberOfLines={1}>{gar.name}</AppText>
-									<AppText size="sm" color="muted" numberOfLines={1}>{gar.bc}{it.acc.length ? " · + " + it.acc.map((a) => gar.acc.find((x) => x.id === a)?.name).join(", ") : ""}</AppText>
+									<AppText size="sm" color="muted" numberOfLines={1}>{gar.bc}{it.acc.length ? " · + " + accText(gar, it.acc) : ""}</AppText>
 								</View>
 								<AppText weight="bold">{money(itemRent(it, gar))}</AppText>
 							</Row>
@@ -94,9 +97,7 @@ export function BookingItemsEditor({ booking: b }: Props) {
 				onClose={close}
 				footer={<Button label="Save accessories" block onPress={() => op && run(dispatch(setItemAccessories(b.id, op.gid, acc, reason)))} />}
 			>
-				{g?.acc.map((a) => (
-					<PickRow key={a.id} title={a.name} on={acc.includes(a.id)} right={<AppText weight="bold">{money(a.price)}</AppText>} onPress={() => setAcc((cur) => (cur.includes(a.id) ? cur.filter((x) => x !== a.id) : [...cur, a.id]))} />
-				))}
+				{g ? <AccessoryStepper garment={g} value={acc} onChange={setAcc} /> : null}
 				<TextField label="Reason" req multiline value={reason} onChange={setReason} />
 			</Sheet>
 
@@ -109,7 +110,7 @@ export function BookingItemsEditor({ booking: b }: Props) {
 				<AppText color="muted">The new garment is billed at the higher of the two rents.</AppText>
 				{free.length ? free.map((x) => (
 					<PickRow key={x.id} title={x.name} subtitle={`${x.bc} · ${x.size} · ${x.color}`} on={pick[0] === x.id} leading={<Swatch hex={x.hex} size={36} />} right={<AppText weight="bold">{money(x.rent)}</AppText>} onPress={() => setPick([x.id])} />
-				)) : <AppText color="muted">No other garment is available at this branch.</AppText>}
+				)) : <AppText color="muted">No other garment is available at this branch for these dates.</AppText>}
 				<TextField label="Reason" req multiline value={reason} onChange={setReason} />
 			</Sheet>
 
@@ -121,7 +122,7 @@ export function BookingItemsEditor({ booking: b }: Props) {
 			>
 				{free.length ? free.map((x) => (
 					<PickRow key={x.id} title={x.name} subtitle={`${x.bc} · ${x.size} · ${x.color}`} on={pick.includes(x.id)} leading={<Swatch hex={x.hex} size={36} />} right={<AppText weight="bold">{money(x.rent)}</AppText>} onPress={() => setPick((cur) => (cur.includes(x.id) ? cur.filter((y) => y !== x.id) : [...cur, x.id]))} />
-				)) : <AppText color="muted">No garment is available at this branch.</AppText>}
+				)) : <AppText color="muted">No garment is available at this branch for these dates.</AppText>}
 				<TextField label="Reason" req multiline value={reason} onChange={setReason} />
 			</Sheet>
 

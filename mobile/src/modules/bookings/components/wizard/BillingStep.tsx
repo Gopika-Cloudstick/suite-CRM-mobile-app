@@ -36,7 +36,8 @@ export function BillingStep({ draft, set }: Props) {
 					<TextField label={`Discount ${draft.discMode === "percent" ? "(%)" : "(₹)"}`} keyboard="decimal-pad" placeholder="0" value={draft.disc} onChange={(v) => set("disc", v)} hint={t.pend ? `${t.pend.pct}% is above your limit of ${limit}%. It is NOT taken off now: the booking is created at full price and the discount is sent for approval.` : `Your limit is ${limit}%. Above it the discount is sent for approval and applies once approved.`} />
 					<SelectField label="Discount reason category" req={t.want > 0} value={draft.discCat} onChange={(v) => set("discCat", v)} options={DISCOUNT_REASONS} placeholder="Select a category" />
 					<TextField label="Discount reason" req={t.want > 0} value={draft.discReason} onChange={(v) => set("discReason", v)} />
-					{cfg.deposit && branch.deposit ? <TextField label="Security deposit" keyboard="decimal-pad" placeholder={String(t.depDefault)} value={draft.deposit} onChange={(v) => set("deposit", v)} hint={`Leave empty for the default (${money(t.depDefault)})`} /> : null}
+					<TextField label="Care of" value={draft.discCare} onChange={(v) => set("discCare", v)} hint="Who the discount is given in the name of (optional)" />
+					{t.depPct > 0 ? <TextField label="Security deposit" keyboard="decimal-pad" placeholder={String(t.depDefault)} value={draft.deposit} onChange={(v) => set("deposit", v)} hint={`Leave empty for the default (${money(t.depDefault)})`} /> : null}
 				</Stack>
 			</Card>
 			<Card title={t.paid >= t.total && t.total > 0 ? "Full Amount Paid" : "Advance payment received"}>

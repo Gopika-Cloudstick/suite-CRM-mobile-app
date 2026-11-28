@@ -1,36 +1,34 @@
 import { useState } from "react";
 import { View } from "react-native";
-import { useLocalSearchParams } from "expo-router";
+import { router, useLocalSearchParams } from "expo-router";
 
 import { Screen } from "@/common/components/layout/Screen";
 import { AppText } from "@/common/components/ui/AppText";
 import { Avatar } from "@/common/components/ui/Avatar";
-import { Badge, Pill } from "@/common/components/ui/Badge";
+import { Badge } from "@/common/components/ui/Badge";
 import { Button } from "@/common/components/ui/Button";
 import { Card } from "@/common/components/ui/Card";
+import { Banner } from "@/common/components/ui/Feedback";
 import { DateField } from "@/common/components/ui/Fields";
 import { KvList } from "@/common/components/ui/Kv";
-import { Row, Swatch } from "@/common/components/ui/Rows";
-import { useBooking, useCfg, useCustomers, useGarments, useUser } from "@/common/hooks/useLookups";
-import { useTheme } from "@/common/theme/ThemeProvider";
+import { Row } from "@/common/components/ui/Rows";
+import { useBooking, useCfg, useCustomers, useSpecial } from "@/common/hooks/useLookups";
 import { TODAY } from "@/common/config/appConfig";
-import { daysBetween, dfmt, money } from "@/common/utils/format";
-import { toast } from "@/common/utils/toast";
-import { useAppDispatch } from "@/store/hooks";
+import { dfmt, money, plural, tfmt } from "@/common/utils/format";
 import { PaymentSheet } from "@/modules/bookings/components/PaymentSheet";
-import { depositSettled } from "@/modules/bookings/store/bookingSlice";
-import { activeItems, balOf, effStatus, invTotal, paidOf } from "@/modules/bookings/utils/bookingMath";
+import { activeItems, balOf, depositActive, effStatus, invTotal, paidOf } from "@/modules/bookings/utils/bookingMath";
 import { DeliverSheet } from "../components/DeliverSheet";
+import { GarmentChecklist } from "../components/GarmentChecklist";
 import { HandoverCard } from "../components/HandoverCard";
 import { InspectSheet } from "../components/InspectSheet";
+import { BookingDetailsCard, DamagesCard, GarmentsSummaryCard, HandoverHistoryCard, PaymentSummaryCard } from "../components/RentalSummary";
+import { SettlementCard, SettlementRows } from "../components/SettlementCard";
+import { settlementOf } from "../utils/rentalMath";
 
 export default function RentalDetailPage() {
 	const { id } = useLocalSearchParams<{ id: string }>();
-	const { colors } = useTheme();
-	const dispatch = useAppDispatch();
-	const user = useUser();
+	const special = useSpecial();
 	const cfg = useCfg();
-	const garments = useGarments();
 	const b = useBooking(id);
 	const c = useCustomers().find((x) => x.id === b?.cust);
 	const [rdate, setRdate] = useState(TODAY);
@@ -39,14 +37,13 @@ export default function RentalDetailPage() {
 
 	if (!b || !c) return <Screen title="Rental"><AppText color="muted">Booking not found.</AppText></Screen>;
 
-	// The late fee is counted up to the return date chosen here, as it will be when the garments are returned.
-	const lateDays = Math.max(0, daysBetween(b.ret, rdate));
 	const bal = balOf(b);
-	const inv = b.invoice;
-	const hasDep = cfg.deposit && !!b.deposit;
+	const inv = b.invoice && b.invoice.status !== "cancelled" ? b.invoice : null;
+	const hasDep = depositActive(b, cfg);
 	const close = () => setSheet("");
 	const title = (b.status === "ready_to_deliver" ? "Deliver " : b.status === "returned" ? "Returned " : "Return ") + b.id;
-	const gOf = (g: string) => garments.find((x) => x.id === g)!;
+	// The late fee is counted up to the return date chosen here, as it will be when the garments are returned.
+	const preview = settlementOf(b, cfg, rdate);
 
 	return (
 		<>
@@ -61,89 +58,78 @@ export default function RentalDetailPage() {
 						<Badge status={effStatus(b, cfg)} />
 					</Row>
 					<Row gap={0} between>
-						<AppText size="sm" style={{ marginTop: 10 }}>Pickup {dfmt(b.pickup)}</AppText>
-						<AppText size="sm" style={{ marginTop: 10 }}>Return {dfmt(b.ret)}</AppText>
+						<AppText size="sm" style={{ marginTop: 10 }}>Pickup {dfmt(b.pickup)}{b.ptime ? ", " + tfmt(b.ptime) : ""}</AppText>
+						<AppText size="sm" style={{ marginTop: 10 }}>Return due {dfmt(b.ret)}</AppText>
+					</Row>
+					<Row gap={0} between>
+						<AppText size="sm" color="muted" style={{ marginTop: 4 }}>Items {activeItems(b).length}</AppText>
+						<AppText size="sm" color="muted" style={{ marginTop: 4 }}>Sales person {b.staff || "-"}</AppText>
 					</Row>
 				</Card>
 
 				{b.status === "ready_to_deliver" ? (
 					<>
-						<Card title="Invoice and payment">
+						<Card title="Invoice and payment" actions={inv ? <Button label="View invoice" size="sm" variant="ghost" onPress={() => router.push({ pathname: "/invoice/[id]", params: { id: b.id } })} /> : undefined}>
 							{inv ? (
 								<>
-									<KvList rows={[["Invoice", inv.no], ["Total", money(invTotal(b))], ["Paid", money(paidOf(b))], ["Balance", <AppText key="b" weight="semibold" color={bal ? "danger" : "success"}>{money(bal)}</AppText>]]} />
+									<KvList rows={[
+										["Invoice", inv.no],
+										["Total", money(invTotal(b))],
+										["Paid", money(paidOf(b))],
+										["Balance", <AppText key="b" weight="semibold" color={bal ? "danger" : "success"}>{money(bal)}</AppText>],
+										...(hasDep && b.deposit ? [["Security deposit", `${money(b.deposit.collected)} of ${money(b.deposit.required)} collected`] as [string, string]] : [])
+									]} />
 									{bal ? <View style={{ marginTop: 10 }}><Button label={`Collect balance ${money(bal)}`} block onPress={() => setSheet("pay")} /></View> : null}
 								</>
-							) : <AppText color="muted">Not billed</AppText>}
+							) : <AppText color="muted">No invoice yet. Create the invoice before delivering.</AppText>}
 						</Card>
-						<HandoverCard booking={b} kind="pickup" />
 						<Card title="Garments">
-							{activeItems(b).map((it) => {
-								const g = gOf(it.gid);
-								return (
-									<View key={it.gid} style={{ flexDirection: "row", gap: 12, alignItems: "center", paddingVertical: 6 }}>
-										<Swatch hex={g.hex} />
-										<View style={{ flex: 1 }}>
-											<AppText weight="bold">{g.name}</AppText>
-											<AppText size="sm" color="muted">{g.bc}{it.acc.length ? ` · + ${it.acc.length} accessories` : ""}</AppText>
-										</View>
-									</View>
-								);
-							})}
-							<View style={{ marginTop: 10 }}><Button label="Deliver garments" block disabled={bal > 0} onPress={() => setSheet("deliver")} /></View>
+							<GarmentChecklist booking={b} track="delivered" />
+							<View style={{ marginTop: 10 }}><Button label="Deliver garments" block disabled={bal > 0 || !inv} onPress={() => setSheet("deliver")} /></View>
 							{bal > 0 ? <AppText size="sm" color="muted" style={{ marginTop: 6 }}>Collect the balance of {money(bal)} first.</AppText> : null}
 						</Card>
+						<HandoverCard booking={b} kind="pickup" />
 					</>
 				) : null}
 
 				{b.status === "delivered" ? (
 					<>
 						<Card title="Return garments">
-							<DateField label="Return date" min={b.pickup} max={TODAY} value={rdate} onChange={setRdate} hint="Late fees are counted up to this date" />
+							<DateField label="Return date" min={special("backdate_return") ? b.pickup : TODAY} max={TODAY} value={rdate} onChange={setRdate} hint={special("backdate_return") ? "Late fees are counted up to this date" : "Today. Your role may not backdate a return."} disabled={!special("backdate_return")} />
 							<View style={{ marginTop: 8 }}>
-								{activeItems(b).map((it) => {
-									const g = gOf(it.gid);
-									return (
-										<View key={it.gid} style={{ flexDirection: "row", gap: 12, alignItems: "center", paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: colors.border }}>
-											<Swatch hex={g.hex} />
-											<View style={{ flex: 1 }}>
-												<AppText weight="bold">{g.name}</AppText>
-												<AppText size="sm" color="muted">{g.bc}</AppText>
-											</View>
-											{it.returnedAt ? <Pill label="Returned" color="success" /> : <Button label="Return" size="sm" onPress={() => { setGid(it.gid); setSheet("inspect"); }} />}
-										</View>
-									);
-								})}
+								<GarmentChecklist booking={b} track="returned" action={(it) => (it.returnedAt ? null : <Button label="Receive" size="sm" onPress={() => { setGid(it.gid); setSheet("inspect"); }} />)} />
 							</View>
 						</Card>
 						<HandoverCard booking={b} kind="return" />
+						<HandoverCard booking={b} kind="pickup" />
 						<Card title={hasDep ? "Late fee and settlement" : "Late fee and damage"}>
-							<KvList rows={[["Late days", String(lateDays)], ["Late fee", money(lateDays * cfg.lateFee)], ...(hasDep ? [["Deposit collected", money(b.deposit!.collected)] as [string, string]] : [])]} />
-							<AppText size="sm" color="muted" style={{ marginTop: 6 }}>Finish returning every garment to settle this booking.</AppText>
+							<KvList rows={[
+								[preview.lateDays > 0 ? `Late fee (${plural(preview.lateDays, "day")} late, returned on ${dfmt(rdate)})` : "Late fee so far", money(preview.lateFee)],
+								["Damage so far", money(preview.damage)]
+							]} />
+							{bal > 0 ? <View style={{ marginTop: 10 }}><Button label={`Collect balance ${money(bal)}`} block onPress={() => setSheet("pay")} /></View> : null}
+							{hasDep && b.deposit ? (
+								<View style={{ marginTop: 12 }}>
+									<AppText weight="bold">Settlement preview</AppText>
+									<SettlementRows s={preview} />
+									<AppText size="sm" color="muted" style={{ marginTop: 6 }}>The deposit is settled once every garment is returned.</AppText>
+								</View>
+							) : <AppText size="sm" color="muted" style={{ marginTop: 6 }}>Late fee and damage are added to the invoice once every garment is returned.</AppText>}
 						</Card>
 					</>
 				) : null}
 
 				{b.status === "returned" || b.status === "cancelled" ? (
 					<>
-						<Card title="Returned">
-							<KvList rows={[["Returned on", dfmt(b.actual)], ...(bal > 0 ? [["Balance due", <AppText key="bd" weight="semibold" color="danger">{money(bal)}</AppText>] as [string, React.ReactNode]] : []), ["Late fee", money(b.deposit ? b.deposit.late + (inv?.lateFee ?? 0) : inv?.lateFee ?? 0)], ["Damage charges", money(b.damages.reduce((s, d) => s + d.repair + d.replace, 0))]]} />
+						{b.status === "returned" ? <View style={{ marginTop: 12 }}><Banner color="success" title="Returned" text="All garments have been returned, so returns are closed." /></View> : null}
+						<BookingDetailsCard booking={b} />
+						<PaymentSummaryCard booking={b} />
 						{bal > 0 && b.status === "returned" ? <View style={{ marginTop: 10 }}><Button label={`Collect ${money(bal)}`} block onPress={() => setSheet("pay")} /></View> : null}
-						</Card>
-						{b.handovers.some((h) => h.kind === "return") ? <HandoverCard booking={b} kind="return" /> : null}
-						{hasDep && b.deposit ? (() => {
-							const d = b.deposit;
-							const ded = d.late + d.damage;
-							// What the deposit could not cover was added to the invoice (extra due); the rest of the deposit goes back.
-							const extra = (inv?.lateFee ?? 0) + (inv?.damage ?? 0);
-							const refund = Math.max(0, d.collected - ded);
-							return (
-								<Card title="Deposit settlement">
-									<KvList rows={[["Collected", money(d.collected)], ["Deducted: late fee", money(d.late)], ["Deducted: damage", money(d.damage)], ...(extra ? [["Extra due (added to the invoice)", money(extra)] as [string, string]] : []), ["Refund", money(refund), true], ["Status", d.status === "settled" ? <Badge key="s" status="settled" /> : <Badge key="s" status="pending" label="Awaiting settlement" />]]} />
-									{d.status !== "settled" ? <View style={{ marginTop: 10 }}><Button label="Settle deposit" block onPress={() => { dispatch(depositSettled({ id: b.id, by: user })); toast("Deposit settled"); }} /></View> : null}
-								</Card>
-							);
-						})() : null}
+						<GarmentsSummaryCard booking={b} />
+						{b.status === "returned" ? <HandoverCard booking={b} kind="return" /> : null}
+						<HandoverHistoryCard booking={b} />
+						<DamagesCard booking={b} />
+						{hasDep && b.deposit ? <SettlementCard booking={b} /> : null}
 					</>
 				) : null}
 			</Screen>

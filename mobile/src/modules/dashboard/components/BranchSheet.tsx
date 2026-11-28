@@ -15,9 +15,10 @@ interface Props {
 export function BranchSheet({ visible, onClose }: Props) {
 	const { colors } = useTheme();
 	const dispatch = useAppDispatch();
-	const branches = useAppSelector((s) => s.branches.branches);
+	const allBranches = useAppSelector((s) => s.branches.branches);
 	const scope = useScope();
 	const current = scope.branchId;
+	const branches = allBranches.filter((b) => b.active !== false || b.id === current);
 	// Only a super admin has this choice; a branch user is always in their own branch.
 	if (!scope.canSwitch) return null;
 	return (

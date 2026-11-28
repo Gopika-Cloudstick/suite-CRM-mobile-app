@@ -1,15 +1,17 @@
 import { createSlice, type PayloadAction } from "@reduxjs/toolkit";
 
-import { buildDemoPermissions, demoRoles, demoStaff } from "../demo/demo-staff";
-import type { PermissionMap, Role, Staff, StaffInput } from "../types/staff.types";
+import { PERMISSION_MODULES, buildDemoPermissions, buildDemoSpecials, demoRoles, demoStaff } from "../demo/demo-staff";
+import { SPECIAL_KEYS, type PermissionMap, type Role, type SpecialKey, type SpecialMap, type Staff, type StaffInput } from "../types/staff.types";
 
 interface StaffState {
 	staff: Staff[];
 	roles: Role[];
 	perms: PermissionMap;
+	/** The permissions beyond viewing and changing a module, for each role. */
+	special: SpecialMap;
 }
 
-const initialState: StaffState = { staff: demoStaff, roles: demoRoles, perms: buildDemoPermissions() };
+const initialState: StaffState = { staff: demoStaff, roles: demoRoles, perms: buildDemoPermissions(), special: buildDemoSpecials() };
 
 const staffSlice = createSlice({
 	name: "staff",
@@ -38,6 +40,62 @@ const staffSlice = createSlice({
 			const r = state.roles.find((x) => x.id === action.payload);
 			if (r) r.active = !r.active;
 		},
+		// Roles and permissions saved on this device, laid back over the built-in ones (see store/persist.ts).
+		rolesRestored(state, action: PayloadAction<{ roles: Role[]; perms: PermissionMap; special: SpecialMap }>) {
+			state.roles = action.payload.roles;
+			state.perms = action.payload.perms;
+			state.special = action.payload.special;
+		},
+		// A new role starts with every permission on, as on the website; whoever makes it switches off what it should not have.
+		addRole(state, action: PayloadAction<{ id: string; name: string; description: string }>) {
+			const { id, name, description } = action.payload;
+			state.roles.push({ id, name, description, active: true });
+			state.perms[id] = Object.fromEntries(PERMISSION_MODULES.map((m) => [m, { view: true, change: true }]));
+			state.special[id] = Object.fromEntries(SPECIAL_KEYS.map((k) => [k, true])) as Record<SpecialKey, boolean>;
+		},
+		updateRole(state, action: PayloadAction<{ id: string; name: string; description: string }>) {
+			const r = state.roles.find((x) => x.id === action.payload.id);
+			if (!r || r.system) return;
+			const before = r.name;
+			r.name = action.payload.name;
+			r.description = action.payload.description;
+			// People hold a role by its name in this build, so a renamed role has to follow them.
+			if (before !== r.name) state.staff.forEach((s) => { if (s.role === before) s.role = r.name; });
+		},
+		deleteRole(state, action: PayloadAction<string>) {
+			const r = state.roles.find((x) => x.id === action.payload);
+			if (!r || r.system || state.staff.some((s) => s.role === r.name)) return;
+			state.roles = state.roles.filter((x) => x.id !== action.payload);
+			delete state.perms[action.payload];
+			delete state.special[action.payload];
+		},
+		setPerm(state, action: PayloadAction<{ role: string; module: string; key: "view" | "change"; value: boolean }>) {
+			const { role, module, key, value } = action.payload;
+			if (state.roles.find((r) => r.id === role)?.system) return;
+			const p = state.perms[role]?.[module];
+			if (!p) return;
+			p[key] = value;
+			if (key === "change" && value) p.view = true;
+			if (key === "view" && !value) p.change = false;
+		},
+		setSpecial(state, action: PayloadAction<{ role: string; key: SpecialKey; value: boolean }>) {
+			if (state.roles.find((r) => r.id === action.payload.role)?.system) return;
+			if (state.special[action.payload.role]) state.special[action.payload.role][action.payload.key] = action.payload.value;
+		},
+		// Every permission of a role on or off at once.
+		setAllPerms(state, action: PayloadAction<{ role: string; value: boolean }>) {
+			const { role, value } = action.payload;
+			if (state.roles.find((r) => r.id === role)?.system) return;
+			PERMISSION_MODULES.forEach((m) => { state.perms[role][m] = { view: value, change: value }; });
+			SPECIAL_KEYS.forEach((k) => { state.special[role][k] = value; });
+		},
+		// Puts a role's permissions back as they were (the Undo after Grant all or Revoke all).
+		rolePermsRestored(state, action: PayloadAction<{ role: string; perms: PermissionMap[string]; special: SpecialMap[string] }>) {
+			const { role, perms, special } = action.payload;
+			if (state.roles.find((r) => r.id === role)?.system) return;
+			state.perms[role] = perms;
+			state.special[role] = special;
+		},
 		togglePerm(state, action: PayloadAction<{ role: string; module: string; key: "view" | "change" }>) {
 			const { role, module, key } = action.payload;
 			const p = state.perms[role][module];
@@ -48,5 +106,5 @@ const staffSlice = createSlice({
 	}
 });
 
-export const { staffRestored, addStaff, updateStaff, setStaffActive, setStaffPassword, toggleRole, togglePerm } = staffSlice.actions;
+export const { staffRestored, addStaff, updateStaff, setStaffActive, setStaffPassword, toggleRole, togglePerm, rolesRestored, addRole, updateRole, deleteRole, setPerm, setSpecial, setAllPerms, rolePermsRestored } = staffSlice.actions;
 export default staffSlice.reducer;

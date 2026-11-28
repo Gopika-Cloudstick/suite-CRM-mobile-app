@@ -8,6 +8,7 @@ export const STATUS: Record<string, [string, ColorName]> = {
 	delivered: ["Delivered", "statusDelivered"],
 	returned: ["Returned", "statusReturned"],
 	cancelled: ["Cancelled", "statusRetired"],
+	scheduled: ["Scheduled", "statusBooked"],
 	overdue: ["Overdue", "statusOverdue"],
 	available: ["Available", "statusAvailable"],
 	inspection: ["Inspection", "statusInspection"],

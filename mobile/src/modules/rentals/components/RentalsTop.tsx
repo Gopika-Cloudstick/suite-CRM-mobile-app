@@ -5,7 +5,7 @@ import { Segmented } from "@/common/components/ui/Chips";
 import { SearchBox } from "@/common/components/ui/SearchBox";
 import { useTheme } from "@/common/theme/ThemeProvider";
 import { spacing } from "@/common/theme/tokens";
-import { useActiveTab } from "@/common/utils/tabState";
+import { useActiveTabBy } from "@/common/utils/tabState";
 import { useRentalQueues } from "../hooks/useRentalQueues";
 import { setRentalsQuery, setRentalsTopHeight, useRentalsQuery } from "../utils/rentalsUi";
 import type { RentalQueue } from "./RentalCard";
@@ -24,13 +24,13 @@ const FIRST_RENTAL_PAGE = 3;
 export function RentalsTop({ position }: { position: Animated.AnimatedInterpolation<number> }) {
 	const { colors } = useTheme();
 	const { width } = useWindowDimensions();
-	const page = useActiveTab();
+	const index = useActiveTabBy((p) => Math.min(Math.max(p - FIRST_RENTAL_PAGE, 0), RENTAL_PAGES.length - 1));
 	const queues = useRentalQueues();
 	const q = useRentalsQuery();
 	const first = FIRST_RENTAL_PAGE;
 	const last = first + RENTAL_PAGES.length - 1;
 	const translateX = position.interpolate({ inputRange: [first - 1, first, last, last + 1], outputRange: [width, 0, 0, -width], extrapolate: "clamp" });
-	const queue = RENTAL_PAGES[Math.min(Math.max(page - first, 0), RENTAL_PAGES.length - 1)].queue;
+	const queue = RENTAL_PAGES[index].queue;
 
 	return (
 		<Animated.View

@@ -11,7 +11,7 @@ import { IconTile } from "@/common/components/ui/IconTile";
 import { Pill } from "@/common/components/ui/Badge";
 import { Row, Stack, Swatch } from "@/common/components/ui/Rows";
 import { Sheet } from "@/common/components/ui/Sheet";
-import { PAY_MODES } from "@/common/config/appConfig";
+import { BANKS, PAY_MODES } from "@/common/config/appConfig";
 import { useCfg, useCustomers, useGarments } from "@/common/hooks/useLookups";
 import { useTheme } from "@/common/theme/ThemeProvider";
 import { dfmt, money, plural } from "@/common/utils/format";
@@ -20,7 +20,8 @@ import { useAppDispatch } from "@/store/hooks";
 import { CameraScanner } from "@/modules/bookings/components/wizard/CameraScanner";
 import { deliverBooking } from "@/modules/bookings/store/bookingThunks";
 import type { Booking } from "@/modules/bookings/types/booking.types";
-import { activeItems, balOf, invTotal, paidOf } from "@/modules/bookings/utils/bookingMath";
+import { PaymentSheet } from "@/modules/bookings/components/PaymentSheet";
+import { accGroups, activeItems, balOf, invTotal, paidOf } from "@/modules/bookings/utils/bookingMath";
 import { useOnOpen } from "@/common/hooks/useOnOpen";
 
 interface Props {
@@ -40,13 +41,21 @@ export function DeliverSheet({ booking: b, visible, onClose }: Props) {
 	const [camera, setCamera] = useState(false);
 	const [dep, setDep] = useState("");
 	const [dmode, setDmode] = useState("cash");
-	useOnOpen(visible, () => { setChecked({}); setScan(""); setDep(""); setDmode("cash"); });
+	const [dbank, setDbank] = useState("");
+	const [dref, setDref] = useState("");
+	const [accOk, setAccOk] = useState<Record<string, string[]>>({});
+	const [payOpen, setPayOpen] = useState(false);
+	useOnOpen(visible, () => { setChecked({}); setScan(""); setDep(""); setDmode("cash"); setDbank(""); setDref(""); setAccOk({}); });
 
 	const bal = balOf(b);
 	const depNeed = !!(cfg.deposit && b.deposit && b.deposit.collected < b.deposit.required);
 	const items = activeItems(b);
 	const left = items.filter((i) => !checked[i.gid]).length;
 	const gOf = (id: string) => garments.find((g) => g.id === id)!;
+	// Every accessory a garment goes out with is ticked off before it is handed over.
+	const accLeft = (gid: string) => accGroups(gOf(gid), items.find((i) => i.gid === gid)!.acc).filter((a) => a.name && !(accOk[gid] ?? []).includes(a.id)).length;
+	const accPending = items.filter((i) => checked[i.gid] && accLeft(i.gid) > 0);
+	const entered = dep === "" ? (depNeed ? b.deposit!.required : 0) : +dep || 0;
 
 	const mark = (code: string) => {
 		const it = items.find((i) => gOf(i.gid).bc === code.trim().toUpperCase());
@@ -58,10 +67,12 @@ export function DeliverSheet({ booking: b, visible, onClose }: Props) {
 
 	const confirm = () => {
 		if (left) return toast("Check every garment before delivering");
+		if (accPending.length) return toast("Verify all accessories of " + gOf(accPending[0].gid).name + " before handing it over");
 		// The full security deposit is collected before handover; a part payment is not accepted.
 		const deposit = depNeed ? +dep || b.deposit!.required : null;
 		if (deposit !== null && deposit < b.deposit!.required) return toast("Collect the full security deposit of " + money(b.deposit!.required));
-		dispatch(deliverBooking(b.id, deposit));
+		if (deposit !== null && dmode !== "cash" && !dbank) return toast("Select the bank");
+		dispatch(deliverBooking(b.id, deposit, deposit !== null ? { mode: dmode, bank: dmode === "cash" ? "" : dbank, ref: dref.trim() } : undefined));
 		onClose();
 		toast(b.id + " delivered");
 	};
@@ -81,8 +92,9 @@ export function DeliverSheet({ booking: b, visible, onClose }: Props) {
 		<>
 			<Sheet footer={
 					<>
-						<Button label="Hand over garments" icon="hanger" block disabled={left > 0 || bal > 0} onPress={confirm} />
-						<AppText size="xs" color="muted" align="center">{bal > 0 ? "Collect the balance of " + money(bal) + " first." : left ? `${plural(left, "garment")} left to check.` : "All set. The booking moves to Delivered."}</AppText>
+						{bal > 0 ? <Button label={"Add payment " + money(bal)} icon="wallet" variant="ghost" block onPress={() => setPayOpen(true)} /> : null}
+						<Button label="Hand over garments" icon="hanger" block disabled={left > 0 || bal > 0 || accPending.length > 0} onPress={confirm} />
+						<AppText size="xs" color="muted" align="center">{bal > 0 ? "Collect the balance of " + money(bal) + " first." : left ? `${plural(left, "garment")} left to check.` : accPending.length ? "Tick every accessory of " + gOf(accPending[0].gid).name + "." : "All set. The booking moves to Delivered."}</AppText>
 					</>
 				} visible={visible} title={"Hand over " + b.id} onClose={onClose}>
 				<Row>
@@ -90,33 +102,52 @@ export function DeliverSheet({ booking: b, visible, onClose }: Props) {
 						<Avatar name={c.name} />
 						<View style={{ flex: 1 }}>
 							<AppText weight="bold">{c.name}</AppText>
-							<AppText size="sm" color="muted">{plural(items.length, "garment")} · Return due {dfmt(b.ret)}</AppText>
+							<AppText size="sm" color="muted">{c.phone} · {plural(items.length, "garment")} · Return due {dfmt(b.ret)}</AppText>
 						</View>
 					</View>
 				</Row>
 				<View>
 					<AppText size="sm" weight="bold" color="muted">Before you hand over</AppText>
-					{row("wallet", "Balance collected", bal ? money(bal) + " still due" : money(paidOf(b)) + " of " + money(invTotal(b)), !bal, "Due")}
+					{row("wallet", "Balance collected", (b.invoice ? b.invoice.no + ": " : "") + (bal ? money(bal) + " still due" : money(paidOf(b)) + " of " + money(invTotal(b))), !bal, "Due")}
 					{cfg.deposit && b.deposit ? row("shield", "Security deposit", money(b.deposit.required) + ", refunded after return", !depNeed, "To collect") : null}
 				</View>
 				<Row>
 					<View style={{ flex: 1 }}>
-						<TextField label="Scan garment barcode" placeholder="Type the barcode, then press done" value={scan} onChange={setScan} autoCapitalize="characters" onSubmit={() => mark(scan)} />
+						<TextField label="Scan garment barcode" placeholder="Scan or type the barcode, then press done" value={scan} onChange={setScan} autoCapitalize="characters" onSubmit={() => mark(scan)} />
 					</View>
 					<View style={{ paddingTop: 22 }}><Button icon="scan" square accessibilityLabel="Scan with camera" onPress={() => setCamera(true)} /></View>
 				</Row>
+				<AppText size="sm" color="muted">{items.length - left} of {items.length} garments verified</AppText>
 				{items.map((it) => {
 					const g = gOf(it.gid);
 					const on = !!checked[it.gid];
+					const groups = accGroups(g, it.acc).filter((a) => a.name);
 					return (
-						<Pressable key={it.gid} accessibilityRole="checkbox" accessibilityState={{ checked: on }} onPress={() => setChecked((p) => ({ ...p, [it.gid]: !p[it.gid] }))} style={{ minHeight: 52, flexDirection: "row", alignItems: "center", gap: 12, padding: 6, paddingHorizontal: 12, borderWidth: 1, borderColor: on ? colors.primary : colors.border, backgroundColor: on ? colors.accentSoft : "transparent", borderRadius: 10 }}>
+						<View key={it.gid} style={{ gap: 8 }}>
+						<Pressable accessibilityRole="checkbox" accessibilityState={{ checked: on }} onPress={() => { setChecked((p) => ({ ...p, [it.gid]: !p[it.gid] })); if (on) setAccOk((p) => ({ ...p, [it.gid]: [] })); }} style={{ minHeight: 52, flexDirection: "row", alignItems: "center", gap: 12, padding: 6, paddingHorizontal: 12, borderWidth: 1, borderColor: on ? colors.primary : colors.border, backgroundColor: on ? colors.accentSoft : "transparent", borderRadius: 10 }}>
 							<Swatch hex={g.hex} size={36} />
 							<View style={{ flex: 1 }}>
 								<AppText weight="bold">{g.name}</AppText>
-								<AppText size="sm" color="muted">{g.bc}{it.acc.length ? " · " + it.acc.map((a) => g.acc.find((x) => x.id === a)?.name).join(", ") : ""}</AppText>
+								<AppText size="sm" color="muted">{[g.size ? "Size " + g.size : "", g.color].filter(Boolean).join(" / ")}{on ? "" : " · Tap to verify"}</AppText>
+								<AppText size="sm" color="muted" mono>{g.bc}</AppText>
 							</View>
 							{on ? <Icon name="check" size={16} color={colors.primary} /> : null}
 						</Pressable>
+						{on && groups.length ? (
+							<View style={{ gap: 6, paddingLeft: 12 }}>
+								<AppText size="sm" color="muted">Accessories to hand over:</AppText>
+								{groups.map((a) => {
+									const ok = (accOk[it.gid] ?? []).includes(a.id);
+									return (
+										<Pressable key={a.id} accessibilityRole="checkbox" accessibilityState={{ checked: ok }} onPress={() => setAccOk((p) => ({ ...p, [it.gid]: ok ? (p[it.gid] ?? []).filter((x) => x !== a.id) : [...(p[it.gid] ?? []), a.id] }))} style={{ minHeight: 40, flexDirection: "row", alignItems: "center", gap: 10 }}>
+											<View style={{ width: 22, height: 22, borderRadius: 6, borderWidth: 1.5, borderColor: ok ? colors.primary : colors.border, backgroundColor: ok ? colors.primary : "transparent", alignItems: "center", justifyContent: "center" }}>{ok ? <Icon name="check" size={14} color={colors.onPrimary} /> : null}</View>
+											<AppText>{a.name}{a.qty > 1 ? " ×" + a.qty : ""}</AppText>
+										</Pressable>
+									);
+								})}
+							</View>
+						) : null}
+						</View>
 					);
 				})}
 				{depNeed ? (
@@ -124,10 +155,14 @@ export function DeliverSheet({ booking: b, visible, onClose }: Props) {
 						<Stack>
 							<TextField label="Amount" keyboard="decimal-pad" placeholder={String(b.deposit!.required)} hint={"Required " + money(b.deposit!.required)} value={dep} onChange={setDep} />
 							<SelectField label="Mode" value={dmode} onChange={setDmode} options={PAY_MODES} />
+							{dmode !== "cash" ? <SelectField label="Bank" value={dbank} onChange={setDbank} options={BANKS.map((x) => [x, x])} placeholder="Select bank" /> : null}
+							<TextField label="Reference" value={dref} onChange={setDref} />
+							<AppText size="sm" color="muted">Entered {money(entered)} of {money(b.deposit!.required)}</AppText>
 						</Stack>
 					</Card>
 				) : null}
 			</Sheet>
+			<PaymentSheet booking={b} visible={payOpen} onClose={() => setPayOpen(false)} />
 			<CameraScanner visible={camera} onClose={() => setCamera(false)} onScanned={(code) => { setCamera(false); mark(code); }} />
 		</>
 	);

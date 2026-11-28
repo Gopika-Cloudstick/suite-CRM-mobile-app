@@ -58,3 +58,9 @@ export function subscribeTab(cb: () => void) {
 export function useActiveTab() {
 	return useSyncExternalStore(subscribeTab, getActiveTab);
 }
+
+// The current page, reduced to something coarser (a segment index, "is this my section"). The component only
+// re-renders when that result changes, not on every page the pager passes, so a swipe is not a re-render per page.
+export function useActiveTabBy<T extends string | number | boolean>(pick: (page: number) => T) {
+	return useSyncExternalStore(subscribeTab, () => pick(active));
+}

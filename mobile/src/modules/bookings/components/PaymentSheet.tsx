@@ -7,7 +7,8 @@ import { Sheet } from "@/common/components/ui/Sheet";
 import { BANKS, PAY_MODES } from "@/common/config/appConfig";
 import { money } from "@/common/utils/format";
 import { toast } from "@/common/utils/toast";
-import { useAppDispatch } from "@/store/hooks";
+import { useAppDispatch, useAppSelector } from "@/store/hooks";
+import { yearBlock } from "@/modules/branches/utils/financialYear";
 import { useOnOpen } from "@/common/hooks/useOnOpen";
 import { recordPayment } from "../store/bookingThunks";
 import type { Booking } from "../types/booking.types";
@@ -21,6 +22,7 @@ interface Props {
 
 export function PaymentSheet({ booking, visible, onClose }: Props) {
 	const dispatch = useAppDispatch();
+	const years = useAppSelector((s) => s.branches.years);
 	const [amt, setAmt] = useState("");
 	const [mode, setMode] = useState("cash");
 	const [bank, setBank] = useState("");
@@ -29,6 +31,8 @@ export function PaymentSheet({ booking, visible, onClose }: Props) {
 	useOnOpen(visible, () => { setAmt(String(bal)); setMode("cash"); setBank(""); setRef(""); });
 
 	const save = () => {
+		const blocked = yearBlock(years);
+		if (blocked) return toast(blocked);
 		const a = +amt;
 		if (!(a > 0)) return toast("Enter an amount");
 		if (a > bal) return toast("Amount is more than the balance");
