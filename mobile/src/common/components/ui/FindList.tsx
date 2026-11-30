@@ -1,0 +1,119 @@
+import { createContext, useContext, type ReactNode } from "react";
+import { Pressable, TextInput, View } from "react-native";
+
+import { AppText } from "./AppText";
+import { Icon, type IconName } from "./Icon";
+import { useTheme } from "@/common/theme/ThemeProvider";
+import { radius } from "@/common/theme/tokens";
+import type { ColorName } from "@/common/theme/tokens";
+import { initials } from "@/common/utils/format";
+
+// The list language of the "Find" design: rows sit in one rounded, bordered group split by hairlines,
+// under a small grey group heading with a coloured status dot and a count.
+
+const JoinedContext = createContext(false);
+
+// Wraps one row of a joined group; first / last decide which corners are rounded and where the outer border closes.
+export function JoinedItem({ first, last, children }: { first: boolean; last: boolean; children: ReactNode }) {
+	const { colors } = useTheme();
+	return (
+		<JoinedContext.Provider value>
+			<View style={{ backgroundColor: colors.surface, borderColor: colors.border, borderLeftWidth: 1, borderRightWidth: 1, borderTopWidth: 1, borderBottomWidth: last ? 1 : 0, borderTopLeftRadius: first ? radius.lg : 0, borderTopRightRadius: first ? radius.lg : 0, borderBottomLeftRadius: last ? radius.lg : 0, borderBottomRightRadius: last ? radius.lg : 0, overflow: "hidden" }}>
+				{children}
+			</View>
+		</JoinedContext.Provider>
+	);
+}
+
+export function GroupHead({ title, count, tone, first }: { title: string; count?: string | number; tone?: ColorName; first?: boolean }) {
+	const { colors } = useTheme();
+	return (
+		<View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginTop: first ? 4 : 22, marginBottom: 8 }}>
+			<View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+				{tone ? <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: colors[tone] }} /> : null}
+				<AppText size="sm" weight="medium" color="muted">{title}</AppText>
+			</View>
+			{count !== undefined && count !== "" ? <AppText size="sm" color="muted">{count}</AppText> : null}
+		</View>
+	);
+}
+
+interface RowProps {
+	title: string;
+	sub?: ReactNode;
+	value?: ReactNode;
+	valueSub?: ReactNode;
+	// Leading visual: a person's initials in a circle, a colour swatch, or an icon in a bordered box.
+	name?: string;
+	swatch?: string;
+	icon?: IconName;
+	onPress?: () => void;
+	chevron?: boolean;
+	last?: boolean;
+	right?: ReactNode;
+	// A ready-made leading element (replaces name / swatch / icon).
+	lead?: ReactNode;
+}
+
+export function useJoined() {
+	return useContext(JoinedContext);
+}
+
+export function FindRow({ title, sub, value, valueSub, name, swatch, icon, onPress, chevron, last, right, lead: leadNode }: RowProps) {
+	const { colors } = useTheme();
+	const joined = useContext(JoinedContext);
+	const box = { width: 36, height: 36, alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface } as const;
+	const lead = leadNode ? leadNode : swatch ? (
+		<View style={{ ...box, borderRadius: 8 }}><View style={{ width: 16, height: 16, borderRadius: 4, backgroundColor: swatch, borderWidth: 1, borderColor: "rgba(0,0,0,0.12)" }} /></View>
+	) : name ? (
+		<View style={{ ...box, borderRadius: 18, backgroundColor: colors.surface2 }}><AppText size="sm" weight="semibold">{initials(name)}</AppText></View>
+	) : icon ? (
+		<View style={{ ...box, borderRadius: 8 }}><Icon name={icon} size={16} color={colors.muted} /></View>
+	) : null;
+	return (
+		<Pressable
+			onPress={onPress}
+			disabled={!onPress}
+			accessibilityRole={onPress ? "button" : undefined}
+			style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: 12, minHeight: 60, paddingVertical: 8, paddingHorizontal: joined ? 14 : 0, borderBottomWidth: joined || last ? 0 : 1, borderBottomColor: colors.border, backgroundColor: pressed ? colors.surface2 : "transparent" })}
+		>
+			{lead}
+			<View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+				<AppText weight="medium" numberOfLines={1}>{title}</AppText>
+				{sub ? (typeof sub === "string" ? <AppText size="sm" color="muted" numberOfLines={1}>{sub}</AppText> : sub) : null}
+			</View>
+			{value !== undefined || valueSub ? (
+				<View style={{ alignItems: "flex-end", gap: 2, maxWidth: "42%" }}>
+					{value !== undefined ? (typeof value === "string" ? <AppText weight="medium" numberOfLines={1} mono>{value}</AppText> : value) : null}
+					{valueSub ? (typeof valueSub === "string" ? <AppText size="sm" color="muted" numberOfLines={1}>{valueSub}</AppText> : valueSub) : null}
+				</View>
+			) : null}
+			{right}
+			{chevron !== false && onPress ? <Icon name="chevron" size={16} color={colors.muted} /> : null}
+		</Pressable>
+	);
+}
+
+// A search field with a "Filter" button beside it (a dot on the button shows that a filter is on).
+export function SearchFilter({ value, onChange, placeholder, onFilter, active, trailing }: { value: string; onChange: (v: string) => void; placeholder: string; onFilter?: () => void; active?: boolean; trailing?: ReactNode }) {
+	const { colors } = useTheme();
+	return (
+		<View style={{ flexDirection: "row", gap: 8, marginBottom: 10 }}>
+			<View style={{ flex: 1, flexDirection: "row", alignItems: "center", gap: 10, minHeight: 44, paddingHorizontal: 12, borderRadius: radius.lg, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface }}>
+				<Icon name="search" size={16} color={colors.muted} />
+				<TextInput value={value} onChangeText={onChange} placeholder={placeholder} placeholderTextColor={colors.muted} autoCorrect={false} returnKeyType="search" clearButtonMode="while-editing" style={{ flex: 1, minWidth: 0, height: 42, color: colors.text, fontSize: 14 }} />
+			</View>
+			{onFilter ? (
+				<Pressable onPress={onFilter} accessibilityRole="button" accessibilityLabel="Filter" style={{ minHeight: 44, paddingHorizontal: 12, borderRadius: radius.lg, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface, flexDirection: "row", alignItems: "center", gap: 6 }}>
+					<Icon name="filter" size={16} color={colors.text} />
+					<AppText size="base" weight="medium">Filter</AppText>
+					{active ? <View style={{ position: "absolute", top: 8, right: 8, width: 8, height: 8, borderRadius: 4, backgroundColor: colors.primary, borderWidth: 2, borderColor: colors.surface }} /> : null}
+				</Pressable>
+			) : null}
+			{trailing}
+		</View>
+	);
+}
+
+// Bordered strip of 2-3 headline numbers (Pipeline design).
+export { StatStrip } from "./Pipeline";

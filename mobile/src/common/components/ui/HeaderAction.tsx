@@ -14,15 +14,17 @@ interface Props {
 // on the same line as the header's other icons (the bell), so every screen's header lines up.
 export function HeaderAction({ icon, label, onPress }: Props) {
 	const { colors } = useTheme();
+	// The "+" (add / new) is the screen's main action: a filled blue circle. Other header icons stay quiet.
+	const add = icon === "plus";
 	return (
 		<Pressable
 			onPress={onPress}
 			accessibilityRole="button"
 			accessibilityLabel={label}
-			hitSlop={4}
-			style={({ pressed }) => ({ width: sizes.control, height: sizes.control, marginRight: -8, alignItems: "center", justifyContent: "center", borderRadius: sizes.control / 2, backgroundColor: pressed ? "rgba(255,255,255,0.12)" : "transparent" })}
+			hitSlop={6}
+			style={({ pressed }) => ({ width: add ? 36 : sizes.control, height: add ? 36 : sizes.control, marginHorizontal: add ? 4 : 0, alignItems: "center", justifyContent: "center", borderRadius: 22, backgroundColor: add ? colors.accent : pressed ? colors.surface2 : "transparent", opacity: add && pressed ? 0.85 : 1 })}
 		>
-			<Icon name={icon} color={colors.onHeader} />
+			<Icon name={icon} size={add ? 20 : 18} color={add ? colors.white : colors.muted} />
 		</Pressable>
 	);
 }

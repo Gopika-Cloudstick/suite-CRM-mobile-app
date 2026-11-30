@@ -4,6 +4,8 @@ import { router, useLocalSearchParams } from "expo-router";
 
 import { Screen } from "@/common/components/layout/Screen";
 import { AppText } from "@/common/components/ui/AppText";
+import { Avatar } from "@/common/components/ui/Avatar";
+import { StatStrip } from "@/common/components/ui/Pipeline";
 import { Badge, Pill } from "@/common/components/ui/Badge";
 import { Button } from "@/common/components/ui/Button";
 import { HeaderAction } from "@/common/components/ui/HeaderAction";
@@ -20,7 +22,7 @@ import { Sheet } from "@/common/components/ui/Sheet";
 import { useAllBookings, useBooking, useBranch, useCan, useCfg, useCustomers, useGarments, useSalesStaff } from "@/common/hooks/useLookups";
 import { useTheme } from "@/common/theme/ThemeProvider";
 import { spacing } from "@/common/theme/tokens";
-import { dfmt, money, tfmt, titleCase } from "@/common/utils/format";
+import { dfmt, dshort, money, tfmt, titleCase } from "@/common/utils/format";
 import { toast } from "@/common/utils/toast";
 import { useAppDispatch, useAppSelector } from "@/store/hooks";
 import { InvoiceSheet } from "../components/InvoiceSheet";
@@ -217,6 +219,21 @@ export default function BookingDetailPage() {
 				title={b.id}
 				right={canEdit ? <HeaderAction icon="dots" label="Booking actions" onPress={() => setSheet("actions")} /> : undefined}
 			>
+				<Pressable accessibilityRole="button" onPress={() => router.push({ pathname: "/customer/[id]", params: { id: c.id } })} style={{ flexDirection: "row", alignItems: "center", gap: 12, marginTop: 4 }}>
+					<Avatar name={c.name} size={48} />
+					<View style={{ flex: 1, minWidth: 0 }}>
+						<AppText size="xl" weight="semibold" numberOfLines={1}>{c.name}</AppText>
+						<AppText size="sm" color="muted" numberOfLines={1}>{b.id} · {c.phone}</AppText>
+					</View>
+					<Icon name="chevron" size={16} color={colors.muted} />
+				</Pressable>
+				<View style={{ marginTop: 14 }}>
+					<StatStrip items={[
+						{ label: "Balance", value: bal > 0 ? money(bal) : "Settled", color: bal > 0 ? "danger" : undefined },
+						{ label: "Pickup", value: dshort(b.pickup) },
+						{ label: "Return", value: dshort(b.ret), color: effStatus(b, cfg) === "overdue" ? "danger" : undefined }
+					]} />
+				</View>
 				<Card>
 					<Stepper steps={st.steps} current={st.cur} />
 					<View style={{ marginTop: spacing.s4 }}><NextStepNote booking={b} /></View>

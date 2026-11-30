@@ -1,3 +1,4 @@
+import { useId } from "react";
 import { Animated } from "react-native";
 import Svg, { Defs, LinearGradient, Rect, Stop } from "react-native-svg";
 
@@ -16,7 +17,7 @@ interface Props {
 // under a pinned header or a floating bar instead of being cut off hard. It never takes a touch.
 export function EdgeFade({ edge, size, offset = 0, opacity }: Props) {
 	const { colors } = useTheme();
-	const id = "edge-fade-" + edge;
+	const id = "edge-fade-" + edge + useId().replace(/[^A-Za-z0-9]/g, "");
 	const solid = edge === "top" ? 1 : 0; // the stop nearest the edge is solid, the far one clear
 	return (
 		<Animated.View pointerEvents="none" style={[{ position: "absolute", left: 0, right: 0, height: size, zIndex: 4, opacity }, edge === "top" ? { top: offset } : { bottom: offset }]}>

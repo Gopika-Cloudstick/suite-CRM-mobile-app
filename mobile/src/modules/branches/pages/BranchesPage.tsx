@@ -42,6 +42,7 @@ export default function BranchesPage() {
 				fab={scope.canSwitch && mayChange ? { label: "Add branch", onPress: () => setForm(true) } : undefined}
 				list={{
 					data: branches,
+					joined: true,
 					keyOf: (b) => b.id,
 					render: (b) => (
 						<ListItem

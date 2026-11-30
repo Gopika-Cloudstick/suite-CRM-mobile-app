@@ -23,6 +23,9 @@ const bookingSlice = createSlice({
 	name: "bookings",
 	initialState,
 	reducers: {
+		bookingsLoaded(state, action: PayloadAction<Booking[]>) {
+			state.bookings = action.payload;
+		},
 		staffRenamed(state, action: PayloadAction<{ from: string; to: string }>) {
 			state.bookings.forEach((b) => { if (b.staff === action.payload.from) b.staff = action.payload.to; });
 		},
@@ -250,5 +253,5 @@ const bookingSlice = createSlice({
 	}
 });
 
-export const { invoiceClosed, invoiceNotesSet, invoiceDeleted, staffRenamed, setFilters, bookingCreated, bookingEdited, bookingItemsChanged, bookingCancelled, markedReady, paymentAdded, discountApplied, handoverSaved, delivered, garmentReturned, depositSettled, alterationTailorSet, alterationStatusSet, alterationSaved, alterationDeleted } = bookingSlice.actions;
+export const { invoiceClosed, invoiceNotesSet, invoiceDeleted, staffRenamed, setFilters, bookingCreated, bookingEdited, bookingItemsChanged, bookingCancelled, markedReady, paymentAdded, discountApplied, handoverSaved, delivered, garmentReturned, depositSettled, alterationTailorSet, alterationStatusSet, alterationSaved, alterationDeleted , bookingsLoaded } = bookingSlice.actions;
 export default bookingSlice.reducer;

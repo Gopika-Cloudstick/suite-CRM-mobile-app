@@ -1,14 +1,14 @@
 import { Animated, View, useWindowDimensions } from "react-native";
-import { router } from "expo-router";
 
 import { Segmented } from "@/common/components/ui/Chips";
 import { SearchBox } from "@/common/components/ui/SearchBox";
 import { useTheme } from "@/common/theme/ThemeProvider";
 import { spacing } from "@/common/theme/tokens";
+import { openTab } from "@/common/utils/openTab";
 import { useActiveTabBy } from "@/common/utils/tabState";
 import { setCustomersQuery, setCustomersTopHeight, useCustomersQuery } from "../utils/customersUi";
 
-const FIRST_CUSTOMERS_PAGE = 7; // Rental customers; Sale customers is the page after it
+const FIRST_CUSTOMERS_PAGE = 6; // Rental customers; Sale customers is the page after it
 
 // Rental / Sale switch and search, drawn once above the pager: they stay put while the two lists slide
 // underneath, and slide in from the right when you come from Delivery & Return.
@@ -28,7 +28,7 @@ export function CustomersTop({ position }: { position: Animated.AnimatedInterpol
 				<Segmented
 					solid
 					value={sale ? "sale" : "rental"}
-					onChange={(k) => router.navigate(k === "sale" ? "/salecustomers" : "/customers")}
+					onChange={(k) => openTab(k === "sale" ? "salecustomers" : "customers")}
 					options={[["rental", "Rental customers"], ["sale", "Sale customers"]]}
 				/>
 				<SearchBox value={q} onChangeText={setCustomersQuery} placeholder="Name, phone or customer ID" />

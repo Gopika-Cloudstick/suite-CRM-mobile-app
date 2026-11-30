@@ -37,7 +37,7 @@ export function PaymentSheet({ booking, visible, onClose }: Props) {
 		if (!(a > 0)) return toast("Enter an amount");
 		if (a > bal) return toast("Amount is more than the balance");
 		if (mode !== "cash" && !bank) return toast("Select the bank");
-		dispatch(recordPayment(booking.id, a, mode, ref || bank));
+		dispatch(recordPayment(booking.id, a, mode, ref || bank, mode === "cash" ? "" : bank, ref));
 		onClose();
 		toast("Payment recorded");
 	};

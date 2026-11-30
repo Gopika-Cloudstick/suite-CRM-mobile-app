@@ -80,6 +80,7 @@ export default function TransfersPage() {
 				fab={canChange ? { label: "New transfer", onPress: () => setForm(true) } : undefined}
 				list={{
 					data: rows,
+					joined: true,
 					keyOf: (t) => t.id,
 					render: (t) => (
 						<ListItem

@@ -29,10 +29,10 @@ export function ChipRow({ options, value, onChange, bleed = true, wrap }: Props)
 				accessibilityState={{ selected: on }}
 				style={{ minHeight: 44, justifyContent: "center" }}
 			>
-				<View style={{ minHeight: 36, paddingHorizontal: 14, paddingRight: n !== undefined ? 8 : 14, borderRadius: radius.pill, borderWidth: 1, borderColor: on ? colors.primary : colors.border, backgroundColor: on ? colors.primary : colors.surface, flexDirection: "row", alignItems: "center", gap: 6 }}>
+				<View style={{ minHeight: 34, paddingHorizontal: 12, paddingRight: n !== undefined ? 7 : 12, borderRadius: radius.md + 2, borderWidth: 1, borderColor: on ? colors.primary : colors.border, backgroundColor: on ? colors.primary : colors.surface, flexDirection: "row", alignItems: "center", gap: 6 }}>
 					<AppText size="md" weight="semibold" style={{ color: on ? colors.onPrimary : colors.muted }}>{l}</AppText>
 					{n !== undefined ? (
-						<View style={{ minWidth: 22, height: 22, paddingHorizontal: 6, borderRadius: radius.pill, backgroundColor: on ? colors.onPrimary + "2e" : colors.tabIdle, alignItems: "center", justifyContent: "center" }}>
+						<View style={{ minWidth: 20, height: 20, paddingHorizontal: 6, borderRadius: radius.pill, backgroundColor: on ? colors.onPrimary + "2e" : colors.tabIdle, alignItems: "center", justifyContent: "center" }}>
 							<AppText size="xs" weight="bold" style={{ color: on ? colors.onPrimary : colors.text }}>{n}</AppText>
 						</View>
 					) : null}
@@ -73,7 +73,7 @@ export function Segmented({ options, value, onChange, pill, boxy, solid = true }
 				onPress={() => onChange(k)}
 				accessibilityRole="tab"
 				accessibilityState={{ selected: on }}
-				style={{ flex: boxy ? 1 : undefined, minHeight: boxy ? 52 : pill ? 40 : 38, paddingHorizontal: boxy ? 4 : 10, borderRadius: pill ? radius.pill : boxy ? radius.md : 8, alignItems: "center", justifyContent: "center", gap: 2, backgroundColor: on ? (solid ? colors.primary : colors.surface) : "transparent", borderWidth: on && !solid ? 1 : 0, borderColor: colors.border, ...(boxy ? {} : { flexGrow: 1 }) }}
+				style={{ flex: boxy ? 1 : undefined, minHeight: boxy ? 48 : pill ? 36 : 34, paddingHorizontal: boxy ? 4 : 10, borderRadius: pill ? radius.pill : radius.md, alignItems: "center", justifyContent: "center", gap: 2, backgroundColor: on ? (solid ? colors.primary : colors.surface) : "transparent", borderWidth: on && !solid ? 1 : 0, borderColor: colors.border, ...(boxy ? {} : { flexGrow: 1 }) }}
 			>
 				<AppText size={boxy ? "sm" : "md"} weight="semibold" color={on ? "text" : "muted"} numberOfLines={1} style={on && solid ? { color: colors.onPrimary } : undefined}>{boxy || n === undefined ? l : `${l} (${n})`}</AppText>
 				{boxy && n !== undefined ? <AppText weight="heavy" style={{ color: on && solid ? colors.onPrimary : c && n ? colors[c] : colors.text }}>{n}</AppText> : null}
@@ -81,7 +81,7 @@ export function Segmented({ options, value, onChange, pill, boxy, solid = true }
 		);
 	});
 	return (
-		<View style={{ backgroundColor: colors.surface2, borderWidth: 1, borderColor: colors.border, borderRadius: pill ? radius.pill : boxy ? 14 : radius.md, padding: boxy ? 4 : 3, marginBottom: spacing.s3 }}>
+		<View style={{ backgroundColor: colors.surface2, borderWidth: 1, borderColor: colors.border, borderRadius: pill ? radius.pill : radius.lg, padding: boxy ? 4 : 3, marginBottom: spacing.s3 }}>
 			{boxy ? <View style={{ flexDirection: "row", gap: 4 }}>{body}</View> : options.length <= 2 ? (
 				// Two segments always fit, so no scroll view: a sideways scroll view would swallow swipes meant for the page pager.
 				<View style={{ flexDirection: "row" }}>{body}</View>

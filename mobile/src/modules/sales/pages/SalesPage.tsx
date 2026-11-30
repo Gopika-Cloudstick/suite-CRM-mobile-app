@@ -104,6 +104,7 @@ export default function SalesPage() {
 					fab={mayChange ? { label: "New sale", onPress: () => router.push("/sale/new") } : undefined}
 					list={{
 						data: saleRows,
+						joined: true,
 						keyOf: (s) => s.id,
 						render: (s) => {
 							const cats = saleCategories(s, allProducts);
@@ -129,6 +130,7 @@ export default function SalesPage() {
 					fab={mayChange ? { label: "Add product", onPress: () => setSheet("product") } : undefined}
 					list={{
 						data: productRows,
+						joined: true,
 						keyOf: (p) => p.id,
 						render: (p) => (
 							<ListItem

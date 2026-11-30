@@ -3,7 +3,6 @@ import type { ReactNode } from "react";
 
 import { AppText } from "./AppText";
 import { useTheme } from "@/common/theme/ThemeProvider";
-import { shadow } from "@/common/theme/shadows";
 import { radius, spacing } from "@/common/theme/tokens";
 
 interface Props {
@@ -14,13 +13,16 @@ interface Props {
 	style?: StyleProp<ViewStyle>;
 }
 
+// A section of a page. By default it is unboxed: a small grey heading, then the content on the page itself, rows split by
+// hairlines (the Pipeline / Find detail look). "flush" keeps a rounded, bordered group for lists of tappable rows.
 export function Card({ title, actions, children, flush, style }: Props) {
 	const { colors } = useTheme();
+	const box = flush ? { backgroundColor: colors.surface, borderColor: colors.border, borderWidth: 1, borderRadius: radius.lg } : null;
 	return (
-		<View style={[{ backgroundColor: colors.surface, borderColor: colors.border, borderWidth: 1, borderRadius: radius.lg, padding: flush ? 0 : 18, marginTop: spacing.s4 }, shadow("sm"), style]}>
+		<View style={[{ marginTop: flush ? spacing.s4 : 22 }, box, style]}>
 			{title ? (
-				<View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: spacing.s4, gap: 8, ...(flush ? { paddingHorizontal: 18, paddingTop: 18 } : null) }}>
-					<AppText weight="bold">{title}</AppText>
+				<View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: flush ? spacing.s3 : 6, gap: 8, ...(flush ? { paddingHorizontal: 16, paddingTop: 14 } : null) }}>
+					<AppText size="sm" weight="medium" color="muted">{title}</AppText>
 					{actions}
 				</View>
 			) : null}
@@ -32,7 +34,7 @@ export function Card({ title, actions, children, flush, style }: Props) {
 export function Hero({ children, style }: { children: ReactNode; style?: StyleProp<ViewStyle> }) {
 	const { colors } = useTheme();
 	return (
-		<View style={[{ backgroundColor: colors.surface, borderColor: colors.border, borderWidth: 1, borderRadius: radius.hero, padding: 22, gap: 16, marginTop: spacing.s3 }, shadow("md"), style]}>
+		<View style={[{ backgroundColor: colors.surface, borderColor: colors.border, borderWidth: 1, borderRadius: radius.hero, padding: 18, gap: 14, marginTop: spacing.s3 }, style]}>
 			{children}
 		</View>
 	);

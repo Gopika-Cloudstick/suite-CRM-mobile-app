@@ -1,14 +1,14 @@
 // Mirrors :root in mobile-design/index.html
 export const lightColors = {
-	bg: "#f5f3ef",
+	bg: "#faf8f4",
 	surface: "#ffffff",
-	surface2: "#faf9f6",
-	border: "#e4dfd6",
-	text: "#1d2333",
-	muted: "#6b7280",
+	surface2: "#f2efe8",
+	border: "#e6e2d9",
+	text: "#141a30",
+	muted: "#6b6a66",
 	primary: "#1c2541",
-	header: "#1c2541",
-	onHeader: "#ffffff",
+	header: "#faf8f4",
+	onHeader: "#141a30",
 	onPrimary: "#ffffff",
 	accent: "#6c8ae4",
 	accentSoft: "#e1e8fb",
@@ -42,11 +42,13 @@ export type Palette = Record<ColorName, string>;
 // Mirrors :root[data-theme="dark"]
 export const darkColors: Palette = {
 	...lightColors,
-	bg: "#10131f",
-	surface: "#181c2c",
-	surface2: "#1d2235",
-	border: "#2b3149",
-	text: "#e8eaf3",
+	bg: "#0f1115",
+	header: "#0f1115",
+	onHeader: "#ececed",
+	surface: "#171a20",
+	surface2: "#1d2128",
+	border: "#262a32",
+	text: "#ececed",
 	muted: "#9aa1b8",
 	primary: "#ffffff",
 	onPrimary: "#10131f",
@@ -66,11 +68,11 @@ export const darkColors: Palette = {
 	statusOverdue: "#ec6a5b"
 };
 
-export const radius = { sm: 6, md: 10, lg: 16, hero: 28, sheet: 22, pill: 999 };
+export const radius = { sm: 6, md: 8, lg: 12, hero: 16, sheet: 16, pill: 999 };
 
 export const spacing = { s1: 4, s2: 8, s3: 12, s4: 16, s5: 24, s6: 32, screenX: 16 };
 
-export const sizes = { control: 44, tabbar: 78, tabHeight: 64, header: 76 };
+export const sizes = { control: 44, button: 40, buttonSm: 32, tabbar: 78, tabHeight: 64, header: 52 };
 
 export const fontSize = { xxs: 9, xs: 11, sm: 12, md: 13, base: 14, lg: 16, xl: 18, xxl: 20, display: 24, hero: 28 };
 

@@ -1,10 +1,10 @@
 import { View } from "react-native";
-import { router } from "expo-router";
 
+import { openTab } from "@/common/utils/openTab";
 import { Screen } from "@/common/components/layout/Screen";
 import { Empty } from "@/common/components/ui/Empty";
 import { Note } from "@/common/components/ui/Feedback";
-import { Section } from "@/common/components/ui/Section";
+import { GroupHead } from "@/common/components/ui/FindList";
 import { useCfg, useCustomers } from "@/common/hooks/useLookups";
 import { money, plural } from "@/common/utils/format";
 import { RentalCard, type RentalQueue } from "../components/RentalCard";
@@ -34,13 +34,13 @@ export function RentalsQueuePage({ queue }: { queue: RentalQueue }) {
 			root
 			refreshOffset={topH}
 			// A virtualized list: only the cards on screen are built, so a long queue does not slow the swipe between queues.
-			list={{ data: rows, keyOf: (b) => b.id, render: (b) => <RentalCard booking={b} queue={queue} />, empty: <Empty text={EMPTIES[queue]} /> }}
+			list={{ data: rows, keyOf: (b) => b.id, joined: true, render: (b) => <RentalCard booking={b} queue={queue} />, empty: <Empty text={EMPTIES[queue]} /> }}
 		>
 			<View style={{ height: Math.max(0, topH - 16) }} />
 			{queues.overdue.length && queue !== "overdue" ? (
-				<Note color="danger" icon="alert" chevron onPress={() => router.navigate("/overdue")} title={`${plural(queues.overdue.length, "rental")} ${queues.overdue.length > 1 ? "are" : "is"} past the return date`} text={`Late fee ${money(cfg.lateFee)} a day. Call to arrange the return.`} />
+				<Note color="danger" icon="alert" chevron onPress={() => openTab("overdue")} title={`${plural(queues.overdue.length, "rental")} ${queues.overdue.length > 1 ? "are" : "is"} past the return date`} text={`Late fee ${money(cfg.lateFee)} a day. Call to arrange the return.`} />
 			) : null}
-			<Section title={HEADS[queue]} first />
+			<GroupHead title={HEADS[queue]} count={rows.length} first />
 		</Screen>
 	);
 }

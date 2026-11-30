@@ -55,9 +55,9 @@ interface Props {
 	color: string;
 }
 
-export function Icon({ name, size = 22, color }: Props) {
+export function Icon({ name, size = 18, color }: Props) {
 	return (
-		<Svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round">
+		<Svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round">
 			<Path d={PATHS[name]} />
 		</Svg>
 	);

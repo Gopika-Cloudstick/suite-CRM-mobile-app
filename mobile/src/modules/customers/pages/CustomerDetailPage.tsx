@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { customerRemoveOnServer } from "@/common/api/writes";
 import { Linking, View } from "react-native";
 import { router, useLocalSearchParams } from "expo-router";
 
@@ -54,8 +55,8 @@ export default function CustomerDetailPage() {
 		close();
 		if (bs.length || sales.some((x) => x.cust === c.name)) return toast("This customer has bookings or sales and cannot be deleted");
 		dispatch(removeCustomer(c.id));
+		customerRemoveOnServer(c.id);
 		router.back();
-		toast("Customer deleted");
 	};
 
 	return (

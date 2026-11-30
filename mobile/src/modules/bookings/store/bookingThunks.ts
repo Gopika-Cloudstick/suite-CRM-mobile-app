@@ -1,4 +1,5 @@
 import { TODAY } from "@/common/config/appConfig";
+import { alterationStatusOnServer, cancelOnServer, deliverOnServer, itemAccessoriesOnServer, itemExchangeOnServer, itemPriceOnServer, itemRemoveOnServer, itemsAddOnServer, markReadyOnServer, paymentOnServer, returnOnServer } from "@/common/api/writes";
 import { discountRights } from "@/common/utils/discount";
 import { specialAllowed } from "@/common/utils/permissions";
 import { money, nowStamp } from "@/common/utils/format";
@@ -105,6 +106,7 @@ export const cancelBooking = (id: string, reason: string, refund?: { mode: strin
 	const collected = b.deposit?.collected ?? 0;
 	dispatch(bookingCancelled({ id, reason, by: s.settings.user, refund: collected > 0 && refund ? { amount: collected, ...refund } : undefined }));
 	activeItems(b).forEach((i) => release(dispatch, getState, i.gid));
+	cancelOnServer(id, reason, refund?.mode);
 };
 
 // ---- Changing the garments of a booking (only before it is handed over) ----
@@ -139,6 +141,7 @@ export const setItemPrice = (id: string, gid: string, rent: number, reason: stri
 	const why = reasonError(reason);
 	if (why) return why;
 	apply(dispatch, getState, id, b.items.map((x) => (x === it ? { ...x, price: rent } : x)), `Rent of ${g.name} changed from ${money(min)} to ${money(rent)}: ${reason.trim()}`);
+	itemPriceOnServer(id, gid, rent, reason);
 	return "";
 };
 
@@ -152,6 +155,7 @@ export const setItemAccessories = (id: string, gid: string, acc: string[], reaso
 	const why = reasonError(reason);
 	if (why) return why;
 	apply(dispatch, getState, id, b.items.map((x) => (x === it ? { ...x, acc } : x)), `Accessories of ${g.name} changed: ${reason.trim()}`);
+	itemAccessoriesOnServer(id, gid, acc, reason);
 	return "";
 };
 
@@ -171,6 +175,7 @@ export const exchangeItem = (id: string, oldGid: string, newGid: string, reason:
 	apply(dispatch, getState, id, b.items.map((x) => (x === it ? swapped : x)), `${oldG.name} exchanged for ${newG.name} (billed ${money(rent)}): ${reason.trim()}`);
 	release(dispatch, getState, oldGid);
 	claim(dispatch, getState, newGid, b.status === "ready_to_deliver" ? "ready_to_deliver" : "booked");
+	itemExchangeOnServer(id, oldGid, newGid, reason);
 	return "";
 };
 
@@ -185,6 +190,7 @@ export const addBookingItems = (id: string, gids: string[], reason: string): Thu
 	const added: BookingItem[] = gids.map((gid) => ({ gid, acc: [], alt: null, deliveredAt: null, returnedAt: null, status: "active" }));
 	apply(dispatch, getState, id, [...b.items, ...added], `Added ${gids.map((g) => gOf(g)!.name).join(", ")}: ${reason.trim()}`);
 	gids.forEach((gid) => claim(dispatch, getState, gid, b.status === "ready_to_deliver" ? "ready_to_deliver" : "booked"));
+	itemsAddOnServer(id, gids);
 	return "";
 };
 
@@ -201,10 +207,11 @@ export const removeBookingItem = (id: string, gid: string, reason: string): Thun
 	if (why) return why;
 	apply(dispatch, getState, id, b.items.map((x) => (x === it ? { ...x, status: "removed" as const } : x)), `Removed ${g.name}: ${reason.trim()}`);
 	release(dispatch, getState, gid);
+	itemRemoveOnServer(id, gid, reason);
 	return "";
 };
 
-export const markReady = (id: string): Thunk<string> => (dispatch, getState) => {
+const markReadyLocal = (id: string): Thunk<string> => (dispatch, getState) => {
 	const s = getState();
 	const b = s.bookings.bookings.find((x) => x.id === id);
 	if (!b) return "";
@@ -215,6 +222,12 @@ export const markReady = (id: string): Thunk<string> => (dispatch, getState) => 
 	return "";
 };
 
+export const markReady = (id: string): Thunk<string> => (dispatch, getState) => {
+	const why = markReadyLocal(id)(dispatch, getState);
+	if (!why) markReadyOnServer(id);
+	return why;
+};
+
 // Starts work on a booking's alterations, or completes one. Completing the last pending alteration of a booked order makes the
 // booking ready to deliver by itself, as on the website. Returns the message to show.
 export const setAlterationStatus = (id: string, gid: string, index: number, to: "in_progress" | "completed"): Thunk<string> => (dispatch, getState) => {
@@ -222,15 +235,18 @@ export const setAlterationStatus = (id: string, gid: string, index: number, to: 
 	if (!before) return "";
 	const pendingBefore = before.items.filter((i) => i.status !== "removed").flatMap((i) => [i.alt, ...(i.more ?? [])]).filter((a) => a && a.status === "pending").length;
 	dispatch(alterationStatusSet({ id, gid, index, to, by: getState().settings.user }));
+	if (to === "in_progress") { alterationStatusOnServer(id, gid, index, to); }
 	if (to === "in_progress") return pendingBefore > 1 ? `Work started on all ${pendingBefore} pending alterations of this booking` : "Work started";
 	const b = getState().bookings.bookings.find((x) => x.id === id)!;
-	if (b.status === "booked" && !pendingAlts(b) && !markReady(id)(dispatch, getState)) return "Marked completed. The booking is now ready to deliver";
+	if (b.status === "booked" && !pendingAlts(b) && !markReadyLocal(id)(dispatch, getState)) { alterationStatusOnServer(id, gid, index, to); return "Marked completed. The booking is now ready to deliver"; }
+	alterationStatusOnServer(id, gid, index, to);
 	return "Marked completed";
 };
 
-export const recordPayment = (id: string, amt: number, mode: string, ref: string): Thunk => (dispatch, getState) => {
+export const recordPayment = (id: string, amt: number, mode: string, ref: string, bank = "", reference = ref): Thunk => (dispatch, getState) => {
 	const by = getState().settings.user;
 	dispatch(paymentAdded({ id, payment: { amt, mode, date: TODAY, ref, type: "payment", by, at: nowStamp() }, label: `Payment ${money(amt)} received (${mode})`, by }));
+	paymentOnServer(id, amt, mode, reference, bank);
 };
 
 export const deliverBooking = (id: string, deposit: number | null, via?: { mode: string; bank: string; ref: string }): Thunk => (dispatch, getState) => {
@@ -239,6 +255,7 @@ export const deliverBooking = (id: string, deposit: number | null, via?: { mode:
 	if (!b || b.status !== "ready_to_deliver") return;
 	dispatch(delivered({ id, date: TODAY, deposit, by: s.settings.user, via }));
 	activeItems(b).forEach((i) => dispatch(setGarmentStatus({ id: i.gid, status: "delivered" })));
+	deliverOnServer(id, deposit, via ? { mode: via.mode, ref: via.ref, bank: via.bank } : undefined);
 };
 
 export const returnGarment = (id: string, gid: string, date: string, damaged: boolean, damage: Damage | null): Thunk => (dispatch, getState) => {
@@ -247,4 +264,5 @@ export const returnGarment = (id: string, gid: string, date: string, damaged: bo
 	if (damaged) dispatch(setGarmentStatus({ id: gid, status: "damaged" }));
 	else release(dispatch, getState, gid);
 	dispatch(countRental(gid));
+	returnOnServer(id, gid, date, damage, !damaged);
 };

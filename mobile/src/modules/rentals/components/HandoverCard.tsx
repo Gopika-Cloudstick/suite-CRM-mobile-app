@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { handoverOnServer } from "@/common/api/writes";
 
 import { Banner } from "@/common/components/ui/Feedback";
 import { Button } from "@/common/components/ui/Button";
@@ -58,6 +59,7 @@ export function HandoverCard({ booking: b, kind }: Props) {
 		setErr(e);
 		if (e.name || e.phone) return;
 		dispatch(handoverSaved({ id: b.id, handover: { kind, name, phone, self: f.self, idOk: f.idOk, notes: f.notes.trim(), staff: user } }));
+		handoverOnServer(b.id, { kind, name, phone, self: f.self, idOk: f.idOk, notes: f.notes.trim() });
 		setEditing(false);
 		toast(copy.title + (h ? " updated" : " saved"));
 	};

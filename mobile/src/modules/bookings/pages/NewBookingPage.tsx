@@ -9,14 +9,14 @@ import { Banner } from "@/common/components/ui/Feedback";
 import { useSpecial, useAllBookings, useBranch, useCfg, useCustomers, useDiscountRights, useGarments } from "@/common/hooks/useLookups";
 import { useTheme } from "@/common/theme/ThemeProvider";
 import { toast } from "@/common/utils/toast";
-import { useAppDispatch, useAppSelector } from "@/store/hooks";
+import { useAppSelector } from "@/store/hooks";
 import { yearBlock } from "@/modules/branches/utils/financialYear";
 import { AlterationsStep } from "../components/wizard/AlterationsStep";
 import { BillingStep } from "../components/wizard/BillingStep";
 import { CustomerStep } from "../components/wizard/CustomerStep";
 import { DraftSummary } from "../components/wizard/DraftSummary";
 import { GarmentsStep } from "../components/wizard/GarmentsStep";
-import { createBooking } from "../store/bookingThunks";
+import { createBookingOnServer } from "@/common/api/writes";
 import type { BookingDraft } from "../types/booking.types";
 import { checkStep, newDraft, nbTotals } from "../utils/draftMath";
 
@@ -24,7 +24,6 @@ const STEPS = ["Garments", "Customer", "Alterations", "Billing"];
 
 export default function NewBookingPage() {
 	const { colors } = useTheme();
-	const dispatch = useAppDispatch();
 	const cfg = useCfg();
 	const garments = useGarments();
 	const customers = useCustomers();
@@ -63,14 +62,23 @@ export default function NewBookingPage() {
 
 	const next = () => { const m = check(step); if (m) return toast(m); goTo(step + 1); };
 
-	const save = () => {
+	const [saving, setSaving] = useState(false);
+	const save = async () => {
+		if (saving) return;
 		for (let s = 0; s < 4; s++) { const m = check(s); if (m) { setStep(s); return toast(m); } }
 		const blocked = yearBlock(years);
 		if (blocked) return toast(blocked);
 		const t = nbTotals(draft, garments, cfg, branch, limit);
-		const id = dispatch(createBooking(draft));
-		toast(t.pend ? `Booking ${id} created at full price. The ${t.pend.pct}% discount is waiting for approval.` : `Booking ${id} created`);
-		router.replace({ pathname: "/booking/[id]", params: { id } });
+		setSaving(true);
+		try {
+			const id = await createBookingOnServer(draft);
+			toast(t.pend ? `Booking ${id} created at full price. The ${t.pend.pct}% discount is waiting for approval.` : `Booking ${id} created`);
+			router.replace({ pathname: "/booking/[id]", params: { id } });
+		} catch (e) {
+			toast(e instanceof Error ? e.message : "The booking could not be saved");
+		} finally {
+			setSaving(false);
+		}
 	};
 
 	return (
@@ -79,7 +87,7 @@ export default function NewBookingPage() {
 			bar={
 				<>
 					{step > 0 ? <Button label="Back" variant="ghost" flex={1} onPress={() => setStep(step - 1)} /> : null}
-					{step < 3 ? <Button label="Next" flex={1} onPress={next} /> : <Button label="Create booking" flex={1} onPress={save} />}
+					{step < 3 ? <Button label="Next" flex={1} onPress={next} /> : <Button label="Create booking" flex={1} loading={saving} onPress={save} />}
 				</>
 			}
 		>

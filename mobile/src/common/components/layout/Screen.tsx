@@ -1,4 +1,4 @@
-import { Animated, FlatList, KeyboardAvoidingView, Platform, Pressable, RefreshControl, ScrollView, View } from "react-native";
+import { Animated, FlatList, KeyboardAvoidingView, Platform, RefreshControl, ScrollView, View } from "react-native";
 import * as Haptics from "expo-haptics";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useIsFocused, useRoute } from "expo-router";
@@ -7,13 +7,15 @@ import type { NativeScrollEvent, NativeSyntheticEvent } from "react-native";
 import { GestureDetector, type usePanGesture } from "react-native-gesture-handler";
 
 import { EdgeFade } from "@/common/components/layout/EdgeFade";
-import { Icon } from "@/common/components/ui/Icon";
+import { syncAll } from "@/common/api/sync";
+import { toast } from "@/common/utils/toast";
+import { HeaderAction } from "@/common/components/ui/HeaderAction";
+import { JoinedItem } from "@/common/components/ui/FindList";
 import { Toast } from "@/common/components/ui/Toast";
 import { tabBarHidden, useTabBarScroll } from "@/common/hooks/useTabBarScroll";
 import { registerRootHeader, setHeader } from "@/common/utils/header";
 import { useTheme } from "@/common/theme/ThemeProvider";
-import { shadow } from "@/common/theme/shadows";
-import { radius, sizes, spacing } from "@/common/theme/tokens";
+import { sizes, spacing } from "@/common/theme/tokens";
 
 interface Fab {
 	label: string;
@@ -26,6 +28,10 @@ export interface ListSpec<T> {
 	keyOf: (item: T) => string;
 	gap?: number;
 	empty?: ReactNode;
+	// Join the rows into one rounded, bordered group split by hairlines (the Find list look). Heading items
+	// (isHead) break the group, so each heading starts a new one.
+	joined?: boolean;
+	isHead?: (item: T) => boolean;
 }
 
 // Sideways swipe between sub-pages of the screen (see useSwipeTabs). The gesture covers the whole screen; the
@@ -64,8 +70,8 @@ export function Screen<T = never>({ title, root, right, pinned, top, swipe, onRe
 	const insets = useSafeAreaInsets();
 	// The header curve is drawn over the top of the page; ordinary pages start below it, so the first card never sits under a corner.
 	// The first card or hero adds its own top margin, so this is 28 (the curve) less that.
-	const topPad = root ? spacing.s4 : 20;
-	const topGap = root ? 12 : radius.hero - 8;
+	const topPad = root ? spacing.s4 : 12;
+	const topGap = root ? 12 : 8;
 	const tabSpace = root ? sizes.tabbar + insets.bottom + spacing.s5 : spacing.s6 + insets.bottom;
 	const barSpace = bar ? 104 + insets.bottom : tabSpace;
 	const tabScroll = useTabBarScroll(!!root);
@@ -86,7 +92,7 @@ export function Screen<T = never>({ title, root, right, pinned, top, swipe, onRe
 		setRefreshing(true);
 		try { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {}); } catch { /* haptics are optional */ }
 		try {
-			await Promise.all([Promise.resolve(onRefresh?.()), new Promise((done) => setTimeout(done, MIN_REFRESH_MS))]);
+			await Promise.all([onRefresh ? Promise.resolve(onRefresh()) : syncAll().catch((e) => toast(e instanceof Error ? e.message : "Could not refresh")), new Promise((done) => setTimeout(done, MIN_REFRESH_MS))]);
 		} finally {
 			setRefreshing(false);
 		}
@@ -96,12 +102,10 @@ export function Screen<T = never>({ title, root, right, pinned, top, swipe, onRe
 	) : undefined;
 	// Publish title/actions to the fixed header above the navigator while this screen is in front.
 	useLayoutEffect(() => {
-		const h = { title, root: !!root, right, route: routeName };
+		const h = { title, root: !!root, right: fab ? <>{right}<HeaderAction icon="plus" label={fab.label} onPress={fab.onPress} /></> : right, route: routeName };
 		if (focused) setHeader(h);
 		else if (root) registerRootHeader(h);
 	});
-	const slide = tabBarHidden.interpolate({ inputRange: [0, 1], outputRange: [0, sizes.tabbar] });
-	const fabBottom = root ? sizes.tabbar + insets.bottom + 28 : insets.bottom + 28;
 
 	return (
 		<KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={{ flex: 1, backgroundColor: colors.bg }}>
@@ -111,7 +115,12 @@ export function Screen<T = never>({ title, root, right, pinned, top, swipe, onRe
 				<FlatList
 					data={list.data}
 					keyExtractor={list.keyOf}
-					renderItem={({ item }) => <View style={{ marginBottom: list.gap ?? spacing.s3 }}>{list.render(item)}</View>}
+					renderItem={({ item, index }) => {
+						if (!list.joined) return <View style={{ marginBottom: list.gap ?? spacing.s3 }}>{list.render(item)}</View>;
+						const head = (x: T | undefined) => x === undefined || !!list.isHead?.(x);
+						if (list.isHead?.(item)) return <View>{list.render(item)}</View>;
+						return <JoinedItem first={head(list.data[index - 1])} last={head(list.data[index + 1])}>{list.render(item)}</JoinedItem>;
+					}}
 					keyboardShouldPersistTaps="handled"
 					keyboardDismissMode="on-drag"
 					refreshControl={refreshControl}
@@ -151,16 +160,9 @@ export function Screen<T = never>({ title, root, right, pinned, top, swipe, onRe
 			</View>
 			</SwipeBody>
 			{bar ? (
-				<View style={{ position: "absolute", left: 0, right: 0, bottom: 0, flexDirection: "row", gap: 8, paddingHorizontal: 16, paddingTop: 12, paddingBottom: Math.max(insets.bottom, 12) + 8, backgroundColor: colors.surface, borderTopWidth: 1, borderTopColor: colors.border }}>
+				<View style={{ position: "absolute", left: 0, right: 0, bottom: 0, flexDirection: "row", gap: 8, paddingHorizontal: 16, paddingTop: 10, paddingBottom: Math.max(insets.bottom, 10) + 4, backgroundColor: colors.surface, borderTopWidth: 1, borderTopColor: colors.border }}>
 					{bar}
 				</View>
-			) : null}
-			{fab ? (
-				<Animated.View style={{ position: "absolute", right: spacing.screenX, bottom: fabBottom, zIndex: 15, transform: root ? [{ translateY: slide }] : undefined }}>
-					<Pressable onPress={fab.onPress} accessibilityRole="button" accessibilityLabel={fab.label} style={[{ width: 56, height: 56, borderRadius: 28, backgroundColor: colors.primary, alignItems: "center", justifyContent: "center", zIndex: 15 }, shadow("md")]}>
-						<Icon name="plus" size={24} color={colors.onPrimary} />
-					</Pressable>
-				</Animated.View>
 			) : null}
 			<Toast />
 		</KeyboardAvoidingView>
