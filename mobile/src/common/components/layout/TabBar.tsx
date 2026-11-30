@@ -1,5 +1,5 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { Animated, LayoutAnimation, Pressable, View } from "react-native";
+import { useEffect, useRef, useState } from "react";
+import { Animated, Pressable, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { router, usePathname } from "expo-router";
 import type { MaterialTopTabBarProps } from "expo-router/js-top-tabs";
@@ -13,14 +13,15 @@ import { findBookingByCode } from "@/modules/bookings/utils/findBookingByCode";
 import { showTabBar, tabBarHidden } from "@/common/hooks/useTabBarScroll";
 import { useTheme } from "@/common/theme/ThemeProvider";
 import { shadow } from "@/common/theme/shadows";
-import { FOOTER_OF_PAGE, PAGE_OF_FOOTER, TAB_NAMES, pressTab, reportPosition, reportSettled, useActiveTabBy } from "@/common/utils/tabState";
+import { openTab } from "@/common/utils/openTab";
+import { FOOTER_OF_PAGE, TAB_NAMES, isProgrammaticMove, registerPager, reportPosition, reportSettled, useActiveTabBy } from "@/common/utils/tabState";
 
 // The four swipeable pages. "More" is its own screen outside the pager, opened from the header menu.
-const TAB_ITEMS: { path: "/" | "/bookings" | "/rentals" | "/customers"; label: string; icon: IconName }[] = [
-	{ path: "/", label: "Home", icon: "home" },
-	{ path: "/bookings", label: "Bookings", icon: "calendar" },
-	{ path: "/rentals", label: "Rentals", icon: "swap" },
-	{ path: "/customers", label: "Customers", icon: "users" }
+const TAB_ITEMS: { tab: "index" | "bookings" | "rentals" | "customers"; label: string; icon: IconName }[] = [
+	{ tab: "index", label: "Home", icon: "home" },
+	{ tab: "bookings", label: "Bookings", icon: "calendar" },
+	{ tab: "rentals", label: "Rentals", icon: "swap" },
+	{ tab: "customers", label: "Customers", icon: "users" }
 ];
 
 // The one footer, mounted once in the (main) layout so it never re-mounts or swaps while switching.
@@ -31,13 +32,7 @@ export function TabBar() {
 	const footer = useActiveTabBy((p) => FOOTER_OF_PAGE[p]);
 	const active = pathname === "/more" ? FOOTER_OF_PAGE[TAB_NAMES.length - 1] : footer;
 
-	// Pills grow / shrink smoothly instead of snapping when the highlight moves.
-	const prev = useRef(active);
-	useLayoutEffect(() => {
-		if (prev.current === active) return;
-		prev.current = active;
-		LayoutAnimation.configureNext({ duration: 160, update: { type: LayoutAnimation.Types.easeInEaseOut } });
-	}, [active]);
+	// No LayoutAnimation here: it also tweens each icon's frame, which made icons visibly grow / shrink on switch.
 
 	// Arriving on a section always brings the footer back, even if the last page scrolled it away.
 	useEffect(() => { showTabBar(); }, [pathname]);
@@ -66,7 +61,7 @@ export function TabBar() {
 					const on = active === i;
 					return (
 						<Pressable
-							key={item.path}
+							key={item.tab}
 							accessibilityRole="tab"
 							accessibilityLabel={item.label}
 							accessibilityState={{ selected: on }}
@@ -74,12 +69,13 @@ export function TabBar() {
 								showTabBar();
 								// Already somewhere inside Home (Overview or Your work): stay on that page.
 								if (i === active && pathname !== "/more") return;
-								pressTab(PAGE_OF_FOOTER[i]);
-								router.navigate(item.path);
+								openTab(item.tab, undefined, pathname === "/more");
 							}}
 							style={{ height: 48, minWidth: 46, paddingHorizontal: on ? 15 : 0, paddingLeft: on ? 13 : 0, borderRadius: 24, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, backgroundColor: on ? colors.primary : colors.tabIdle }}
 						>
-							<Icon name={item.icon} size={20} color={on ? colors.onPrimary : colors.text} />
+							<View style={{ width: 20, height: 20, flexShrink: 0, flexGrow: 0, alignItems: "center", justifyContent: "center" }}>
+								<Icon name={item.icon} size={18} color={on ? colors.onPrimary : colors.text} />
+							</View>
 							{on ? <AppText size="md" weight="semibold" numberOfLines={1} style={{ color: colors.onPrimary, flexShrink: 1 }}>{item.label}</AppText> : null}
 						</Pressable>
 					);
@@ -90,7 +86,7 @@ export function TabBar() {
 					onPress={() => { showTabBar(); handled.current = false; setScanning(true); }}
 					style={{ width: 48, height: 48, borderRadius: 24, alignItems: "center", justifyContent: "center", backgroundColor: colors.accent }}
 				>
-					<Icon name="scan" size={22} color={colors.white} />
+					<Icon name="scan" size={20} color={colors.white} />
 				</Pressable>
 			</View>
 			<CameraScanner visible={scanning} onClose={() => setScanning(false)} onScanned={onScanned} />
@@ -100,12 +96,40 @@ export function TabBar() {
 
 // Renders nothing; it only feeds the live pager position to the footer and the header, so both
 // switch the moment a page is more than half way across instead of after the swipe settles.
-export function PagerBridge({ state, position }: MaterialTopTabBarProps) {
+export function PagerBridge({ state, position, navigateToTab }: MaterialTopTabBarProps) {
 	const last = useRef(state.index);
 
+	// Page names and the footer switch pages through this, so a tap drives the pager itself instead of a URL lookup.
+	// A page with route params (the Bookings status filter) still goes by route, so it receives them.
 	useEffect(() => {
+		registerPager((index, params) => {
+			// Find the page by name, never by position, so the order of the list can not send a tap to the wrong page.
+			const route = state.routes.find((r) => r.name === TAB_NAMES[index]);
+			if (params || !route) return false;
+			navigateToTab(route.key);
+			return true;
+		});
+		return () => registerPager(null);
+	}, [navigateToTab, state.routes]);
+
+	// A hard swipe must never skip pages: from Delivery & Return one swipe goes to the next queue (Pending, Delivered,
+	// Overdue, Returned) and only after the last one on to Customers. If the pager lands more than one page away
+	// without a tap having asked for it, bring it back to the page right next to where it started.
+	const settled = useRef(state.index);
+	useEffect(() => {
+		const from = settled.current;
+		const jump = state.index - from;
+		if (Math.abs(jump) > 1 && !isProgrammaticMove()) {
+			const next = state.routes[from + Math.sign(jump)];
+			if (next) {
+				settled.current = from + Math.sign(jump);
+				navigateToTab(next.key);
+				return;
+			}
+		}
+		settled.current = state.index;
 		reportSettled(state.index);
-	}, [state.index, state.routes]);
+	}, [state.index, state.routes, navigateToTab]);
 
 	useEffect(() => {
 		const id = position.addListener(({ value }) => {

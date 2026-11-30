@@ -12,13 +12,13 @@ interface Props {
 	round?: boolean;
 }
 
-export function IconTile({ name, color, tint, size = 40, round }: Props) {
+export function IconTile({ name, color, tint, size = 36, round }: Props) {
 	const { colors } = useTheme();
 	const fg = color ? colors[color] : colors.primary;
 	const bg = color && tint ? colors[color] + "24" : colors.accentSoft;
 	return (
-		<View style={{ width: size, height: size, borderRadius: round ? size / 2 : 12, backgroundColor: bg, alignItems: "center", justifyContent: "center" }}>
-			<Icon name={name} size={size > 36 ? 20 : 16} color={fg} />
+		<View style={{ width: size, height: size, borderRadius: round ? size / 2 : 10, backgroundColor: bg, alignItems: "center", justifyContent: "center" }}>
+			<Icon name={name} size={size > 36 ? 18 : 15} color={fg} />
 		</View>
 	);
 }

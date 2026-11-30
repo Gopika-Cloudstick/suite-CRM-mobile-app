@@ -70,6 +70,7 @@ export default function EnquiriesPage() {
 				fab={canChange ? { label: "New enquiry", onPress: () => setForm(true) } : undefined}
 				list={{
 					data: rows,
+					joined: true,
 					keyOf: (e) => e.id,
 					render: (e) => (
 						<ListItem

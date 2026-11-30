@@ -1,4 +1,4 @@
-import { useSyncExternalStore, type ReactNode } from "react";
+import { isValidElement, useSyncExternalStore, type ReactNode } from "react";
 
 import { TAB_NAMES, getActiveTab, subscribeTab } from "@/common/utils/tabState";
 
@@ -8,6 +8,26 @@ export interface HeaderState {
 	right?: ReactNode;
 	route?: string;
 }
+
+// Two header actions are the same if they draw the same thing; the press handlers are ignored, because a page
+// builds new ones on every render and that alone must not make the header redraw.
+function sameNode(a: unknown, b: unknown): boolean {
+	if (a === b) return true;
+	if (Array.isArray(a) && Array.isArray(b)) return a.length === b.length && a.every((x, i) => sameNode(x, b[i]));
+	if (isValidElement(a) && isValidElement(b)) {
+		if (a.type !== b.type || a.key !== b.key) return false;
+		const pa = a.props as Record<string, unknown>;
+		const pb = b.props as Record<string, unknown>;
+		const keys = new Set([...Object.keys(pa), ...Object.keys(pb)]);
+		for (const k of keys) {
+			if (typeof pa[k] === "function" && typeof pb[k] === "function") continue;
+			if (!sameNode(pa[k], pb[k])) return false;
+		}
+		return true;
+	}
+	return false;
+}
+const sameHeader = (a: HeaderState | null, b: HeaderState) => !!a && a.title === b.title && a.root === b.root && a.route === b.route && sameNode(a.right, b.right);
 
 let current: HeaderState | null = null;
 let resolved: HeaderState | null = null;
@@ -29,6 +49,13 @@ subscribeTab(emit);
 // The header lives once, above the navigator, so it stays put while pages slide under it.
 // The focused screen publishes its title / actions here.
 export function setHeader(next: HeaderState) {
+	if (sameHeader(current, next) && (!next.root || !next.route || sameHeader(rootHeaders.get(next.route) ?? null, next))) {
+		// Same content: keep the newest handlers without waking the header.
+		current = next;
+		if (next.root && next.route) rootHeaders.set(next.route, next);
+		if (resolved && resolved.route === next.route) resolved = next;
+		return;
+	}
 	current = next;
 	if (next.root && next.route) rootHeaders.set(next.route, next);
 	emit();

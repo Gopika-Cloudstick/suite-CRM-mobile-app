@@ -1,23 +1,20 @@
 import { useMemo, useState } from "react";
-import { Pressable, ScrollView, View } from "react-native";
-import { router } from "expo-router";
+import { Pressable } from "react-native";
+import { router, useLocalSearchParams } from "expo-router";
 
 import { Screen } from "@/common/components/layout/Screen";
 import { useTabSwipe } from "@/common/hooks/useTabSwipe";
-import { AppText } from "@/common/components/ui/AppText";
-import { Badge } from "@/common/components/ui/Badge";
-import { Button } from "@/common/components/ui/Button";
-import { Card } from "@/common/components/ui/Card";
-import { ChipRow, Segmented } from "@/common/components/ui/Chips";
+import { Segmented } from "@/common/components/ui/Chips";
+import { FindRow, GroupHead, SearchFilter } from "@/common/components/ui/FindList";
+import { statusOf } from "@/common/utils/status";
+import type { ColorName } from "@/common/theme/tokens";
 import { Empty } from "@/common/components/ui/Empty";
 import { Icon } from "@/common/components/ui/Icon";
 import { ConfirmSheet } from "@/common/components/ui/ReasonSheet";
-import { Kpi, PickRow } from "@/common/components/ui/Rows";
-import { SearchBox } from "@/common/components/ui/SearchBox";
+import { PickRow } from "@/common/components/ui/Rows";
 import { Sheet } from "@/common/components/ui/Sheet";
 import { useCustomers, useGarments } from "@/common/hooks/useLookups";
 import { useTheme } from "@/common/theme/ThemeProvider";
-import { spacing } from "@/common/theme/tokens";
 import { dfmt } from "@/common/utils/format";
 import { toast } from "@/common/utils/toast";
 import { useAppDispatch, useAppSelector } from "@/store/hooks";
@@ -38,7 +35,8 @@ export default function AlterationsPage() {
 	const garments = useGarments();
 	const customers = useCustomers();
 	const groups = useAlterationGroups();
-	const [tab, setTab] = useState("all");
+	const params = useLocalSearchParams<{ tab?: string }>();
+	const [tab, setTab] = useState(["pending", "in_progress", "completed"].includes(params.tab ?? "") ? params.tab! : "all");
 	const swipe = useTabSwipe(["all", "pending", "in_progress", "completed"], tab, setTab);
 	const [q, setQ] = useState("");
 	const [filters, setFilters] = useState<AlterationFilters>(noAlterationFilters);
@@ -52,8 +50,8 @@ export default function AlterationsPage() {
 	const gCode = (id: string) => garments.find((g) => g.id === id)?.bc ?? "";
 	const cName = (id: string) => customers.find((c) => c.id === id)?.name ?? "";
 
-	const all = useMemo(() => groups.flatMap((g) => g.list), [groups]);
-	const count = (s: string) => all.filter((a) => a.status === s).length;
+	const all = groups; // counted per garment, the same unit the list shows
+	const count = (s: string) => all.filter((g) => g.status === s).length;
 
 	const rows = useMemo(() => {
 		const text = q.trim().toLowerCase();
@@ -70,6 +68,18 @@ export default function AlterationsPage() {
 		// eslint-disable-next-line react-hooks/exhaustive-deps
 	}, [groups, tab, q, filters, garments, customers]);
 
+	// Rows grouped under a status heading (Pending, In progress, Completed), like the Find lists.
+	const listRows = useMemo(() => {
+		const out: { key: string; head?: string; n?: number; tone?: ColorName; first?: boolean; g?: AlterationGroup }[] = [];
+		(["pending", "in_progress", "completed"] as const).forEach((st) => {
+			const gr = rows.filter((g) => g.status === st);
+			if (!gr.length) return;
+			out.push({ key: "h-" + st, head: statusOf(st)[0], n: gr.length, tone: statusOf(st)[1], first: out.length === 0 });
+			gr.forEach((g) => out.push({ key: g.key, g }));
+		});
+		return out;
+	}, [rows]);
+
 	const run = (g: AlterationGroup, index: number, to: "in_progress" | "completed") => toast(dispatch(setAlterationStatus(g.b.id, g.it.gid, index, to)));
 	const nFilters = alterationFilterCount(filters);
 	const picked = pick ? groups.find((g) => g.key === pick.key) ?? null : null;
@@ -84,69 +94,42 @@ export default function AlterationsPage() {
 	const delGroup = del ? groups.find((g) => g.key === `${del.bid}:${del.gid}`) : undefined;
 	const delLabel = delGroup && del ? altLabel(delGroup.list[del.index] ?? delGroup.list[0]) : "";
 
-	const kpis = [
-		<Kpi key="t" fixedWidth label="Total alterations" value={all.length} hint="All statuses" />,
-		<Kpi key="p" fixedWidth label="Pending" value={count("pending")} color="warning" hint="Not started yet" />,
-		<Kpi key="i" fixedWidth label="In progress" value={count("in_progress")} hint="Tailor is working" />,
-		<Kpi key="c" fixedWidth label="Completed" value={count("completed")} color="success" hint="Finished" />
-	];
-
 	return (
 		<>
 			<Screen swipe={swipe}
 				title="Alterations"
 				fab={{ label: "New alteration", onPress: () => setForm({}) }}
 				list={{
-					data: rows,
-					keyOf: (g) => g.key,
-					render: (g) => {
+					data: listRows,
+					keyOf: (r) => r.key,
+					joined: true,
+					isHead: (r) => !!r.head,
+					render: (r) => {
+						if (r.head) return <GroupHead title={r.head} count={r.n} tone={r.tone} first={r.first} />;
+						const g = r.g!;
 						const overdue = g.list.some(altOverdue);
-						const tailors = [...new Set(g.list.map((a) => a.tailor).filter(Boolean))].join(", ") || "-";
-						const hasPending = g.list.some((a) => a.status === "pending");
-						const open = g.list.map((a, i) => ({ a, i })).filter((x) => x.a.status !== "completed");
+						const tailors = [...new Set(g.list.map((x) => x.tailor).filter(Boolean))].join(", ") || "-";
 						return (
-							<Card style={{ marginTop: 0, gap: 8 }}>
-								<Pressable accessibilityRole="button" onPress={() => openDetail(g)} style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
-									<View style={{ flex: 1 }}>
-										<AppText weight="bold">{gName(g.it.gid)}</AppText>
-										<AppText size="sm" color="muted" mono>{gCode(g.it.gid)}</AppText>
-										<AppText size="sm" color="muted">{g.b.id} · {cName(g.b.cust)}</AppText>
-									</View>
-									<Badge status={g.status} />
-									<Pressable accessibilityRole="button" accessibilityLabel="More actions" hitSlop={8} onPress={() => setMenu(g)} style={{ padding: 4 }}>
-										<Icon name="dots" size={18} color={colors.muted} />
+							<FindRow
+								icon="scissors"
+								title={altLabel(g.list[0]) + (g.list.length > 1 ? ` +${g.list.length - 1}` : "")}
+								sub={`${gName(g.it.gid)} · ${g.b.id} · ${cName(g.b.cust)}`}
+								value={overdue ? "Overdue" : "Due " + dfmt(g.expected)}
+								valueSub={"Tailor " + tailors}
+								onPress={() => openDetail(g)}
+								right={
+									<Pressable accessibilityRole="button" accessibilityLabel="More actions" hitSlop={8} onPress={() => setMenu(g)} style={{ width: 32, height: 32, alignItems: "center", justifyContent: "center" }}>
+										<Icon name="dots" size={16} color={colors.muted} />
 									</Pressable>
-								</Pressable>
-								{g.list.length > 1 ? <AppText size="sm" color="muted">{g.list.length} alterations</AppText> : null}
-								{g.list.map((a, i) => (
-									<View key={i}>
-										<AppText size="sm" weight="semibold">{altLabel(a)}</AppText>
-										{a.desc ? <AppText size="sm" color="muted">{a.desc}</AppText> : null}
-									</View>
-								))}
-								<View style={{ flexDirection: "row", gap: 8, justifyContent: "space-between" }}>
-									<AppText size="sm" color="muted" style={{ flex: 1 }} numberOfLines={1}>Tailor {tailors}</AppText>
-									<AppText size="sm" weight={overdue ? "bold" : "regular"} color={overdue ? "danger" : "muted"}>Expected {dfmt(g.expected)}{overdue ? " (Overdue)" : ""}</AppText>
-								</View>
-								{g.status !== "completed" ? (
-									<View style={{ flexDirection: "row", gap: spacing.s2 }}>
-										{hasPending ? <Button label="Start work" variant="ghost" size="sm" flex={1} onPress={() => run(g, 0, "in_progress")} /> : null}
-										<Button label={open.length > 1 ? "Open to complete" : "Mark completed"} size="sm" flex={1} onPress={() => (open.length > 1 ? openDetail(g) : run(g, open[0].i, "completed"))} />
-									</View>
-								) : null}
-							</Card>
+								}
+							/>
 						);
 					},
 					empty: <Empty text="No alterations found" />
 				}}
 			>
-				<ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: -spacing.screenX, marginBottom: spacing.s3 }} contentContainerStyle={{ gap: spacing.s2, paddingHorizontal: spacing.screenX }}>{kpis}</ScrollView>
 				<Segmented value={tab} onChange={setTab} options={[["all", "All", all.length], ["pending", "Pending", count("pending")], ["in_progress", "In progress", count("in_progress")], ["completed", "Completed", count("completed")]]} />
-				<SearchBox value={q} onChangeText={setQ} placeholder="Booking, garment, barcode or location" />
-				<View style={{ marginTop: spacing.s3, marginBottom: spacing.s3, flexDirection: "row", alignItems: "center", gap: spacing.s2 }}>
-					<ChipRow options={[["f", nFilters ? `Filters (${nFilters})` : "Filters"]]} value={nFilters ? "f" : ""} onChange={() => setFilterSheet(true)} bleed={false} />
-					<AppText size="sm" color="muted">{rows.length} {rows.length === 1 ? "garment" : "garments"}</AppText>
-				</View>
+				<SearchFilter value={q} onChange={setQ} placeholder="Search work, garment or tailor" onFilter={() => setFilterSheet(true)} active={nFilters > 0} />
 			</Screen>
 
 			<AlterationFilterSheet visible={filterSheet} value={filters} onClose={() => setFilterSheet(false)} onApply={setFilters} />
@@ -155,6 +138,8 @@ export default function AlterationsPage() {
 			<Sheet visible={!!menu && !pick} title={menu ? gName(menu.it.gid) : ""} onClose={() => setMenu(null)}>
 				{menu ? (
 					<>
+						{menu.list.some((a) => a.status === "pending") ? <PickRow title="Start work" leading={<Icon name="scissors" size={16} color={colors.text} />} onPress={() => { const g = menu; setMenu(null); run(g, 0, "in_progress"); }} /> : null}
+						{menu.list.filter((a) => a.status !== "completed").length === 1 ? <PickRow title="Mark completed" leading={<Icon name="check" size={16} color={colors.success} />} onPress={() => { const g = menu; setMenu(null); run(g, g.list.findIndex((a) => a.status !== "completed"), "completed"); }} /> : null}
 						<PickRow title="Open" leading={<Icon name="chevron" size={16} color={colors.text} />} onPress={() => { const g = menu; setMenu(null); openDetail(g); }} />
 						<PickRow title="Print" leading={<Icon name="receipt" size={16} color={colors.text} />} onPress={() => { setMenu(null); toast("Printing is not available in the demo build"); }} />
 						{menu.list.some((a) => a.status !== "completed") ? <PickRow title="Edit" leading={<Icon name="edit" size={16} color={colors.text} />} onPress={() => { const g = menu; setMenu(null); if (g.list.length === 1) setForm({ target: { bid: g.b.id, gid: g.it.gid, index: 0 } }); else setPick({ mode: "edit", key: g.key }); }} /> : null}

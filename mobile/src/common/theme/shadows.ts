@@ -3,8 +3,8 @@ import { Platform, type ViewStyle } from "react-native";
 type Level = "sm" | "md" | "tab";
 
 const levels: Record<Level, { opacity: number; radius: number; y: number; elevation: number }> = {
-	sm: { opacity: 0.06, radius: 2, y: 1, elevation: 1 },
-	md: { opacity: 0.1, radius: 14, y: 6, elevation: 4 },
+	sm: { opacity: 0, radius: 0, y: 0, elevation: 0 },
+	md: { opacity: 0.06, radius: 10, y: 3, elevation: 2 },
 	tab: { opacity: 0.18, radius: 24, y: 10, elevation: 10 }
 };
 

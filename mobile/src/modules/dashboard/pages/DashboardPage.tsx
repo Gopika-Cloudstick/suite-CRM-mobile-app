@@ -1,58 +1,38 @@
 import { useState } from "react";
 import { Pressable, View } from "react-native";
-import { router, type Href } from "expo-router";
+import { router } from "expo-router";
 
 import { Screen } from "@/common/components/layout/Screen";
 import { AppText } from "@/common/components/ui/AppText";
-import { Button } from "@/common/components/ui/Button";
-import { Card, Hero } from "@/common/components/ui/Card";
-import { Pill } from "@/common/components/ui/Badge";
+import { Card } from "@/common/components/ui/Card";
 import { Banner, BarList } from "@/common/components/ui/Feedback";
-import { Empty } from "@/common/components/ui/Empty";
-import { Icon, type IconName } from "@/common/components/ui/Icon";
-import { IconTile } from "@/common/components/ui/IconTile";
 import { Kv } from "@/common/components/ui/Kv";
-import { Half, Kpi, KpiGrid, ListItem, Row, Stack } from "@/common/components/ui/Rows";
-import { RangeChips } from "@/common/components/ui/RangeChips";
-import { Section, LinkText } from "@/common/components/ui/Section";
-import { useBookings, useCan, useCfg, useCustomers, useInScope, useScopedGarments, useScopedReminders } from "@/common/hooks/useLookups";
+import { HeaderAction } from "@/common/components/ui/HeaderAction";
+import { RangeSelect } from "@/common/components/ui/RangeChips";
+import { Funnel, Label, StatStrip, TaskRow } from "@/common/components/ui/Pipeline";
+import { useBookings, useCan, useCustomers, useInScope, useScopedGarments } from "@/common/hooks/useLookups";
 import { inRange as inRangeOf } from "@/common/utils/range";
 import { PAY_MODES } from "@/common/config/appConfig";
 import { useAppSelector } from "@/store/hooks";
+import { openTab } from "@/common/utils/openTab";
+import { setRentalsQuery } from "@/modules/rentals/utils/rentalsUi";
 import { useTheme } from "@/common/theme/ThemeProvider";
-import { spacing } from "@/common/theme/tokens";
-import { dshort, money, plural, tfmt, titleCase } from "@/common/utils/format";
+import { dshort, money } from "@/common/utils/format";
 import { STATUS } from "@/common/utils/status";
 import type { ColorName } from "@/common/theme/tokens";
 import { isDueToday, isOverdue as transferOverdue } from "@/modules/transfers/utils/transferUi";
-import { BookingCard } from "@/modules/bookings/components/BookingCard";
-import { activeItems, altEntries, balOf, invTotal, isOverdue } from "@/modules/bookings/utils/bookingMath";
-import { useHomeTopHeight } from "../utils/homeTop";
-import { CollectionArc } from "../components/CollectionArc";
-
-interface Task {
-	color: ColorName;
-	icon: IconName;
-	title: string;
-	sub: string;
-	label: string;
-	href: Href;
-	primary: boolean;
-}
+import { balOf, invTotal } from "@/modules/bookings/utils/bookingMath";
+import { useRentalQueues } from "@/modules/rentals/hooks/useRentalQueues";
 
 const lakh = (n: number) => (n >= 100000 ? "₹" + (n / 100000).toFixed(2) + "L" : "₹" + Math.round(n).toLocaleString("en-IN"));
 
-export type DashboardView = "overview" | "work";
-
-export function Dashboard({ view }: { view: DashboardView }) {
+export default function DashboardPage() {
 	const { colors } = useTheme();
-	const cfg = useCfg();
 	const bookings = useBookings();
-	const customers = useCustomers();
 	const garments = useScopedGarments();
-	const reminders = useScopedReminders();
 	const [range, setRange] = useState("7d");
-	const topH = useHomeTopHeight();
+	// Same lists the Delivery & Return tabs show, so a card number always matches the tab it opens.
+	const queues = useRentalQueues();
 
 	// Money in: worked out from the bookings and sales in view, for the chosen range (today, 7 days, ... up to today).
 	const inBranch = useInScope();
@@ -73,29 +53,24 @@ export function Dashboard({ view }: { view: DashboardView }) {
 	const toCollect = live.reduce((s, b) => s + balOf(b), 0);
 	const k = [billed + saleTotal, billed, collected, toCollect];
 	const pct = k[1] > 0 ? Math.min(100, Math.round((k[2] / k[1]) * 100)) : 0;
-	const over = bookings.filter((b) => isOverdue(b, cfg));
-	const out = bookings.filter((b) => b.status === "delivered");
-	const dels = bookings.filter((b) => b.status === "ready_to_deliver");
+	const over = queues.overdue;
+	const out = queues.return;
+	const dels = queues.deliver;
 	const fresh = bookings.filter((b) => b.status === "booked");
-	const alts = bookings.flatMap((b) => altEntries(b));
-	const pend = reminders.filter((r) => r.status === "pending");
-	const counts: Record<string, number> = {};
-	bookings.forEach((b) => { counts[b.status] = (counts[b.status] || 0) + 1; });
 	const stock: Record<string, number> = {};
 	garments.forEach((g) => { stock[g.status] = (stock[g.status] || 0) + 1; });
-	const custName = (id: string) => customers.find((c) => c.id === id)?.name ?? "";
 
-	const tasks: Task[] = [];
-	dels.slice(0, 2).forEach((b, i) => tasks.push({ color: "statusReady", icon: "hanger", title: "Hand over to " + custName(b.cust), sub: `${b.ptime ? tfmt(b.ptime) + " · " : ""}${b.id} · ${plural(activeItems(b).length, "garment")}`, label: "Hand over", href: { pathname: "/rental/[id]", params: { id: b.id } }, primary: i === 0 }));
-	if (over.length) tasks.push({ color: "danger", icon: "alert", title: `${plural(over.length, "return")} ${over.length > 1 ? "are" : "is"} overdue`, sub: "Late fees apply as set in Settings", label: "View", href: "/overdue", primary: false });
-	fresh.slice(0, 1).forEach((b) => tasks.push({ color: "statusBooked", icon: "calendar", title: `Get ${custName(b.cust)}'s order ready`, sub: `Pickup ${dshort(b.pickup)} · ${b.id}`, label: "View", href: { pathname: "/booking/[id]", params: { id: b.id } }, primary: false }));
+	// Drill-down from a card: clear the search / filters left over from an earlier visit so the page lists exactly the records the card counted.
+	const openQueue = (tab: "rentals" | "returns" | "overdue") => { setRentalsQuery(""); openTab(tab); };
 
-	const stat = (n: number, label: string, color?: ColorName) => (
-		<Pressable accessibilityRole="button" onPress={() => router.push("/rentals")} style={{ flex: 1, padding: 12, alignItems: "center", gap: 2 }}>
-			<AppText size="xxl" weight="heavy" style={{ color: color ? colors[color] : colors.text }}>{n}</AppText>
-			<AppText size="sm" weight="semibold" color="muted" align="center">{label}</AppText>
-		</Pressable>
-	);
+	const customers = useCustomers();
+	const nameOf = (id: string) => customers.find((c) => c.id === id)?.name ?? id;
+	const tasks = [
+		...over.map((b) => ({ id: b.id, name: nameOf(b.cust), sub: b.id + " · return overdue", value: "Late", color: "danger" as ColorName })),
+		...dels.map((b) => ({ id: b.id, name: nameOf(b.cust), sub: b.id + " · hand over", value: dshort(b.pickup), color: "statusReady" as ColorName })),
+		...out.map((b) => ({ id: b.id, name: nameOf(b.cust), sub: b.id + " · collect return", value: dshort(b.ret), color: "statusDelivered" as ColorName }))
+	];
+
 
 	// Garments on loan to another branch that are due back today or are late (the website shows the same alert).
 	const idOfBranch = (name: string) => branchList.find((b) => b.name === name)?.id;
@@ -108,82 +83,49 @@ export function Dashboard({ view }: { view: DashboardView }) {
 					<Banner color="warning" title={`Garment transfers to return (${loansDue.length})`} text={loansDue.map((t) => `${t.name} (${t.code}) on loan from ${t.from} to ${t.to} ${isDueToday(t) ? "is due back today" : "was due back on " + dshort(t.expected) + " and is overdue"}`).join("\n")} />
 				</View>
 			) : null}
-			<View style={{ flexDirection: "row", backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, borderRadius: 16, marginBottom: 12 }}>
-				{stat(dels.length, "Ready to hand over", "statusReady")}
-				<View style={{ width: 1, marginVertical: 12, backgroundColor: colors.border }} />
-				{stat(out.length, "Out with customers")}
-				<View style={{ width: 1, marginVertical: 12, backgroundColor: colors.border }} />
-				{stat(over.length, "Overdue", over.length ? "danger" : undefined)}
+			<Label title="Pipeline" right={fresh.length + dels.length + out.length + over.length + " active"} />
+			<Funnel
+				onPress={() => openQueue("rentals")}
+				stages={[
+					{ label: "Booked", n: fresh.length, color: "statusBooked" },
+					{ label: "Ready", n: dels.length, color: "statusReady" },
+					{ label: "Out", n: out.length, color: "statusDelivered" },
+					{ label: "Overdue", n: over.length, color: "danger" }
+				]}
+			/>
+			<View style={{ marginTop: 16 }}>
+				<StatStrip items={[
+					{ label: "Needs action", value: tasks.length, onPress: () => openQueue("rentals") },
+					{ label: "Billed", value: lakh(k[1]) },
+					{ label: "Collected", value: lakh(k[2]), color: "success" }
+				]} />
 			</View>
-			<Row gap={8}><AppText size="lg" weight="bold">Needs you today</AppText>{tasks.length ? <Pill label={String(tasks.length)} color="primary" /> : null}</Row>
-			<Card style={{ marginTop: 8, paddingVertical: 0 }}>
-				{tasks.length ? tasks.map((t, i) => (
-					<View key={i} style={{ flexDirection: "row", alignItems: "center", gap: 12, minHeight: 60, paddingVertical: 12, borderBottomWidth: i === tasks.length - 1 ? 0 : 1, borderBottomColor: colors.border }}>
-						<IconTile name={t.icon} color={t.color} tint />
-						<View style={{ flex: 1 }}>
-							<AppText weight="bold" numberOfLines={1}>{t.title}</AppText>
-							<AppText size="sm" color="muted" numberOfLines={1}>{t.sub}</AppText>
-						</View>
-						<Button label={t.label} variant={t.primary ? "solid" : "ghost"} onPress={() => router.push(t.href)} />
-					</View>
-				)) : <Empty text="You are all caught up" />}
-			</Card>
-			<Hero style={{ marginTop: 24 }}>
-				<AppText size="lg" weight="bold">Money in</AppText>
-				<RangeChips value={range} onChange={setRange} bleed={20} />
-				<CollectionArc pct={pct} collected={lakh(k[2])} billed={lakh(k[1])} />
-				<Row gap={8} wrap><Pill label={pct + "% collected"} color="success" /><Pill label={"Total billing " + money(k[1])} color="statusBooked" /></Row>
-				<Pressable accessibilityRole="button" onPress={() => router.push("/bookings")} style={{ minHeight: 52, flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 14, borderRadius: 12, backgroundColor: colors.warning + "1f" }}>
-					<AppText style={{ flex: 1 }}><AppText weight="heavy" color="warningText">{money(k[3])}</AppText> still to collect</AppText>
-					<AppText size="md" weight="semibold" color="link">See who</AppText>
-					<Icon name="chevron" size={16} color={colors.muted} />
-				</Pressable>
-				<Kv label="Total sales" value={money(k[0])} last />
-			</Hero>
-			<Section title="Insights" />
-			<Card style={{ marginTop: 0 }} title="Booking status"><BarList rows={Object.entries(counts).map(([s, n]) => [STATUS[s][0], n])} fmt={String} /></Card>
-			<Section title="Payment collection by mode" />
+			<Label title="Today" right={tasks.length} />
+			{tasks.slice(0, 4).map((t, i, arr) => <TaskRow key={t.id} title={t.name} sub={t.sub} value={t.value} color={t.color} last={i === arr.length - 1} onPress={() => router.push({ pathname: "/rental/[id]", params: { id: t.id } })} />)}
+			{tasks.length ? <Pressable onPress={() => openQueue("rentals")} accessibilityRole="button" style={{ minHeight: 44, justifyContent: "center" }}><AppText size="md" weight="semibold" color="link">View all</AppText></Pressable> : <AppText color="muted" style={{ paddingVertical: 12 }}>Nothing needs action right now.</AppText>}
+			<Label title="Money in" right={<RangeSelect value={range} onChange={setRange} />} />
+			<View style={{ flexDirection: "row", alignItems: "baseline", gap: 8 }}>
+				<AppText size="display" weight="semibold">{lakh(k[2])}</AppText>
+				<AppText size="md" color="muted">collected of {lakh(k[1])} billed</AppText>
+			</View>
+			<View style={{ height: 6, borderRadius: 3, backgroundColor: colors.border, overflow: "hidden", marginTop: 10 }}><View style={{ width: pct + "%", height: "100%", backgroundColor: colors.success }} /></View>
+			<AppText size="sm" color="muted" style={{ marginTop: 6 }}>{pct}% collected</AppText>
+			<Label title="Payment collection by mode" />
 			<Card style={{ marginTop: 0 }}><BarList rows={PAY_MODES.map(([key, label]) => [label, byMode[key] ?? 0] as [string, number])} fmt={money} /></Card>
-			<Section title="Stock by status" />
+			<Label title="Stock by status" />
 			<Card style={{ marginTop: 0 }}><BarList rows={Object.entries(stock).map(([s, n]) => [STATUS[s][0], n])} fmt={String} /></Card>
-			<Section title="High-use products" />
+			<Label title="High-use products" />
 			<Card style={{ marginTop: 0 }}>{garments.slice().sort((a, b) => b.rents - a.rents).slice(0, 4).map((g, i, a) => <Kv key={g.id} label={g.name} value={g.rents + " rentals"} last={i === a.length - 1} />)}</Card>
-			<Section title="Low-use products" />
+			<Label title="Low-use products" />
 			<Card style={{ marginTop: 0 }}>{garments.slice().sort((a, b) => a.rents - b.rents).slice(0, 3).map((g, i, a) => <Kv key={g.id} label={g.name} value={g.rents + " rentals"} last={i === a.length - 1} />)}</Card>
-		</>
-	);
-
-	const work = (
-		<>
-			<KpiGrid>
-				<Half><Kpi label="Overdue returns" value={over.length} color="danger" onPress={() => router.push("/overdue")} /></Half>
-				<Half><Kpi label="Pending deliveries" value={dels.length} onPress={() => router.push("/rentals")} /></Half>
-				<Half><Kpi label="Awaiting return" value={out.length} color="warning" onPress={() => router.push("/returns")} /></Half>
-				<Half><Kpi label="Pending bookings" value={fresh.length} onPress={() => router.push("/bookings")} /></Half>
-				<Half><Kpi label="New alterations" value={alts.filter((a) => a.alt.status === "pending").length} color="warning" onPress={() => router.push("/alterations")} /></Half>
-				<Half><Kpi label="Alterations in progress" value={alts.filter((a) => a.alt.status === "in_progress").length} onPress={() => router.push("/alterations")} /></Half>
-				<Half><Kpi label="Pending reminders" value={pend.length} color="success" onPress={() => router.push("/reminders")} /></Half>
-			</KpiGrid>
-			<Section title="Pending deliveries" right={<LinkText label="See all" onPress={() => router.push("/rentals")} />} />
-			<Stack>{dels.length ? dels.map((b) => <BookingCard key={b.id} booking={b} />) : <Empty text="No bookings are waiting for pickup" />}</Stack>
-			<Section title="Pending bookings" right={<LinkText label="See all" onPress={() => router.push("/bookings")} />} />
-			<Stack>{fresh.length ? fresh.map((b) => <BookingCard key={b.id} booking={b} />) : <Empty text="No pending bookings" />}</Stack>
-			<Section title="Pending reminders" right={<LinkText label="See all" onPress={() => router.push("/reminders")} />} />
-			<Stack>{pend.map((r) => <ListItem key={r.id} title={r.to} subtitle={titleCase(r.type) + " · " + r.booking} right={<Pill label={titleCase(r.channel)} color="statusBooked" />} onPress={() => router.push("/reminders")} />)}</Stack>
 		</>
 	);
 
 	return (
 		<>
-			<Screen title="Dashboard" root refreshOffset={topH}>
-				{/* The greeting and Overview / Your work switch are pinned above the pager (HomeTop); leave room for them. */}
-				<View style={{ height: Math.max(0, topH - spacing.s4) }} />
-				{view === "overview" ? overview : work}
+			<Screen title="Dashboard" root right={<HeaderAction icon="plus" label="New booking" onPress={() => router.push("/booking/new")} />}>
+				{overview}
 			</Screen>
 		</>
 	);
-}
-
-export default function DashboardPage() {
-	return <Dashboard view="overview" />;
 }

@@ -80,6 +80,7 @@ export default function FinancialYearsPage() {
 				fab={mayChange ? { label: "Add year", onPress: startAdd } : undefined}
 				list={{
 					data: sorted,
+					joined: true,
 					keyOf: (y) => y.id,
 					render: (y) => {
 						const [pl, pc] = PERIOD[periodOf(y)];

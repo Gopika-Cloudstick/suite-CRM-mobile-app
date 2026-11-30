@@ -4,6 +4,7 @@ import DateTimePicker, { type DateTimePickerEvent } from "@react-native-communit
 
 import { AppText } from "./AppText";
 import { Icon } from "./Icon";
+import { CalendarSheet } from "./CalendarSheet";
 import { Sheet } from "./Sheet";
 import { useTheme } from "@/common/theme/ThemeProvider";
 import { radius, sizes, spacing } from "@/common/theme/tokens";
@@ -165,7 +166,7 @@ export function DateField({ label, value, onChange, mode = "date", req, min, max
 	const onPick = (e: DateTimePickerEvent, d?: Date) => {
 		if (Platform.OS === "android") setOpen(false);
 		if (e.type === "dismissed" || !d) return;
-		onChange(mode === "time" ? `${pad(d.getHours())}:${pad(d.getMinutes())}` : `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`);
+		onChange(`${pad(d.getHours())}:${pad(d.getMinutes())}`);
 	};
 	const text = value ? (mode === "time" ? tfmt(value) : dfmt(value)) : mode === "time" ? "Select time" : "Select date";
 	return (
@@ -174,16 +175,11 @@ export function DateField({ label, value, onChange, mode = "date", req, min, max
 				<AppText color={value ? "text" : "muted"}>{text}</AppText>
 				<Icon name={mode === "time" ? "clock" : "calendar"} size={16} color={colors.muted} />
 			</Pressable>
-			{open ? (
-				<DateTimePicker
-					value={toDate(value, mode)}
-					mode={mode}
-					display={Platform.OS === "ios" ? (mode === "time" ? "spinner" : "inline") : "default"}
-					minimumDate={mode === "date" && min ? toDate(min, "date") : undefined}
-					maximumDate={mode === "date" && max ? toDate(max, "date") : undefined}
-					onChange={onPick}
-				/>
-			) : null}
+			{mode === "time" ? (
+				open ? <DateTimePicker value={toDate(value, "time")} mode="time" display={Platform.OS === "ios" ? "spinner" : "default"} onChange={onPick} /> : null
+			) : (
+				<CalendarSheet visible={open} title={label} value={value} min={min} max={max} req={req} onPick={onChange} onClose={() => setOpen(false)} />
+			)}
 		</FieldShell>
 	);
 }

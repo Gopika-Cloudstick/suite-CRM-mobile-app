@@ -1,30 +1,35 @@
 import { useState } from "react";
-import { Linking, View } from "react-native";
+import { Linking, Pressable, View } from "react-native";
+import { useLocalSearchParams } from "expo-router";
 
 import { Screen } from "@/common/components/layout/Screen";
 import { AppText } from "@/common/components/ui/AppText";
-import { Badge, Pill } from "@/common/components/ui/Badge";
-import { Button } from "@/common/components/ui/Button";
-import { Card } from "@/common/components/ui/Card";
-import { ChipRow } from "@/common/components/ui/Chips";
+import { Badge } from "@/common/components/ui/Badge";
+import { Icon } from "@/common/components/ui/Icon";
+import { FindRow, SearchFilter } from "@/common/components/ui/FindList";
+import { useTheme } from "@/common/theme/ThemeProvider";
 import { Empty } from "@/common/components/ui/Empty";
-import { Row } from "@/common/components/ui/Rows";
 import { useBookings, useCfg, useCustomers, useScopedReminders } from "@/common/hooks/useLookups";
 import { dfmt, titleCase } from "@/common/utils/format";
 import { toast } from "@/common/utils/toast";
 import { useAppDispatch } from "@/store/hooks";
 import { setReminderStatus } from "../store/reminderSlice";
+import { ReminderFilterSheet, reminderFilterCount, type ReminderFilters } from "../components/ReminderFilterSheet";
 
 export default function RemindersPage() {
+	const { colors } = useTheme();
 	const dispatch = useAppDispatch();
 	const cfg = useCfg();
 	const bookings = useBookings();
 	const customers = useCustomers();
 	const reminders = useScopedReminders();
-	const [status, setStatus] = useState("");
-	const [type, setType] = useState("");
+	const params = useLocalSearchParams<{ status?: string }>();
+	const [filters, setFilters] = useState<ReminderFilters>({ status: ["pending", "sent", "skipped", "failed"].includes(params.status ?? "") ? params.status! : "", type: "" });
+	const [sheet, setSheet] = useState(false);
+	const n = reminderFilterCount(filters);
 
-	const rows = reminders.filter((r) => (!status || r.status === status) && (!type || r.type === type));
+	const [q, setQ] = useState("");
+	const rows = reminders.filter((r) => (!filters.status || r.status === filters.status) && (!filters.type || r.type === filters.type) && (r.booking + r.to + r.msg + r.type).toLowerCase().includes(q.trim().toLowerCase()));
 
 	const send = (id: string, booking: string, msg: string) => {
 		const b = bookings.find((x) => x.id === booking);
@@ -35,35 +40,35 @@ export default function RemindersPage() {
 	};
 
 	return (
+		<>
 		<Screen
 			title="Reminders"
 			list={{
 				data: rows,
 				keyOf: (r) => r.id,
+				joined: true,
 				render: (r) => (
-					<Card style={{ marginTop: 0, gap: 8 }}>
-						<Row gap={8}>
-							<AppText weight="bold" style={{ flex: 1 }}>{titleCase(r.type)}</AppText>
-							<Pill label={titleCase(r.channel)} color="statusBooked" />
-							<Badge status={r.status} />
-						</Row>
-						<AppText size="sm" color="muted">{r.booking} · {r.to} · {dfmt(r.on)}</AppText>
-						<AppText size="sm">{r.msg}</AppText>
-						{r.status === "pending" || r.status === "failed" ? (
-							<Row>
-								<Button label="Send on WhatsApp" icon="chat" size="sm" flex={1} onPress={() => send(r.id, r.booking, r.msg)} />
-								<Button label="Skip" variant="ghost" size="sm" flex={1} onPress={() => dispatch(setReminderStatus({ id: r.id, status: "skipped" }))} />
-							</Row>
-						) : null}
-					</Card>
+					<FindRow
+						icon={r.type.includes("return") ? "swap" : r.type.includes("overdue") ? "alert" : "bell"}
+						title={titleCase(r.type)}
+						sub={<AppText size="sm" color="muted" numberOfLines={2}>{r.booking} · {r.to} · {r.msg}</AppText>}
+						value={dfmt(r.on)}
+						valueSub={<Badge status={r.status} />}
+						right={r.status === "pending" || r.status === "failed" ? (
+							<View style={{ flexDirection: "row", gap: 2 }}>
+								<Pressable accessibilityRole="button" accessibilityLabel="Send on WhatsApp" hitSlop={6} onPress={() => send(r.id, r.booking, r.msg)} style={{ width: 32, height: 32, alignItems: "center", justifyContent: "center" }}><Icon name="chat" size={16} color={colors.text} /></Pressable>
+								<Pressable accessibilityRole="button" accessibilityLabel="Skip" hitSlop={6} onPress={() => dispatch(setReminderStatus({ id: r.id, status: "skipped" }))} style={{ width: 32, height: 32, alignItems: "center", justifyContent: "center" }}><Icon name="x" size={16} color={colors.muted} /></Pressable>
+							</View>
+						) : undefined}
+						chevron={false}
+					/>
 				),
 				empty: <Empty text="No reminders found" />
 			}}
 		>
-			<View style={{ gap: 8, marginBottom: 12 }}>
-				<ChipRow value={status} onChange={setStatus} options={[["", "All statuses"], ["pending", "Pending"], ["sent", "Sent"], ["skipped", "Skipped"], ["failed", "Failed"]]} />
-				<ChipRow value={type} onChange={setType} options={[["", "All types"], ["pickup", "Pickup"], ["return_due", "Return due"], ["overdue", "Overdue"], ["follow_up", "Follow up"]]} />
-			</View>
+			<SearchFilter value={q} onChange={setQ} placeholder="Search booking, name or message" onFilter={() => setSheet(true)} active={n > 0} />
 		</Screen>
+		<ReminderFilterSheet visible={sheet} value={filters} onClose={() => setSheet(false)} onApply={setFilters} />
+		</>
 	);
 }

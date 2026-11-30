@@ -1,8 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
-import { KeyboardAvoidingView, Modal, PanResponder, Platform, Pressable, View, useWindowDimensions } from "react-native";
+import { Keyboard, KeyboardAvoidingView, Modal, Platform, Pressable, View, useWindowDimensions } from "react-native";
 import { GestureDetector, GestureHandlerRootView, ScrollView, usePanGesture, type NativeGesture } from "react-native-gesture-handler";
-import type { GestureResponderEvent, PanResponderGestureState } from "react-native";
 import Animated, { Easing, interpolate, useAnimatedStyle, useSharedValue, withSpring, withTiming } from "react-native-reanimated";
 import type { SharedValue } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
@@ -27,6 +26,9 @@ const OPEN_MS = 320;
 const CLOSE_MS = 240;
 const OPEN_EASING = Easing.bezier(0.22, 1, 0.36, 1);
 const CLOSE_EASING = Easing.bezier(0.4, 0, 1, 1);
+// After a fling the sheet keeps the speed the finger left it at and only slows down, so there is no hitch at release.
+const FLING_EASING = Easing.out(Easing.quad);
+const MIN_CLOSE_MS = 140;
 
 // A drag of this much (or this fast) closes the sheet; anything less springs back.
 const CLOSE_DISTANCE = 90;
@@ -34,20 +36,6 @@ const CLOSE_VELOCITY = 0.8;
 
 function settle(ty: SharedValue<number>) {
 	ty.set(withSpring(0, { damping: 28, stiffness: 320, mass: 0.9 }));
-}
-
-// The drag on the handle and title: down moves the sheet with the finger, up only gives a light rubber band.
-function makeHeaderResponder(onCloseRef: { current: () => void }, ty: SharedValue<number>) {
-	return PanResponder.create({
-		onMoveShouldSetPanResponder: (_e: GestureResponderEvent, g: PanResponderGestureState) => Math.abs(g.dy) > 4 && Math.abs(g.dy) > Math.abs(g.dx),
-		onPanResponderMove: (_e, g) => ty.set(g.dy >= 0 ? g.dy : Math.max(g.dy / 6, -14)),
-		onPanResponderRelease: (_e, g) => {
-			if (g.dy > CLOSE_DISTANCE || g.vy > CLOSE_VELOCITY) onCloseRef.current();
-			else settle(ty);
-		},
-		onPanResponderTerminate: () => settle(ty),
-		onPanResponderTerminationRequest: () => false,
-	});
 }
 
 // One native modal that never animates by itself (animationType none). All motion is ours, on the UI thread,
@@ -76,8 +64,8 @@ export function Sheet({ visible, title, onClose, children, footer }: Props) {
 	useEffect(() => {
 		onCloseRef.current = onClose;
 	});
-	// eslint-disable-next-line react-hooks/refs
-	const [headerResponder] = useState(() => makeHeaderResponder(onCloseRef, ty));
+	const panelH = useSharedValue(0); // measured height of the panel; the dim layer fades over exactly this distance
+	const flingV = useSharedValue(0); // speed (px/ms) of the swipe that closed the sheet, 0 when closed by a tap
 
 	// Pulling the content down while it is at the top closes the sheet. The scroll view is a native
 	// view that claims vertical touches before any JS responder can, so this is a Gesture Handler pan
@@ -88,9 +76,24 @@ export function Sheet({ visible, title, onClose, children, footer }: Props) {
 	const scrollTop = useSharedValue(1); // 1 while the content is scrolled to its very top
 	const startedAtTop = useSharedValue(1);
 	const finishDrag = (dy: number, vy: number) => {
-		if (dy > CLOSE_DISTANCE || vy > CLOSE_VELOCITY) onCloseRef.current();
-		else settle(ty);
+		if (dy > CLOSE_DISTANCE || vy > CLOSE_VELOCITY) {
+			flingV.set(Math.max(vy, 0));
+			onCloseRef.current();
+		} else settle(ty);
 	};
+	// The handle and title drag the same way: on the UI thread, straight into the panel offset. Down follows the finger, up only rubber-bands.
+	const headerPan = usePanGesture({
+		activeOffsetY: [-6, 6],
+		failOffsetX: [-24, 24],
+		onUpdate: (e) => {
+			"worklet";
+			ty.set(e.translationY >= 0 ? e.translationY : Math.max(e.translationY / 6, -14));
+		},
+		onDeactivate: (e) => {
+			"worklet";
+			scheduleOnRN(finishDrag, e.translationY, e.velocityY / 1000);
+		},
+	});
 	const bodyPan = usePanGesture({
 		activeOffsetY: 8, // only downward drags activate it; upward drags are plain scrolling
 		failOffsetX: [-24, 24],
@@ -127,8 +130,16 @@ export function Sheet({ visible, title, onClose, children, footer }: Props) {
 			ty.set(winH); // start fully below the screen, then slide in, so the first paint is never mid-way
 			ty.set(withTiming(0, { duration: OPEN_MS, easing: OPEN_EASING }));
 		} else {
-			ty.set(withTiming(winH, { duration: CLOSE_MS, easing: CLOSE_EASING }));
-			closeTimer.current = setTimeout(() => setMounted(false), CLOSE_MS + 30);
+			Keyboard.dismiss();
+			// Slide only as far as the panel is tall, for a time that matches the distance left and the speed of the swipe.
+			const target = panelH.get() || winH;
+			const remaining = Math.max(target - ty.get(), 0);
+			const v = flingV.get();
+			flingV.set(0);
+			const fling = v > 0.3;
+			const duration = fling ? Math.min(Math.max((2 * remaining) / v, MIN_CLOSE_MS), CLOSE_MS + 60) : Math.max(CLOSE_MS * Math.min(remaining / target, 1), MIN_CLOSE_MS);
+			ty.set(withTiming(target, { duration, easing: fling ? FLING_EASING : CLOSE_EASING }));
+			closeTimer.current = setTimeout(() => setMounted(false), duration + 30);
 		}
 		return () => {
 			if (closeTimer.current) clearTimeout(closeTimer.current);
@@ -136,7 +147,7 @@ export function Sheet({ visible, title, onClose, children, footer }: Props) {
 		// eslint-disable-next-line react-hooks/exhaustive-deps
 	}, [visible]);
 
-	const scrimStyle = useAnimatedStyle(() => ({ opacity: interpolate(ty.get(), [0, winH], [1, 0], "clamp") }));
+	const scrimStyle = useAnimatedStyle(() => ({ opacity: interpolate(ty.get(), [0, panelH.get() || winH], [1, 0], "clamp") }));
 	const panelStyle = useAnimatedStyle(() => ({ transform: [{ translateY: ty.get() }] }));
 
 	if (!mounted) return null;
@@ -148,12 +159,14 @@ export function Sheet({ visible, title, onClose, children, footer }: Props) {
 					<Animated.View pointerEvents="none" style={[{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0, backgroundColor: colors.scrim }, scrimStyle]} />
 					<Pressable accessibilityLabel="Close" onPress={onClose} style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0 }} />
 					<Animated.View
+						onLayout={(e) => panelH.set(e.nativeEvent.layout.height)}
 						style={[
 							{ maxHeight, backgroundColor: colors.surface, borderTopLeftRadius: radius.sheet, borderTopRightRadius: radius.sheet, paddingBottom: Math.max(insets.bottom, 18), overflow: "hidden" },
 							panelStyle,
 						]}
 					>
-						<View {...headerResponder.panHandlers}>
+						<GestureDetector gesture={headerPan}>
+						<View collapsable={false}>
 							<View style={{ width: 40, height: 4, borderRadius: 2, backgroundColor: colors.border, alignSelf: "center", marginTop: 10, marginBottom: 4 }} />
 							<View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", paddingLeft: spacing.screenX, paddingRight: 4 }}>
 								<AppText size="lg" weight="bold" style={{ flex: 1 }} numberOfLines={1}>{shown.title}</AppText>
@@ -162,6 +175,7 @@ export function Sheet({ visible, title, onClose, children, footer }: Props) {
 								</Pressable>
 							</View>
 						</View>
+						</GestureDetector>
 						<GestureDetector gesture={bodyPan}>
 							<View style={{ flexShrink: 1 }}>
 								<ScrollView

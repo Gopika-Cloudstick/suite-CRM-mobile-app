@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { STATUS } from "@/common/utils/status";
 
 import { Button } from "@/common/components/ui/Button";
 import { DateField, SelectField, TextField } from "@/common/components/ui/Fields";
@@ -13,7 +14,7 @@ import { createTransfers } from "@/modules/transfers/store/transferThunks";
 import { useAppDispatch, useAppSelector } from "@/store/hooks";
 import { addAccessory, addCategory, markDamaged, setFilters, startRepair, updateAccessory, updateCategory } from "../store/inventorySlice";
 import type { AccessoryItem, Category, Garment, GarmentFilters } from "../types/inventory.types";
-import { MOVEMENT_TYPES, movementLabel } from "../utils/inventoryStats";
+import { GSTAT, MOVEMENT_TYPES, movementLabel } from "../utils/inventoryStats";
 import { PhotoField } from "./GarmentVisuals";
 
 interface SheetProps {
@@ -21,14 +22,15 @@ interface SheetProps {
 	onClose: () => void;
 }
 
-export function GarmentFiltersSheet({ visible, onClose }: SheetProps) {
+export function GarmentFiltersSheet({ visible, onClose, status = "all", onStatus }: SheetProps & { status?: string; onStatus?: (s: string) => void }) {
 	const dispatch = useAppDispatch();
 	const scope = useScope();
 	const categories = useAppSelector((s) => s.inventory.categories);
 	const branches = useAppSelector((s) => s.branches.branches);
 	const value = useAppSelector((s) => s.inventory.filters);
 	const [f, setF] = useState<GarmentFilters>(value);
-	useOnOpen(visible, () => { setF(value); });
+	const [st, setSt] = useState(status);
+	useOnOpen(visible, () => { setF(value); setSt(status); });
 	return (
 		<Sheet
 			visible={visible}
@@ -36,11 +38,12 @@ export function GarmentFiltersSheet({ visible, onClose }: SheetProps) {
 			onClose={onClose}
 			footer={
 				<Row>
-					<Flex><Button label="Clear" variant="ghost" block onPress={() => { dispatch(setFilters({ size: "", color: "", cat: "", branch: "" })); onClose(); }} /></Flex>
-					<Flex><Button label="Apply" block onPress={() => { dispatch(setFilters(f)); onClose(); }} /></Flex>
+					<Flex><Button label="Clear" variant="ghost" block onPress={() => { dispatch(setFilters({ size: "", color: "", cat: "", branch: "" })); onStatus?.("all"); onClose(); }} /></Flex>
+					<Flex><Button label="Apply" block onPress={() => { dispatch(setFilters(f)); onStatus?.(st); onClose(); }} /></Flex>
 				</Row>
 			}
 		>
+			{onStatus ? <SelectField label="Status" value={st === "all" ? "" : st} onChange={(v) => setSt(v || "all")} options={GSTAT.map((k) => [k, STATUS[k][0]] as [string, string])} placeholder="All statuses" /> : null}
 			{scope.all ? <SelectField label="Branch" value={f.branch} onChange={(v) => setF({ ...f, branch: v })} options={branches.map((b) => [b.id, b.name])} placeholder="All branches" /> : null}
 			<SelectField label="Category" value={f.cat} onChange={(v) => setF({ ...f, cat: v })} options={categories.map((c) => [c.name, c.name])} placeholder="All categories" />
 			<TextField label="Size" value={f.size} onChange={(v) => setF({ ...f, size: v })} />

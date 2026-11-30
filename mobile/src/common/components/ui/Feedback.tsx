@@ -42,7 +42,7 @@ export function Note({ color, icon, title, text, action, onPress, chevron, flush
 	const body = (
 		<View style={{ flexDirection: "row", alignItems: action ? "flex-start" : "center", gap: 12, padding: 14, paddingLeft: 16, borderRadius: radius.lg, backgroundColor: colors[color] + "1a", borderWidth: 1, borderColor: colors[color] + "4d", marginBottom: flush ? 0 : spacing.s3 }}>
 			<View style={{ width: 40, height: 40, borderRadius: 20, alignItems: "center", justifyContent: "center", backgroundColor: colors[color] + "29" }}>
-				<Icon name={icon} size={20} color={colors[color]} />
+				<Icon name={icon} size={18} color={colors[color]} />
 			</View>
 			<View style={{ flex: 1, minWidth: 0, gap: 2 }}>
 				<AppText weight="bold" style={{ color: colors[color] }}>{title}</AppText>

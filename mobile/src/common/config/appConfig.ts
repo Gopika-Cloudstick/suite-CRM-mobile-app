@@ -1,5 +1,7 @@
-// Demo build: fixed "today" mirrors TODAY in the design
-export const TODAY = "2026-11-23";
+// Today's date on the device, as YYYY-MM-DD (the shop's own day, not UTC).
+const d = new Date();
+const two = (n: number) => String(n).padStart(2, "0");
+export const TODAY = `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`;
 
 export const PAY_MODES: [string, string][] = [
 	["cash", "Cash"],

@@ -5,7 +5,6 @@ import { router } from "expo-router";
 import { Screen } from "@/common/components/layout/Screen";
 import { useTabSwipe } from "@/common/hooks/useTabSwipe";
 import { AppText } from "@/common/components/ui/AppText";
-import { Badge, Pill } from "@/common/components/ui/Badge";
 import { Button } from "@/common/components/ui/Button";
 import { Card } from "@/common/components/ui/Card";
 import { ChipRow, Segmented } from "@/common/components/ui/Chips";
@@ -13,7 +12,10 @@ import { Empty } from "@/common/components/ui/Empty";
 import { SwitchRow } from "@/common/components/ui/Fields";
 import { ConfirmSheet } from "@/common/components/ui/ReasonSheet";
 import { Half, Kpi, KpiGrid, ListItem } from "@/common/components/ui/Rows";
+import { FindRow, GroupHead, SearchFilter } from "@/common/components/ui/FindList";
 import { SearchBox } from "@/common/components/ui/SearchBox";
+import { Pill } from "@/common/components/ui/Badge";
+import type { ColorName } from "@/common/theme/tokens";
 import { Kv } from "@/common/components/ui/Kv";
 import { useAllBookings, useBranch, useCan, useInScope, useScope, useScopedGarments } from "@/common/hooks/useLookups";
 import { useTheme } from "@/common/theme/ThemeProvider";
@@ -26,7 +28,7 @@ import { GarmentFormSheet } from "../components/GarmentFormSheet";
 import { GarmentThumb } from "../components/GarmentVisuals";
 import { deleteAccessory, deleteCategory, setAccessoryActive, setCategoryActive } from "../store/inventorySlice";
 import type { AccessoryItem, Category } from "../types/inventory.types";
-import { daysUnused, GSTAT, gradeLabel, lastRented, movementLabel, stockSummary } from "../utils/inventoryStats";
+import { daysUnused, GSTAT, lastRented, movementLabel, stockSummary } from "../utils/inventoryStats";
 
 const HEADS = ["Avail.", "Booked", "Ready", "Deliv.", "Ret.", "Insp.", "Alt.", "Dmg.", "Retd."];
 
@@ -48,7 +50,6 @@ export default function InventoryPage() {
 	const [tab, setTab] = useState("garments");
 	const swipe = useTabSwipe(["garments", "summary", "movements", "usage", "setup"], tab, setTab);
 	const [status, setStatus] = useState("all");
-	const [cat, setCat] = useState("");
 	const [q, setQ] = useState("");
 	const [mq, setMq] = useState("");
 	const [mf, setMf] = useState<MovementFilters>(blankMovementFilters);
@@ -72,9 +73,7 @@ export default function InventoryPage() {
 		(!filters.color || g.color.toLowerCase().includes(filters.color.toLowerCase())) &&
 		(!filters.cat || g.cat === filters.cat)
 	);
-	const rows = base.filter((g) => (status === "all" || g.status === status) && (!cat || g.cat === cat));
-	const catNames = [...new Set([...categories.map((c) => c.name), ...base.map((g) => g.cat)])].sort((a, b) => a.localeCompare(b));
-	const catCount = (name: string) => base.filter((g) => g.cat === name && (status === "all" || g.status === status)).length;
+	const rows = base.filter((g) => (status === "all" || g.status === status));
 
 	// A barcode typed or scanned opens that garment straight away.
 	const openByCode = () => {
@@ -120,36 +119,39 @@ export default function InventoryPage() {
 	const garmentHeader = (
 		<>
 			{header}
-			<View style={{ flexDirection: "row", gap: 8, marginBottom: 12 }}>
-				<SearchBox flat value={q} onChangeText={setQ} placeholder="Name, barcode or brand" />
-				<Button icon="filter" variant={gfCount ? "solid" : "ghost"} square accessibilityLabel={gfCount ? `Filters (${gfCount})` : "Filters"} onPress={() => setSheet("filter")} />
-			</View>
+			<SearchFilter value={q} onChange={setQ} placeholder="Search garment, code or brand" onFilter={() => setSheet("filter")} active={gfCount > 0 || status !== "all"} />
 			{/^[A-Za-z]{2,}-\d+$/.test(q.trim()) && allGarments.some((x) => x.bc.toLowerCase() === q.trim().toLowerCase() && inBranch(x.branch)) ? (
 				<View style={{ marginBottom: 12 }}><Button label={"Open " + q.trim().toUpperCase()} icon="scan" variant="tonal" block onPress={openByCode} /></View>
 			) : null}
-			<View style={{ marginBottom: 4 }}>
-				<ChipRow value={cat} onChange={(k) => setCat(k === cat ? "" : k)} options={[["", "All", base.filter((g) => status === "all" || g.status === status).length], ...catNames.map((n) => [n, n, catCount(n)] as [string, string, number])]} />
-			</View>
-			<View style={{ marginBottom: 12 }}>
-				<ChipRow value={status} onChange={setStatus} options={[["all", "All"], ...GSTAT.map((k) => [k, STATUS[k][0]] as [string, string])]} />
-			</View>
 		</>
 	);
 
-	const rowOf = (g: (typeof rows)[number]) => (
-		<ListItem
-			leading={<GarmentThumb image={g.image} hex={g.hex} />}
-			title={g.name}
-			subtitle={g.bc}
-			lines={[
-				`${g.cat} · ${g.brand || "-"} · ${g.size || "-"} · ${g.color || "-"}`,
-				`${nameOf(g.branch)}${g.home ? " (on loan)" : ""} · ${gradeLabel(g.grade)}`,
-				`Cost ${money(g.cost)}${g.bought ? " · Bought " + dfmt(g.bought) : ""}`
-			]}
-			right={<>{g.active ? <Badge status={g.status} /> : <Pill label="Removed" color="statusRetired" />}<AppText size="sm" weight="bold">{money(g.rent)}</AppText><AppText size="sm" color="muted">{plural(g.rents, "rental")}</AppText></>}
-			onPress={() => router.push({ pathname: "/garment/[id]", params: { id: g.id } })}
-		/>
-	);
+	// Garments grouped under their status, in the order that matters first.
+	const groupedRows = useMemo(() => {
+		const out: { key: string; head?: string; n?: number; tone?: ColorName; first?: boolean; g?: (typeof rows)[number] }[] = [];
+		GSTAT.forEach((st) => {
+			const gr = rows.filter((g) => g.status === st);
+			if (!gr.length) return;
+			out.push({ key: "h-" + st, head: STATUS[st][0], n: gr.length, tone: STATUS[st][1], first: out.length === 0 });
+			gr.forEach((g) => out.push({ key: g.id, g }));
+		});
+		return out;
+	}, [rows]);
+
+	const rowOf = (r: (typeof groupedRows)[number]) => {
+		if (r.head) return <GroupHead title={r.head} count={r.n} tone={r.tone} first={r.first} />;
+		const g = r.g!;
+		return (
+			<FindRow
+				lead={<GarmentThumb image={g.image} hex={g.hex} size={36} />}
+				title={g.name}
+				sub={`${g.bc} · ${g.cat} · ${g.size || "-"}${g.active ? "" : " · Removed"}`}
+				value={money(g.rent)}
+				valueSub={plural(g.rents, "rental")}
+				onPress={() => router.push({ pathname: "/garment/[id]", params: { id: g.id } })}
+			/>
+		);
+	};
 
 	return (
 		<>
@@ -157,7 +159,7 @@ export default function InventoryPage() {
 				<Screen swipe={swipe}
 					title="Inventory"
 					fab={mayChange ? { label: "Add stock", onPress: () => setSheet("stock") } : undefined}
-					list={{ data: rows, keyOf: (g) => g.id, render: rowOf, empty: <Empty text="No garments found" /> }}
+					list={{ data: groupedRows, keyOf: (r) => r.key, joined: true, isHead: (r) => !!r.head, render: rowOf, empty: <Empty text="No garments found" /> }}
 				>
 					{garmentHeader}
 				</Screen>
@@ -285,7 +287,7 @@ export default function InventoryPage() {
 					) : null}
 				</Screen>
 			)}
-			<GarmentFiltersSheet visible={sheet === "filter"} onClose={close} />
+			<GarmentFiltersSheet visible={sheet === "filter"} onClose={close} status={status} onStatus={setStatus} />
 			<MovementFiltersSheet visible={sheet === "mfilter"} onClose={close} value={mf} onApply={setMf} />
 			<GarmentFormSheet visible={sheet === "stock"} onClose={close} />
 			<CategorySheet visible={sheet === "category"} category={editCat} onClose={close} />

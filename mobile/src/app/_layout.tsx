@@ -10,17 +10,17 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 import { ThemeProvider, useTheme } from "@/common/theme/ThemeProvider";
 import { useAppSelector } from "@/store/hooks";
 import { store } from "@/store";
-import { restoreAccounts } from "@/store/persist";
+import { restoreServerSession } from "@/common/api/auth";
 
 function Navigator() {
-	const { colors } = useTheme();
+	const { colors, dark } = useTheme();
 	const signedIn = useAppSelector((s) => s.settings.signedIn);
 	// The window shows behind the Android navigation bar: match the login panel, then the app background.
-	const windowColor = signedIn ? colors.bg : colors.surface;
+	const windowColor = colors.bg;
 	useEffect(() => { SystemUI.setBackgroundColorAsync(windowColor).catch(() => {}); }, [windowColor]);
 	return (
 		<View style={{ flex: 1, backgroundColor: windowColor }}>
-			<StatusBar style="light" />
+			<StatusBar style={dark ? "light" : "dark"} />
 			<Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.bg } }}>
 				<Stack.Protected guard={!signedIn}>
 					<Stack.Screen name="login" options={{ animation: "fade" }} />
@@ -38,7 +38,7 @@ export default function RootLayout() {
 	// checks the latest password (never the built-in demo one).
 	const [ready, setReady] = useState(false);
 	useEffect(() => {
-		restoreAccounts().finally(() => setReady(true));
+		restoreServerSession().finally(() => setReady(true));
 	}, []);
 	if (!ready) return <View style={{ flex: 1, backgroundColor: "#1c2541" }} />;
 	return (

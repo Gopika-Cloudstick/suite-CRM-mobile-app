@@ -13,6 +13,10 @@ const customerSlice = createSlice({
 	name: "customers",
 	initialState,
 	reducers: {
+		// The customers as the server has them.
+		customersLoaded(state, action: PayloadAction<Customer[]>) {
+			state.customers = action.payload;
+		},
 		addCustomer(state, action: PayloadAction<Customer>) {
 			state.customers.push(action.payload);
 		},
@@ -32,5 +36,5 @@ const customerSlice = createSlice({
 	}
 });
 
-export const { addCustomer, updateCustomer, removeCustomer, addNote, removeNote } = customerSlice.actions;
+export const { addCustomer, updateCustomer, removeCustomer, addNote, removeNote , customersLoaded } = customerSlice.actions;
 export default customerSlice.reducer;

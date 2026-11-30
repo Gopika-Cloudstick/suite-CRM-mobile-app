@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { customerSaveOnServer } from "@/common/api/writes";
 import { Alert, Linking } from "react-native";
 import * as ImagePicker from "expo-image-picker";
 import * as DocumentPicker from "expo-document-picker";
@@ -89,10 +90,14 @@ export function CustomerFormSheet({ visible, customer, sale, onClose }: Props) {
 		if (!sale && !doc) return toast("Attach the ID proof document");
 		const idType = kind === "Other" ? custom.trim() : kind;
 		const clean = { ...f, name: toTitleCase(f.name.trim()), email: f.email.trim(), city: toTitleCase(f.city.trim()), address: f.address.trim(), idType: sale ? "" : idType, idNo: sale ? "" : f.idNo.trim(), idDoc: sale ? undefined : doc };
-		if (customer) dispatch(updateCustomer({ ...customer, ...clean, branch: branchId }));
-		else dispatch(addCustomer({ id: "c" + (total + 1), code: "UC-C" + String(total + 1).padStart(4, "0"), type: sale ? "sale" : "rental", branch: branchId, since: TODAY, createdBy: cfg.user, notes: [], ...clean }));
+		// The server decides the customer's number and code; the list is reloaded from it once it has saved.
+		const c: Customer = customer
+			? { ...customer, ...clean, branch: branchId }
+			: { id: "new", code: "", type: sale ? "sale" : "rental", branch: branchId, since: TODAY, createdBy: cfg.user, notes: [], ...clean };
+		if (customer) dispatch(updateCustomer(c));
+		else dispatch(addCustomer({ ...c, id: "c" + (total + 1), code: "..." }));
+		customerSaveOnServer(c, !customer);
 		onClose();
-		toast("Customer saved");
 	};
 
 	return (

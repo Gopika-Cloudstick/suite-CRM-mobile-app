@@ -1,28 +1,29 @@
 import { useMemo, useState } from "react";
 import { View } from "react-native";
-import { router } from "expo-router";
+import { router, useLocalSearchParams } from "expo-router";
 
 import { Screen } from "@/common/components/layout/Screen";
-import { AppText } from "@/common/components/ui/AppText";
-import { Button } from "@/common/components/ui/Button";
-import { ChipRow } from "@/common/components/ui/Chips";
+import { GroupHead, SearchFilter } from "@/common/components/ui/FindList";
 import { Empty } from "@/common/components/ui/Empty";
+import { HeaderAction } from "@/common/components/ui/HeaderAction";
 import { Icon } from "@/common/components/ui/Icon";
-import { SearchBox } from "@/common/components/ui/SearchBox";
 import { useBookings, useCan, useCfg, useCustomers } from "@/common/hooks/useLookups";
 import { useTheme } from "@/common/theme/ThemeProvider";
-import { addDays, dshort } from "@/common/utils/format";
-import { TODAY } from "@/common/config/appConfig";
+import type { ColorName } from "@/common/theme/tokens";
 import { useAppDispatch, useAppSelector } from "@/store/hooks";
-import { BookingCard } from "../components/BookingCard";
+import { BookingRow } from "../components/BookingRow";
+import { statusOf } from "@/common/utils/status";
 import { BookingFiltersSheet } from "../components/BookingFiltersSheet";
 import { setFilters } from "../store/bookingSlice";
 import type { Booking } from "../types/booking.types";
-import { BUCKETS, bkBucket, isOverdue, payStatus } from "../utils/bookingMath";
+import { isOverdue, payStatus } from "../utils/bookingMath";
 
 const bkNo = (b: Booking) => parseInt(b.id.replace(/\D/g, ""), 10) || 0;
 
-type Row = { key: string; kind: "head"; label: string; sub: string } | { key: string; kind: "card"; booking: Booking };
+type Row = { key: string; kind: "head"; label: string; sub: string; tone?: ColorName } | { key: string; kind: "card"; booking: Booking };
+
+// Group order of the Find design: what needs attention first.
+const GROUPS = ["overdue", "ready_to_deliver", "booked", "delivered", "returned", "cancelled"];
 
 export default function BookingsPage() {
 	const { colors } = useTheme();
@@ -32,11 +33,19 @@ export default function BookingsPage() {
 	const customers = useCustomers();
 	const can = useCan();
 	const filters = useAppSelector((s) => s.bookings.filters);
-	const [status, setStatus] = useState("all");
+	// The dashboard opens this page with ?status=booked; k changes on every tap so the same card re-applies its filter.
+	const params = useLocalSearchParams<{ status?: string; k?: string }>();
+	const STATUSES = ["booked", "ready_to_deliver", "delivered", "returned", "cancelled", "overdue"];
+	const [status, setStatus] = useState(params.status && STATUSES.includes(params.status) ? params.status : "all");
 	const [query, setQuery] = useState("");
+	const [applied, setApplied] = useState(params.k);
+	if (params.k !== applied) {
+		setApplied(params.k);
+		setQuery("");
+		if (params.status && STATUSES.includes(params.status)) setStatus(params.status);
+	}
 	const [open, setOpen] = useState(false);
 
-	const count = (fn: (b: Booking) => boolean) => bookings.filter(fn).length;
 	const filterCount = [filters.pay, filters.staff, filters.branch, filters.from, filters.to, filters.bulk, filters.overdue, filters.pending, filters.sort !== "day"].filter(Boolean).length;
 
 	const rows = useMemo<Row[]>(() => {
@@ -57,7 +66,7 @@ export default function BookingsPage() {
 		if (filters.from) list = list.filter((b) => dayOf(b) !== "" && dayOf(b) >= filters.from);
 		if (filters.to) list = list.filter((b) => dayOf(b) !== "" && dayOf(b) <= filters.to);
 		const sorts: Record<string, (a: Booking, b: Booking) => number> = {
-			day: (a, b) => BUCKETS.indexOf(bkBucket(a)) - BUCKETS.indexOf(bkBucket(b)) || a.pickup.localeCompare(b.pickup),
+			day: (a, b) => a.pickup.localeCompare(b.pickup),
 			newest: (a, b) => b.booked.localeCompare(a.booked) || bkNo(b) - bkNo(a),
 			oldest: (a, b) => a.booked.localeCompare(b.booked) || bkNo(a) - bkNo(b),
 			pickup_asc: (a, b) => a.pickup.localeCompare(b.pickup),
@@ -72,34 +81,18 @@ export default function BookingsPage() {
 		list = [...list].sort(sorts[filters.sort]);
 		if (filters.sort !== "day") return list.map((b) => ({ key: b.id, kind: "card", booking: b }));
 		const out: Row[] = [];
-		BUCKETS.forEach((g) => {
-			const gr = list.filter((b) => bkBucket(b) === g);
+		const keyOf = (b: Booking) => (isOverdue(b, cfg) ? "overdue" : b.status);
+		GROUPS.forEach((g) => {
+			const gr = list.filter((b) => keyOf(b) === g);
 			if (!gr.length) return;
-			out.push({ key: "h-" + g, kind: "head", label: g, sub: g === "Today" || g === "Tomorrow" ? dshort(g === "Today" ? TODAY : addDays(TODAY, 1)) : "" });
+			out.push({ key: "h-" + g, kind: "head", label: statusOf(g)[0], sub: String(gr.length), tone: statusOf(g)[1] });
 			gr.forEach((b) => out.push({ key: b.id, kind: "card", booking: b }));
 		});
 		return out;
 	}, [bookings, customers, status, query, filters, cfg]);
 
 	const pinned = (
-		<View>
-			<View style={{ flexDirection: "row", gap: 8, marginBottom: 10 }}>
-				<SearchBox flat value={query} onChangeText={setQuery} placeholder="Booking, invoice, name or mobile" />
-				<View>
-					<Button icon="filter" variant="ghost" square accessibilityLabel="Filters" onPress={() => setOpen(true)} />
-					{filterCount ? (
-						<View style={{ position: "absolute", top: -4, right: -4, minWidth: 18, height: 18, borderRadius: 9, backgroundColor: colors.danger, alignItems: "center", justifyContent: "center" }}>
-							<AppText size="xs" weight="bold" style={{ color: colors.white }}>{filterCount}</AppText>
-						</View>
-					) : null}
-				</View>
-			</View>
-			<ChipRow
-				value={status}
-				onChange={setStatus}
-				options={[["all", "All", bookings.length], ["booked", "Booked", count((b) => b.status === "booked")], ["ready_to_deliver", "Ready to deliver", count((b) => b.status === "ready_to_deliver")], ["delivered", "Delivered", count((b) => b.status === "delivered")], ["returned", "Returned", count((b) => b.status === "returned")], ["cancelled", "Cancelled", count((b) => b.status === "cancelled")], ["overdue", "Overdue", count((b) => isOverdue(b, cfg))]]}
-			/>
-		</View>
+		<SearchFilter value={query} onChange={setQuery} placeholder="Search name, code or garment" onFilter={() => setOpen(true)} active={filterCount > 0 || status !== "all"} />
 	);
 
 	return (
@@ -108,27 +101,22 @@ export default function BookingsPage() {
 			title="Bookings"
 			root
 			pinned={pinned}
-			fab={can("Booking", "change") ? { label: "New booking", onPress: () => router.push("/booking/new") } : undefined}
+			right={can("Booking", "change") ? <HeaderAction icon="plus" label="New booking" onPress={() => router.push("/booking/new")} /> : undefined}
 			list={{
 				data: rows,
 				keyOf: (r) => r.key,
-				gap: 20,
-				render: (r) =>
-					r.kind === "head" ? (
-						<View style={{ flexDirection: "row", alignItems: "baseline", gap: 6, marginBottom: -8 }}>
-							<AppText size="lg" weight="bold">{r.label}</AppText>
-							{r.sub ? <AppText size="md" color="muted">{r.sub}</AppText> : null}
-						</View>
-					) : <BookingCard booking={r.booking} />,
+				joined: true,
+				isHead: (r) => r.kind === "head",
+				render: (r) => r.kind === "head" ? <GroupHead title={r.label} count={r.sub} tone={r.tone} first={rows[0] === r} /> : <BookingRow booking={r.booking} />,
 				empty: (
 					<View style={{ alignItems: "center", paddingVertical: 32, gap: 12 }}>
-						<Icon name="calendar" size={28} color={colors.muted} />
-						<Empty title="No bookings match" text="Try another status or clear the search." />
+						<Icon name="calendar" size={24} color={colors.muted} />
+						<Empty title="No bookings match" text="Try another filter or clear the search." />
 					</View>
 				)
 			}}
 		/>
-		<BookingFiltersSheet visible={open} value={filters} onClose={() => setOpen(false)} onApply={(f) => dispatch(setFilters(f))} />
+		<BookingFiltersSheet visible={open} value={filters} status={status} onStatus={setStatus} onClose={() => setOpen(false)} onApply={(f) => dispatch(setFilters(f))} />
 		</>
 	);
 }

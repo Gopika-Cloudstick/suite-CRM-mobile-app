@@ -14,7 +14,8 @@ import { dfmt } from "@/common/utils/format";
 import { useAppDispatch, useAppSelector } from "@/store/hooks";
 import { ChangePasswordSheet } from "../components/ChangePasswordSheet";
 import { EditProfileSheet } from "../components/EditProfileSheet";
-import { setTheme, signOut } from "../store/settingsSlice";
+import { setTheme } from "../store/settingsSlice";
+import { logoutFromServer } from "@/common/api/auth";
 
 export default function ProfilePage() {
 	const { dark } = useTheme();
@@ -44,7 +45,7 @@ export default function ProfilePage() {
 					<View style={{ marginTop: 12 }}><Button label="Change password" icon="shield" variant="ghost" block onPress={() => setSheet("password")} /></View>
 				</Card>
 				<Card title="Appearance"><SwitchRow label="Dark mode" value={dark} onChange={(v) => dispatch(setTheme(v ? "dark" : "light"))} /></Card>
-				<View style={{ marginTop: 12 }}><Button label="Sign out" icon="logout" variant="danger" block onPress={() => dispatch(signOut())} /></View>
+				<View style={{ marginTop: 12 }}><Button label="Sign out" icon="logout" variant="danger" block onPress={() => void logoutFromServer()} /></View>
 			</Screen>
 			<EditProfileSheet visible={sheet === "edit"} me={me} onClose={close} />
 			<ChangePasswordSheet visible={sheet === "password"} me={me} onClose={close} />

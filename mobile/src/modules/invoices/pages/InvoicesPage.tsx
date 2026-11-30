@@ -60,6 +60,7 @@ export default function InvoicesPage() {
 				title="Invoices"
 				list={{
 					data: rows,
+					joined: true,
 					keyOf: (b) => b.id,
 					render: (b) => {
 						const inv = b.invoice!;

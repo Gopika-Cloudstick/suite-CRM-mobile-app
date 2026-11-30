@@ -15,6 +15,9 @@ const branchSlice = createSlice({
 	name: "branches",
 	initialState,
 	reducers: {
+		branchesLoaded(state, action: PayloadAction<Branch[]>) {
+			state.branches = action.payload;
+		},
 		saveBranch(state, action: PayloadAction<Branch>) {
 			const i = state.branches.findIndex((b) => b.id === action.payload.id);
 			if (i >= 0) state.branches[i] = action.payload;
@@ -57,5 +60,5 @@ const branchSlice = createSlice({
 	}
 });
 
-export const { saveBranch, setBranchActive, saveBarcode, branchDeleted, addYear, updateYear, setYearLock } = branchSlice.actions;
+export const { saveBranch, setBranchActive, saveBarcode, branchDeleted, addYear, updateYear, setYearLock , branchesLoaded } = branchSlice.actions;
 export default branchSlice.reducer;

@@ -2,10 +2,10 @@ import { Pressable, View } from "react-native";
 import type { ReactNode } from "react";
 
 import { AppText } from "./AppText";
-import { Avatar } from "./Avatar";
+import { FindRow, JoinedItem, useJoined } from "./FindList";
 import { Icon } from "./Icon";
 import { useTheme } from "@/common/theme/ThemeProvider";
-import { shadow } from "@/common/theme/shadows";
+
 import { radius, spacing } from "@/common/theme/tokens";
 import type { ColorName } from "@/common/theme/tokens";
 
@@ -20,20 +20,20 @@ interface ListItemProps {
 }
 
 export function ListItem({ title, subtitle, lines, right, avatar, leading, onPress }: ListItemProps) {
-	const { colors } = useTheme();
-	const inner = (
-		<View style={[{ flexDirection: "row", alignItems: "center", gap: spacing.s3, paddingVertical: spacing.s3, paddingHorizontal: spacing.s4, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, borderRadius: radius.lg, minHeight: 72 }, shadow("sm")]}>
-			{avatar ? <Avatar name={avatar} /> : null}
-			{leading}
-			<View style={{ flex: 1, minWidth: 0 }}>
-				<AppText weight="bold" numberOfLines={1}>{title}</AppText>
-				{subtitle ? <AppText size="sm" color="muted" numberOfLines={1}>{subtitle}</AppText> : null}
-				{lines?.map((l) => <AppText key={l} size="sm" color="muted" numberOfLines={1}>{l}</AppText>)}
-			</View>
-			{right ? <View style={{ alignItems: "flex-end", gap: 4 }}>{right}</View> : null}
-		</View>
+	const joined = useJoined();
+	const all = [subtitle, ...(lines ?? [])].filter(Boolean) as string[];
+	const row = (
+		<FindRow
+			title={title}
+			name={avatar}
+			lead={leading}
+			sub={all.length ? <View style={{ gap: 2 }}>{all.map((l) => <AppText key={l} size="sm" color="muted" numberOfLines={1}>{l}</AppText>)}</View> : undefined}
+			value={right ? <View style={{ alignItems: "flex-end", gap: 4 }}>{right}</View> : undefined}
+			onPress={onPress}
+		/>
 	);
-	return onPress ? <Pressable onPress={onPress} accessibilityRole="button" style={({ pressed }) => ({ opacity: pressed ? 0.85 : 1 })}>{inner}</Pressable> : inner;
+	// Outside a joined list a row is its own rounded, bordered block.
+	return joined ? row : <JoinedItem first last>{row}</JoinedItem>;
 }
 
 interface KpiProps {
@@ -58,7 +58,7 @@ export function Kpi({ label, value, hint, color, onPress, fixedWidth, tint = fal
 	const body = (
 		<View style={{ backgroundColor: tint ? NAVY : colors.surface, borderWidth: 1, borderColor: tint ? "#2f3b66" : colors.border, borderRadius: radius.lg, paddingVertical: spacing.s3, paddingHorizontal: spacing.s4, minWidth: fixedWidth ? 120 : undefined, flexGrow: 1 }}>
 			<AppText size="sm" weight="semibold" color="muted" style={soft ? { color: soft } : undefined}>{label}</AppText>
-			<AppText size={String(value).length > 12 ? "xl" : "xxl"} weight="heavy" numberOfLines={2} style={{ marginTop: 4, color: valueColor }}>{String(value)}</AppText>
+			<AppText size={String(value).length > 12 ? "lg" : "xl"} weight="bold" numberOfLines={2} style={{ marginTop: 4, color: valueColor }}>{String(value)}</AppText>
 			{hint ? <AppText size="xs" color="muted" style={[{ marginTop: 2 }, soft ? { color: soft } : null]}>{hint}</AppText> : null}
 		</View>
 	);
@@ -87,7 +87,7 @@ export function PickRow({ title, subtitle, right, on, onPress, leading }: { titl
 		<Pressable onPress={onPress} accessibilityRole="button" style={{ minHeight: 52, flexDirection: "row", alignItems: "center", gap: spacing.s3, paddingVertical: 6, paddingHorizontal: spacing.s3, borderWidth: 1, borderColor: on ? colors.primary : colors.border, backgroundColor: on ? colors.accentSoft : "transparent", borderRadius: radius.md }}>
 			{leading}
 			<View style={{ flex: 1 }}>
-				<AppText weight="bold">{title}</AppText>
+				<AppText weight="semibold">{title}</AppText>
 				{subtitle ? <AppText size="sm" color="muted">{subtitle}</AppText> : null}
 			</View>
 			{right}
@@ -100,7 +100,7 @@ export function Swatch({ hex, size = 44 }: { hex: string; size?: number }) {
 	const { colors } = useTheme();
 	return (
 		<View style={{ width: size, height: size, borderRadius: size > 50 ? 16 : 12, backgroundColor: hex, alignItems: "center", justifyContent: "center" }}>
-			<Icon name="shirt" size={size > 50 ? 28 : 16} color={colors.white} />
+			<Icon name="shirt" size={size > 50 ? 24 : 14} color={colors.white} />
 		</View>
 	);
 }

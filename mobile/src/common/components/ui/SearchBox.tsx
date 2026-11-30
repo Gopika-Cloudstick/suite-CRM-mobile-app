@@ -14,8 +14,8 @@ interface Props {
 export function SearchBox({ value, onChangeText, placeholder, flat }: Props) {
 	const { colors } = useTheme();
 	return (
-		<View style={{ flexDirection: "row", alignItems: "center", gap: spacing.s2, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, borderRadius: radius.md, paddingHorizontal: spacing.s3, minHeight: sizes.control, marginBottom: flat ? 0 : spacing.s3, flex: flat ? 1 : undefined }}>
-			<Icon name="search" size={18} color={colors.muted} />
+		<View style={{ flexDirection: "row", alignItems: "center", gap: spacing.s2, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, borderRadius: radius.lg, paddingHorizontal: spacing.s3, minHeight: sizes.control, marginBottom: flat ? 0 : spacing.s3, flex: flat ? 1 : undefined }}>
+			<Icon name="search" size={16} color={colors.muted} />
 			<TextInput
 				value={value}
 				onChangeText={onChangeText}

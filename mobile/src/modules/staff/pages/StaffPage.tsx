@@ -1,22 +1,20 @@
 import { useMemo, useState } from "react";
-import { Pressable, View } from "react-native";
+import { Pressable, Switch, View } from "react-native";
 import { router } from "expo-router";
 
 import { Screen } from "@/common/components/layout/Screen";
 import { AppText } from "@/common/components/ui/AppText";
-import { Pill } from "@/common/components/ui/Badge";
 import { Button } from "@/common/components/ui/Button";
-import { Card } from "@/common/components/ui/Card";
-import { ChipRow } from "@/common/components/ui/Chips";
-import { Avatar } from "@/common/components/ui/Avatar";
+import { FindRow, SearchFilter } from "@/common/components/ui/FindList";
+import { HeaderAction } from "@/common/components/ui/HeaderAction";
+import { Icon } from "@/common/components/ui/Icon";
+import { useTheme } from "@/common/theme/ThemeProvider";
 import { Empty } from "@/common/components/ui/Empty";
-import { SelectField, SwitchRow } from "@/common/components/ui/Fields";
+import { SelectField } from "@/common/components/ui/Fields";
 import { Sheet } from "@/common/components/ui/Sheet";
-import { SearchBox } from "@/common/components/ui/SearchBox";
 import { useCan, useInScope, useScope } from "@/common/hooks/useLookups";
 import { useOnOpen } from "@/common/hooks/useOnOpen";
 import { spacing } from "@/common/theme/tokens";
-import { dfmt } from "@/common/utils/format";
 import { toast } from "@/common/utils/toast";
 import { useAppDispatch, useAppSelector } from "@/store/hooks";
 import { CredentialsSheet, type Credentials } from "../components/CredentialsSheet";
@@ -24,7 +22,7 @@ import { ResetPasswordSheet } from "../components/ResetPasswordSheet";
 import { StaffFormSheet } from "../components/StaffFormSheet";
 import { setStaffActive } from "../store/staffSlice";
 import type { Staff } from "../types/staff.types";
-import { STAFF_TYPES, staffTypeOf, typeLabel } from "../utils/staffTypes";
+import { STAFF_TYPES, staffTypeOf } from "../utils/staffTypes";
 
 interface Filters {
 	branch: string;
@@ -33,6 +31,7 @@ interface Filters {
 const noFilters: Filters = { branch: "", type: "" };
 
 export default function StaffPage() {
+	const { colors } = useTheme();
 	const dispatch = useAppDispatch();
 	const can = useCan();
 	const scope = useScope();
@@ -70,49 +69,39 @@ export default function StaffPage() {
 		<>
 			<Screen
 				title="Staff"
-				fab={change ? { label: "Add staff", onPress: () => { setPicked(null); setForm("add"); } } : undefined}
+				right={change ? <HeaderAction icon="plus" label="Add staff" onPress={() => { setPicked(null); setForm("add"); }} /> : undefined}
 				list={{
 					data: rows,
 					keyOf: (s) => s.id,
 					empty: <Empty text="No staff found" />,
+					joined: true,
 					render: (s) => {
 						const locked = s.role === "Super Admin";
 						return (
-							<Card style={{ marginTop: 0, gap: 8 }}>
-								<Pressable accessibilityRole="button" onPress={() => router.push({ pathname: "/staff/[id]", params: { id: s.id } })} style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
-									<Avatar name={s.name} />
-									<View style={{ flex: 1, minWidth: 0 }}>
-										<AppText weight="bold" numberOfLines={1}>{s.name}</AppText>
-										<AppText size="sm" color="muted" mono>{s.code}</AppText>
-										<AppText size="sm" color="muted" numberOfLines={1}>{s.email}</AppText>
+							<FindRow
+								name={s.name}
+								title={s.name}
+								sub={`${s.role} · ${branchName(s.branch)}`}
+								onPress={() => router.push({ pathname: "/staff/[id]", params: { id: s.id } })}
+								chevron={false}
+								right={
+									<View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
+										{change ? (
+											<Switch value={s.active} onValueChange={(v) => (locked || s.id === myId ? toast(locked ? "The Super Admin cannot be deactivated" : "You cannot deactivate your own account") : toggle(s, v))} accessibilityLabel={"Active: " + s.name} trackColor={{ false: colors.border, true: colors.success }} />
+										) : <AppText size="sm" color={s.active ? "success" : "muted"}>{s.active ? "Active" : "Inactive"}</AppText>}
+										{change && !locked ? (
+											<Pressable accessibilityRole="button" accessibilityLabel="More actions" hitSlop={8} onPress={() => setMenu(s)} style={{ width: 32, height: 32, alignItems: "center", justifyContent: "center" }}>
+												<Icon name="dots" size={16} color={colors.muted} />
+											</Pressable>
+										) : null}
 									</View>
-									<Pill label={typeLabel(staffTypeOf(s))} color="primary" />
-								</Pressable>
-								<View style={{ gap: 2 }}>
-									<AppText size="sm" color="muted">Contact {s.phone || "-"}</AppText>
-									<AppText size="sm" color="muted">Role {s.role} · Branch {branchName(s.branch)}</AppText>
-									<AppText size="sm" color="muted">Max discount {s.maxDiscount}% · Joined {dfmt(s.joined)}</AppText>
-								</View>
-								{change ? (
-									<View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
-										<View style={{ flex: 1 }}>
-											<SwitchRow label={s.active ? "Active" : "Inactive"} value={s.active} onChange={(v) => (locked || s.id === myId ? toast(locked ? "The Super Admin cannot be deactivated" : "You cannot deactivate yourself") : toggle(s, v))} />
-										</View>
-										{locked ? null : <Button label="Edit" size="sm" variant="ghost" onPress={() => setMenu(s)} />}
-									</View>
-								) : (
-									<Pill label={s.active ? "Active" : "Inactive"} color={s.active ? "success" : "statusRetired"} />
-								)}
-							</Card>
+								}
+							/>
 						);
 					}
 				}}
 			>
-				<SearchBox value={q} onChangeText={setQ} placeholder="Search by staff ID, name, email or phone" />
-				<View style={{ marginTop: spacing.s3, marginBottom: spacing.s3, flexDirection: "row", alignItems: "center", gap: spacing.s2 }}>
-					<ChipRow options={[["f", nFilters ? `Filters (${nFilters})` : "Filters"]]} value={nFilters ? "f" : ""} onChange={() => setFilterSheet(true)} bleed={false} />
-					<AppText size="sm" color="muted">{rows.length} {rows.length === 1 ? "person" : "people"}</AppText>
-				</View>
+				<SearchFilter value={q} onChange={setQ} placeholder="Search name, email or phone" onFilter={() => setFilterSheet(true)} active={nFilters > 0} />
 			</Screen>
 
 			<StaffFilterSheet visible={filterSheet} value={filters} showBranch={!scope.isBound} onClose={() => setFilterSheet(false)} onApply={setFilters} />

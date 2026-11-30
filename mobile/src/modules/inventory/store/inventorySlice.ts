@@ -33,6 +33,12 @@ const inventorySlice = createSlice({
 	name: "inventory",
 	initialState,
 	reducers: {
+		// Garments, categories and accessories as the server has them.
+		inventoryLoaded(state, action: PayloadAction<{ garments: Garment[]; categories: Category[]; accessories: AccessoryItem[] }>) {
+			state.garments = action.payload.garments;
+			state.categories = action.payload.categories;
+			state.accessories = action.payload.accessories;
+		},
 		setGarmentStatus(state, action: PayloadAction<{ id: string; status: GarmentStatus; reason?: string; by?: string }>) {
 			const g = find(state, action.payload.id);
 			if (!g || g.status === action.payload.status) return;
@@ -186,5 +192,5 @@ const inventorySlice = createSlice({
 	}
 });
 
-export const { setGarmentStatus, setGarmentBranch, countRental, addGarments, updateGarment, removeGarment, setGarmentAccessories, markDamaged, startRepair, finishRepair, writeOff, addCategory, updateCategory, setCategoryActive, deleteCategory, addAccessory, updateAccessory, setAccessoryActive, deleteAccessory, setFilters } = inventorySlice.actions;
+export const { setGarmentStatus, setGarmentBranch, countRental, addGarments, updateGarment, removeGarment, setGarmentAccessories, markDamaged, startRepair, finishRepair, writeOff, addCategory, updateCategory, setCategoryActive, deleteCategory, addAccessory, updateAccessory, setAccessoryActive, deleteAccessory, setFilters , inventoryLoaded } = inventorySlice.actions;
 export default inventorySlice.reducer;
