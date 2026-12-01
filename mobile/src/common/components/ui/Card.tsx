@@ -1,8 +1,10 @@
-import { View, type StyleProp, type ViewStyle } from "react-native";
-import type { ReactNode } from "react";
+import { createContext, useContext, type ReactNode } from "react";
+import { StyleSheet, View, type StyleProp, type ViewStyle } from "react-native";
 
 import { AppText } from "./AppText";
+import { Panel } from "./Pipeline";
 import { useTheme } from "@/common/theme/ThemeProvider";
+import { shadow } from "@/common/theme/shadows";
 import { radius, spacing } from "@/common/theme/tokens";
 
 interface Props {
@@ -13,20 +15,42 @@ interface Props {
 	style?: StyleProp<ViewStyle>;
 }
 
-// A section of a page. By default it is unboxed: a small grey heading, then the content on the page itself, rows split by
-// hairlines (the Pipeline / Find detail look). "flush" keeps a rounded, bordered group for lists of tappable rows.
+// True inside a Card's panel, so rows and tiles drawn there do not add a second box of their own.
+const PanelContext = createContext(false);
+export const useInPanel = () => useContext(PanelContext);
+
+// A section of a page, drawn like the dashboard: a bold heading, then the content in one white rounded panel.
+// "flush" keeps a bordered group with no inner padding, for lists of tappable rows.
 export function Card({ title, actions, children, flush, style }: Props) {
 	const { colors } = useTheme();
-	const box = flush ? { backgroundColor: colors.surface, borderColor: colors.border, borderWidth: 1, borderRadius: radius.lg } : null;
+	if (flush) {
+		const box = { backgroundColor: colors.surface, borderColor: colors.border, borderWidth: 1, borderRadius: radius.lg, ...shadow("sm") };
+		return (
+			<View style={[{ marginTop: spacing.s4 }, box, style]}>
+				{title ? (
+					<View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: spacing.s3, gap: 8, paddingHorizontal: 16, paddingTop: 14 }}>
+						<AppText size="lg" weight="bold">{title}</AppText>
+						{actions}
+					</View>
+				) : null}
+				<View style={{ overflow: "hidden", borderBottomLeftRadius: radius.lg - 1, borderBottomRightRadius: radius.lg - 1 }}>{children}</View>
+			</View>
+		);
+	}
+	// Margins belong to the whole section (heading and panel); everything else styles the panel.
+	const { margin, marginTop, marginBottom, marginHorizontal, marginVertical, marginLeft, marginRight, ...inner } = (StyleSheet.flatten(style) ?? {}) as ViewStyle;
+	const outer: ViewStyle = { margin, marginBottom, marginHorizontal, marginVertical, marginLeft, marginRight, marginTop: marginTop ?? 24 };
 	return (
-		<View style={[{ marginTop: flush ? spacing.s4 : 22 }, box, style]}>
+		<View style={outer}>
 			{title ? (
-				<View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: flush ? spacing.s3 : 6, gap: 8, ...(flush ? { paddingHorizontal: 16, paddingTop: 14 } : null) }}>
-					<AppText size="sm" weight="medium" color="muted">{title}</AppText>
+				<View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 10, minHeight: 32, gap: 8 }}>
+					<AppText size="xxl" weight="bold">{title}</AppText>
 					{actions}
 				</View>
 			) : null}
-			{flush ? <View style={{ overflow: "hidden", borderBottomLeftRadius: radius.lg - 1, borderBottomRightRadius: radius.lg - 1 }}>{children}</View> : children}
+			<PanelContext.Provider value>
+				<Panel style={inner}>{children}</Panel>
+			</PanelContext.Provider>
 		</View>
 	);
 }
@@ -34,7 +58,7 @@ export function Card({ title, actions, children, flush, style }: Props) {
 export function Hero({ children, style }: { children: ReactNode; style?: StyleProp<ViewStyle> }) {
 	const { colors } = useTheme();
 	return (
-		<View style={[{ backgroundColor: colors.surface, borderColor: colors.border, borderWidth: 1, borderRadius: radius.hero, padding: 18, gap: 14, marginTop: spacing.s3 }, style]}>
+		<View style={[{ backgroundColor: colors.surface, borderColor: colors.border, borderWidth: 1, borderRadius: radius.hero, padding: 18, gap: 14, marginTop: spacing.s3 }, shadow("md"), style]}>
 			{children}
 		</View>
 	);

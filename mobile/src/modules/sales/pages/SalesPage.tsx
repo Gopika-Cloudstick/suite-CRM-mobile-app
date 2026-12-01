@@ -12,7 +12,7 @@ import { ChipRow, Segmented, ToggleChip } from "@/common/components/ui/Chips";
 import { Empty } from "@/common/components/ui/Empty";
 import { ConfirmSheet } from "@/common/components/ui/ReasonSheet";
 import { Half, Kpi, KpiGrid, ListItem } from "@/common/components/ui/Rows";
-import { SearchBox } from "@/common/components/ui/SearchBox";
+import { SearchFilter } from "@/common/components/ui/FindList";
 import { useCan, useInScope, useScope } from "@/common/hooks/useLookups";
 import { useTheme } from "@/common/theme/ThemeProvider";
 import { dfmt, money, plural } from "@/common/utils/format";
@@ -74,17 +74,11 @@ export default function SalesPage() {
 	const productRows = base.filter((p) => !cat || p.cat === cat);
 	const catNames = [...new Set([...categories.filter((c) => c.active).map((c) => c.name), ...base.map((p) => p.cat)])].sort((a, b) => a.localeCompare(b));
 
-	const header = (
-		<>
-			<Segmented value={tab} onChange={setTab} options={[["sales", "Sales"], ["products", "Products"], ["categories", "Categories"]]} />
-			{tab === "sales" ? (
-				<View style={{ flexDirection: "row", gap: 8, marginBottom: 12 }}>
-					<SearchBox flat value={q} onChangeText={setQ} placeholder="Sale no., customer name or phone" />
-					<Button icon="filter" variant={sfCount ? "solid" : "ghost"} square accessibilityLabel={sfCount ? `Filters (${sfCount})` : "Filters"} onPress={() => setSheet("filter")} />
-				</View>
-			) : <SearchBox value={q} onChangeText={setQ} placeholder="Name, SKU or brand" />}
-		</>
-	);
+	const tabs = <Segmented value={tab} onChange={setTab} options={[["sales", "Sales"], ["products", "Products"], ["categories", "Categories"]]} />;
+	const search = tab === "sales"
+		? <SearchFilter value={q} onChange={setQ} placeholder="Sale no., customer name or phone" onFilter={() => setSheet("filter")} active={sfCount > 0} />
+		: <SearchFilter value={q} onChange={setQ} placeholder="Name, SKU or brand" />;
+	const header = <>{tabs}{search}</>;
 
 	const summary = (
 		<View style={{ marginBottom: 12 }}>
@@ -121,8 +115,9 @@ export default function SalesPage() {
 						empty: <Empty text="No sales found" />
 					}}
 				>
-					{header}
+					{tabs}
 					{summary}
+					{search}
 				</Screen>
 			) : tab === "products" ? (
 				<Screen swipe={swipe}

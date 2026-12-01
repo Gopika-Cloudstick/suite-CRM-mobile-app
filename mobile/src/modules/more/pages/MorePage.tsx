@@ -10,6 +10,7 @@ import { SwitchRow } from "@/common/components/ui/Fields";
 import { Icon } from "@/common/components/ui/Icon";
 import { useBranch, useCan, useScope, useUser } from "@/common/hooks/useLookups";
 import { useTheme } from "@/common/theme/ThemeProvider";
+import { shadow } from "@/common/theme/shadows";
 import { radius, spacing } from "@/common/theme/tokens";
 import { initials } from "@/common/utils/format";
 import { useAppDispatch, useAppSelector } from "@/store/hooks";
@@ -37,15 +38,15 @@ export default function MorePage() {
 		<>
 			<Screen title="More" root>
 				{/* The signed-in user is the one highlighted block on this page. */}
-				<Pressable accessibilityRole="button" accessibilityLabel="View profile" onPress={() => router.push("/profile")} style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: spacing.s3, padding: spacing.s4, borderRadius: radius.lg, backgroundColor: colors.primary, opacity: pressed ? 0.9 : 1 })}>
-					<View style={{ width: 44, height: 44, borderRadius: 22, backgroundColor: colors.onPrimary + "26", alignItems: "center", justifyContent: "center" }}>
-						<AppText weight="bold" style={{ color: colors.onPrimary }}>{initials(user)}</AppText>
+				<Pressable accessibilityRole="button" accessibilityLabel="View profile" onPress={() => router.push("/profile")} style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: spacing.s3, padding: spacing.s4, borderRadius: radius.lg, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, ...shadow("sm"), opacity: pressed ? 0.9 : 1 })}>
+					<View style={{ width: 44, height: 44, borderRadius: 22, backgroundColor: colors.accentSoft, alignItems: "center", justifyContent: "center" }}>
+						<AppText weight="bold" style={{ color: colors.primary }}>{initials(user)}</AppText>
 					</View>
 					<View style={{ flex: 1, minWidth: 0 }}>
-						<AppText size="lg" weight="bold" numberOfLines={1} style={{ color: colors.onPrimary }}>{user}</AppText>
-						<AppText size="sm" style={{ color: colors.onPrimary, opacity: 0.75 }}>View profile</AppText>
+						<AppText size="lg" weight="bold" numberOfLines={1}>{user}</AppText>
+						<AppText size="sm" color="muted">View profile</AppText>
 					</View>
-					<Icon name="chevron" size={18} color={colors.onPrimary} />
+					<Icon name="chevron" size={18} color={colors.muted} />
 				</Pressable>
 				<Card style={{ marginTop: spacing.s2 }}>
 					<Pressable accessibilityRole={scope.canSwitch ? "button" : "text"} accessibilityLabel={scope.canSwitch ? "Change branch" : "Your branch"} disabled={!scope.canSwitch} onPress={() => setSheet(true)} style={{ marginTop: spacing.s3, minHeight: 44, flexDirection: "row", alignItems: "center", gap: spacing.s2 }}>

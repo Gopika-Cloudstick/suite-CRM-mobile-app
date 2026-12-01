@@ -2,7 +2,6 @@ import { Pressable, View } from "react-native";
 import type { ReactNode } from "react";
 
 import { AppText } from "./AppText";
-import { spacing } from "@/common/theme/tokens";
 
 interface Props {
 	title: string;
@@ -12,8 +11,8 @@ interface Props {
 
 export function Section({ title, right, first }: Props) {
 	return (
-		<View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8, marginTop: first ? 0 : 20, marginBottom: spacing.s2 }}>
-			<AppText size="base" weight="semibold">{title}</AppText>
+		<View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8, marginTop: first ? 0 : 24, marginBottom: 10, minHeight: 32 }}>
+			<AppText size="xxl" weight="bold">{title}</AppText>
 			{right}
 		</View>
 	);

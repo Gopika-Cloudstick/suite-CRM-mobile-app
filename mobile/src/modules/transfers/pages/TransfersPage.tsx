@@ -11,12 +11,11 @@ import { TextField } from "@/common/components/ui/Fields";
 import { Kv } from "@/common/components/ui/Kv";
 import { ConfirmSheet, ReasonSheet } from "@/common/components/ui/ReasonSheet";
 import { Half, Kpi, KpiGrid, ListItem } from "@/common/components/ui/Rows";
-import { SearchBox } from "@/common/components/ui/SearchBox";
+import { SearchFilter } from "@/common/components/ui/FindList";
 import { Sheet } from "@/common/components/ui/Sheet";
 import { AppText } from "@/common/components/ui/AppText";
 import { useCan, useInScope, useScope } from "@/common/hooks/useLookups";
 import { useOnOpen } from "@/common/hooks/useOnOpen";
-import { useTheme } from "@/common/theme/ThemeProvider";
 import { dfmt, titleCase } from "@/common/utils/format";
 import { toast } from "@/common/utils/toast";
 import { useAppDispatch, useAppSelector } from "@/store/hooks";
@@ -28,7 +27,6 @@ import { DUE_SOON_DAYS, isDueToday, isOverdue, summaryOf } from "../utils/transf
 
 export default function TransfersPage() {
 	const dispatch = useAppDispatch();
-	const { colors } = useTheme();
 	const inBranch = useInScope();
 	const scope = useScope();
 	const can = useCan();
@@ -100,24 +98,15 @@ export default function TransfersPage() {
 					empty: <Empty text={filterCount || q ? "No transfers match these filters" : "No transfers found"} />
 				}}
 			>
+				<Segmented value={tab} onChange={setTab} options={[["garments", "Garments"], ["products", "Products"]]} />
 				<KpiGrid>
 					<Half><Kpi label="Garments on loan" value={summary.garmentsOnLoan} hint="Temporary, not yet returned" /></Half>
 					<Half><Kpi label="Product units on loan" value={summary.unitsOnLoan} /></Half>
 					<Half><Kpi label="Overdue returns" value={summary.overdue} color={summary.overdue ? "danger" : undefined} hint="Past the expected return" /></Half>
 					<Half><Kpi label={`Due in ${DUE_SOON_DAYS} days`} value={summary.dueSoon} color="warning" hint="Expected back soon" /></Half>
 				</KpiGrid>
-				<View style={{ marginTop: 12 }}><Segmented value={tab} onChange={setTab} options={[["garments", "Garments"], ["products", "Products"]]} /></View>
-				<View style={{ flexDirection: "row", gap: 8, marginTop: 12, marginBottom: 12 }}>
-					<SearchBox flat value={q} onChangeText={setQ} placeholder={tab === "garments" ? "Garment name or barcode" : "Product name or SKU"} />
-					<View>
-						<Button icon="filter" variant={filterCount ? "solid" : "ghost"} square accessibilityLabel="Filters" onPress={() => setFilterOpen(true)} />
-						{filterCount ? (
-							<View style={{ position: "absolute", top: -4, right: -4, minWidth: 18, height: 18, borderRadius: 9, backgroundColor: colors.danger, alignItems: "center", justifyContent: "center" }}>
-								<AppText size="xs" weight="bold" style={{ color: colors.white }}>{filterCount}</AppText>
-							</View>
-						) : null}
-					</View>
-				</View>
+				<View style={{ height: 12 }} />
+				<SearchFilter value={q} onChange={setQ} placeholder={tab === "garments" ? "Garment name or barcode" : "Product name or SKU"} onFilter={() => setFilterOpen(true)} active={filterCount > 0} />
 			</Screen>
 
 			<Sheet visible={!!open} title={open?.name ?? ""} onClose={() => setOpenId("")}>

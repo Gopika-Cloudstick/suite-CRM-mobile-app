@@ -6,24 +6,20 @@ import { Screen } from "@/common/components/layout/Screen";
 import { AppText } from "@/common/components/ui/AppText";
 import { Badge } from "@/common/components/ui/Badge";
 import { Card } from "@/common/components/ui/Card";
-import { ChipRow } from "@/common/components/ui/Chips";
 import { Empty } from "@/common/components/ui/Empty";
 import { ListItem } from "@/common/components/ui/Rows";
-import { SearchBox } from "@/common/components/ui/SearchBox";
+import { SearchFilter } from "@/common/components/ui/FindList";
+import { StatTiles } from "@/common/components/ui/Pipeline";
 import { useBookings, useCustomers, useGarments } from "@/common/hooks/useLookups";
 import { dfmt, money, plural } from "@/common/utils/format";
-import { useAppSelector } from "@/store/hooks";
-import { balOf, invTotal, paidOf, rentalOf } from "@/modules/bookings/utils/bookingMath";
+import { balOf, invTotal, rentalOf } from "@/modules/bookings/utils/bookingMath";
 import { InvoiceFilterSheet } from "../components/InvoiceFilterSheet";
 import { invoiceFilterCount, matchesInvoiceFilters, noInvoiceFilters, type InvoiceFilters } from "../utils/invoiceFilters";
-import { advancePaid, lastPayment } from "../utils/invoiceMath";
 
 export default function InvoicesPage() {
 	const bookings = useBookings();
 	const customers = useCustomers();
 	const garments = useGarments();
-	const branches = useAppSelector((s) => s.branches.branches);
-	const [status, setStatus] = useState("all");
 	const [q, setQ] = useState("");
 	const [filters, setFilters] = useState<InvoiceFilters>(noInvoiceFilters);
 	const [filterSheet, setFilterSheet] = useState(false);
@@ -34,7 +30,7 @@ export default function InvoicesPage() {
 	const custOf = (id: string) => customers.find((c) => c.id === id);
 
 	const rows = bookings.filter((b) => {
-		if (!b.invoice || (status !== "all" && b.invoice.status !== status) || !matchesInvoiceFilters(b, filters)) return false;
+		if (!b.invoice || !matchesInvoiceFilters(b, filters)) return false;
 		const c = custOf(b.cust);
 		return (b.invoice.no + (c?.name ?? "") + (c?.phone ?? "") + b.id).toLowerCase().includes(query);
 	});
@@ -64,17 +60,10 @@ export default function InvoicesPage() {
 					keyOf: (b) => b.id,
 					render: (b) => {
 						const inv = b.invoice!;
-						const last = lastPayment(b);
-						const c = custOf(b.cust);
 						return (
 							<ListItem
-								title={`${inv.no} · ${c?.name}`}
-								subtitle={`${dfmt(inv.date)} · ${c?.phone} · ${b.id} · ${branches.find((x) => x.id === b.branch)?.name ?? ""}`}
-								lines={[
-									`Advance ${money(advancePaid(b))} · Paid ${money(paidOf(b))}`,
-									...(last ? [`Last payment ${money(last.amt)} on ${dfmt(last.date)} (${plural(inv.payments.length, "payment")})`] : []),
-									`Created by ${inv.by || b.handledBy || "-"}`
-								]}
+								title={inv.no}
+								subtitle={`${custOf(b.cust)?.name ?? "-"} · ${dfmt(inv.date)}`}
 								right={<><Badge status={inv.status} label={inv.status === "changed" ? "Changed" : undefined} /><AppText size="sm" weight="bold">{money(invTotal(b))}</AppText>{balOf(b) ? <AppText size="sm" color="danger">Bal {money(balOf(b))}</AppText> : null}</>}
 								onPress={() => open(b.id)}
 							/>
@@ -83,9 +72,14 @@ export default function InvoicesPage() {
 					empty: <Empty text="No invoices found" />
 				}}
 			>
-				<SearchBox value={q} onChangeText={setQ} placeholder="Invoice no, customer or phone" />
-				<ChipRow value={status} onChange={setStatus} options={[["all", "All"], ["active", "Active"], ["cancelled", "Cancelled"], ["closed", "Closed"], ["changed", "Changed"]]} />
-				<ChipRow options={[["f", nFilters ? `Filters (${nFilters})` : "Filters"]]} value={nFilters ? "f" : ""} onChange={() => setFilterSheet(true)} bleed={false} />
+				<View style={{ marginBottom: 12 }}>
+					<StatTiles items={[
+						{ label: "Invoices", value: rows.length, icon: "receipt", color: "primary" },
+						{ label: "Billed", value: money(rows.reduce((t, b) => t + invTotal(b), 0)), icon: "wallet", badge: "₹", color: "primary" },
+						{ label: "Outstanding", value: money(rows.reduce((t, b) => t + balOf(b), 0)), icon: "alert", color: "primary" }
+					]} />
+				</View>
+				<SearchFilter value={q} onChange={setQ} placeholder="Invoice no, customer or phone" onFilter={() => setFilterSheet(true)} active={nFilters > 0} />
 				{summary ? (
 					<Card title="Customer summary">
 						<AppText weight="bold">{summary.c.name} ({summary.c.phone})</AppText>

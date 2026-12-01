@@ -8,18 +8,20 @@ import { AppText } from "@/common/components/ui/AppText";
 import { Pill } from "@/common/components/ui/Badge";
 import { Button } from "@/common/components/ui/Button";
 import { Card } from "@/common/components/ui/Card";
-import { ChipRow, Segmented } from "@/common/components/ui/Chips";
+import { Segmented } from "@/common/components/ui/Chips";
 import { Empty } from "@/common/components/ui/Empty";
 import { SwitchRow } from "@/common/components/ui/Fields";
 import { Icon } from "@/common/components/ui/Icon";
 import { ConfirmSheet, ReasonSheet } from "@/common/components/ui/ReasonSheet";
 import { Half, Kpi, KpiGrid, ListItem, PickRow } from "@/common/components/ui/Rows";
 import { SearchBox } from "@/common/components/ui/SearchBox";
+import { SearchFilter } from "@/common/components/ui/FindList";
 import { Section } from "@/common/components/ui/Section";
 import { Sheet } from "@/common/components/ui/Sheet";
 import { TODAY } from "@/common/config/appConfig";
 import { useCan, useScope, useScopedExpenses } from "@/common/hooks/useLookups";
 import { useTheme } from "@/common/theme/ThemeProvider";
+import { shadow } from "@/common/theme/shadows";
 import { spacing } from "@/common/theme/tokens";
 import { dfmt, money } from "@/common/utils/format";
 import { toast } from "@/common/utils/toast";
@@ -110,7 +112,6 @@ export default function ExpensesPage() {
 	);
 	const filterRow = tab === "categories" ? null : (
 		<View style={{ marginTop: spacing.s3, marginBottom: spacing.s3, flexDirection: "row", alignItems: "center", gap: spacing.s2 }}>
-			<ChipRow options={[["f", nFilters > 0 ? `Filters (${nFilters})` : "Filters"]]} value={nFilters > 0 ? "f" : ""} onChange={() => setFilterSheet(true)} bleed={false} />
 			{tab === "expenses" || !(f.from || f.to) ? null : <AppText size="sm" color="muted" style={{ flex: 1 }} numberOfLines={1}>{rangeLabel(f.from, f.to)}</AppText>}
 		</View>
 	);
@@ -199,9 +200,9 @@ export default function ExpensesPage() {
 				) : null}
 				{tab === "expenses" ? (
 					<>
-						<SearchBox value={q} onChangeText={setQ} placeholder="Search category, voucher or notes" />
+						<SearchFilter value={q} onChange={setQ} placeholder="Search category, voucher or notes" onFilter={() => setFilterSheet(true)} active={nFilters > 0} />
 						{filterRow}
-						<View style={{ borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface, borderRadius: 16, padding: spacing.s4, marginBottom: spacing.s3, flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: 12 }}>
+						<View style={{ borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface, borderRadius: 16, padding: spacing.s4, marginBottom: spacing.s3, ...shadow("sm"), flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: 12 }}>
 							<View style={{ flex: 1 }}>
 								<AppText size="sm" color="muted">Total for {rangeLabel(f.from, f.to)}</AppText>
 								<AppText size="xl" weight="heavy">{money(total)}</AppText>
@@ -210,7 +211,7 @@ export default function ExpensesPage() {
 						</View>
 					</>
 				) : null}
-				{tab === "vouchers" ? <><SearchBox value={q} onChangeText={setQ} placeholder="Search voucher number, category or notes" />{filterRow}</> : null}
+				{tab === "vouchers" ? <><SearchFilter value={q} onChange={setQ} placeholder="Search voucher number, category or notes" onFilter={() => setFilterSheet(true)} active={nFilters > 0} />{filterRow}</> : null}
 				{tab === "categories" ? <SearchBox value={q} onChangeText={setQ} placeholder="Search categories" /> : null}
 			</Screen>
 

@@ -28,7 +28,7 @@ export function Button({ label, onPress, variant = "solid", size = "md", icon, t
 		solid: { bg: colors.primary, fg: colors.onPrimary, border: "transparent" },
 		ghost: { bg: colors.surface, fg: colors.text, border: colors.border },
 		danger: { bg: colors.surface, fg: colors.danger, border: colors.danger },
-		tonal: { bg: colors.success + "1f", fg: colors.success, border: "transparent" }
+		tonal: { bg: colors.accentSoft, fg: colors.primary, border: "transparent" }
 	}[variant];
 	// Labelled buttons are slimmer than the 44pt inputs; hitSlop keeps the touch target at 44. Square icon buttons sit beside inputs, so they match the input height.
 	const h = square || control ? sizes.control : size === "sm" ? sizes.buttonSm : sizes.button;

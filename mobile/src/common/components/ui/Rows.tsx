@@ -6,7 +6,9 @@ import { FindRow, JoinedItem, useJoined } from "./FindList";
 import { Icon } from "./Icon";
 import { useTheme } from "@/common/theme/ThemeProvider";
 
+import { shadow } from "@/common/theme/shadows";
 import { radius, spacing } from "@/common/theme/tokens";
+import { useInPanel } from "./Card";
 import type { ColorName } from "@/common/theme/tokens";
 
 interface ListItemProps {
@@ -21,6 +23,7 @@ interface ListItemProps {
 
 export function ListItem({ title, subtitle, lines, right, avatar, leading, onPress }: ListItemProps) {
 	const joined = useJoined();
+	const inPanel = useInPanel();
 	const all = [subtitle, ...(lines ?? [])].filter(Boolean) as string[];
 	const row = (
 		<FindRow
@@ -33,7 +36,7 @@ export function ListItem({ title, subtitle, lines, right, avatar, leading, onPre
 		/>
 	);
 	// Outside a joined list a row is its own rounded, bordered block.
-	return joined ? row : <JoinedItem first last>{row}</JoinedItem>;
+	return joined || inPanel ? row : <JoinedItem first last>{row}</JoinedItem>;
 }
 
 interface KpiProps {
@@ -52,13 +55,14 @@ const ON_NAVY: Partial<Record<ColorName, string>> = { success: "#5fd3a0", warnin
 
 export function Kpi({ label, value, hint, color, onPress, fixedWidth, tint = false }: KpiProps) {
 	const { colors } = useTheme();
-	const NAVY = "#1c2541";
+	const inPanel = useInPanel();
+	const NAVY = "#14213d";
 	const valueColor = tint ? (color ? ON_NAVY[color] ?? "#ffffff" : "#ffffff") : color ? colors[color] : colors.text;
 	const soft = tint ? "rgba(255,255,255,0.72)" : undefined;
 	const body = (
-		<View style={{ backgroundColor: tint ? NAVY : colors.surface, borderWidth: 1, borderColor: tint ? "#2f3b66" : colors.border, borderRadius: radius.lg, paddingVertical: spacing.s3, paddingHorizontal: spacing.s4, minWidth: fixedWidth ? 120 : undefined, flexGrow: 1 }}>
-			<AppText size="sm" weight="semibold" color="muted" style={soft ? { color: soft } : undefined}>{label}</AppText>
-			<AppText size={String(value).length > 12 ? "lg" : "xl"} weight="bold" numberOfLines={2} style={{ marginTop: 4, color: valueColor }}>{String(value)}</AppText>
+		<View style={[{ backgroundColor: tint ? NAVY : inPanel ? colors.surface2 : colors.surface, borderWidth: 1, borderColor: tint ? "#2a3b66" : colors.border, borderRadius: radius.lg, paddingVertical: spacing.s3, paddingHorizontal: spacing.s4, minWidth: fixedWidth ? 120 : undefined, flexGrow: 1 }, tint || inPanel ? null : shadow("sm")]}>
+			<AppText size={String(value).length > 12 ? "lg" : "xl"} weight="heavy" numberOfLines={2} style={{ color: valueColor }}>{String(value)}</AppText>
+			<AppText size="sm" color="muted" style={[{ marginTop: 2 }, soft ? { color: soft } : null]}>{label}</AppText>
 			{hint ? <AppText size="xs" color="muted" style={[{ marginTop: 2 }, soft ? { color: soft } : null]}>{hint}</AppText> : null}
 		</View>
 	);

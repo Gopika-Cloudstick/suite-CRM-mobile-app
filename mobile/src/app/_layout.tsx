@@ -40,7 +40,7 @@ export default function RootLayout() {
 	useEffect(() => {
 		restoreServerSession().finally(() => setReady(true));
 	}, []);
-	if (!ready) return <View style={{ flex: 1, backgroundColor: "#1c2541" }} />;
+	if (!ready) return <View style={{ flex: 1, backgroundColor: "#14213d" }} />;
 	return (
 		<GestureHandlerRootView style={{ flex: 1 }}>
 			<SafeAreaProvider>

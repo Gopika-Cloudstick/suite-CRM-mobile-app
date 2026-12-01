@@ -1,13 +1,14 @@
 import { useMemo, useState } from "react";
-import { Pressable } from "react-native";
+import { Pressable, View } from "react-native";
 import { router, useLocalSearchParams } from "expo-router";
 
 import { Screen } from "@/common/components/layout/Screen";
 import { useTabSwipe } from "@/common/hooks/useTabSwipe";
 import { Segmented } from "@/common/components/ui/Chips";
-import { FindRow, GroupHead, SearchFilter } from "@/common/components/ui/FindList";
+import { AppText } from "@/common/components/ui/AppText";
+import { Pill } from "@/common/components/ui/Badge";
+import { FindRow, SearchFilter } from "@/common/components/ui/FindList";
 import { statusOf } from "@/common/utils/status";
-import type { ColorName } from "@/common/theme/tokens";
 import { Empty } from "@/common/components/ui/Empty";
 import { Icon } from "@/common/components/ui/Icon";
 import { ConfirmSheet } from "@/common/components/ui/ReasonSheet";
@@ -68,16 +69,11 @@ export default function AlterationsPage() {
 		// eslint-disable-next-line react-hooks/exhaustive-deps
 	}, [groups, tab, q, filters, garments, customers]);
 
-	// Rows grouped under a status heading (Pending, In progress, Completed), like the Find lists.
+	// One plain list, no status sections: "All" shows every alteration, and each row carries its own status. The status tabs narrow it.
+	// Work still to do comes first (soonest due date first), finished work after it.
 	const listRows = useMemo(() => {
-		const out: { key: string; head?: string; n?: number; tone?: ColorName; first?: boolean; g?: AlterationGroup }[] = [];
-		(["pending", "in_progress", "completed"] as const).forEach((st) => {
-			const gr = rows.filter((g) => g.status === st);
-			if (!gr.length) return;
-			out.push({ key: "h-" + st, head: statusOf(st)[0], n: gr.length, tone: statusOf(st)[1], first: out.length === 0 });
-			gr.forEach((g) => out.push({ key: g.key, g }));
-		});
-		return out;
+		const rank = { pending: 0, in_progress: 0, completed: 1 } as const;
+		return rows.slice().sort((a, b) => rank[a.status] - rank[b.status] || (a.expected || "9999").localeCompare(b.expected || "9999") || a.key.localeCompare(b.key));
 	}, [rows]);
 
 	const run = (g: AlterationGroup, index: number, to: "in_progress" | "completed") => toast(dispatch(setAlterationStatus(g.b.id, g.it.gid, index, to)));
@@ -101,19 +97,21 @@ export default function AlterationsPage() {
 				fab={{ label: "New alteration", onPress: () => setForm({}) }}
 				list={{
 					data: listRows,
-					keyOf: (r) => r.key,
+					keyOf: (g) => g.key,
 					joined: true,
-					isHead: (r) => !!r.head,
-					render: (r) => {
-						if (r.head) return <GroupHead title={r.head} count={r.n} tone={r.tone} first={r.first} />;
-						const g = r.g!;
+					render: (g) => {
 						const overdue = g.list.some(altOverdue);
 						const tailors = [...new Set(g.list.map((x) => x.tailor).filter(Boolean))].join(", ") || "-";
 						return (
 							<FindRow
 								icon="scissors"
 								title={altLabel(g.list[0]) + (g.list.length > 1 ? ` +${g.list.length - 1}` : "")}
-								sub={`${gName(g.it.gid)} · ${g.b.id} · ${cName(g.b.cust)}`}
+								sub={
+									<View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+										<Pill label={statusOf(g.status)[0]} color={statusOf(g.status)[1]} />
+										<AppText size="sm" color="muted" numberOfLines={1} style={{ flex: 1 }}>{`${gName(g.it.gid)} · ${g.b.id} · ${cName(g.b.cust)}`}</AppText>
+									</View>
+								}
 								value={overdue ? "Overdue" : "Due " + dfmt(g.expected)}
 								valueSub={"Tailor " + tailors}
 								onPress={() => openDetail(g)}

@@ -55,12 +55,12 @@ export function TabBar() {
 		router.push({ pathname: "/booking/[id]", params: { id: hit.id } });
 	};
 
-	const away = 64 + Math.max(insets.bottom, 8) + 40;
+	const away = 72 + Math.max(insets.bottom, 8) + 40;
 	const hideY = tabBarHidden.interpolate({ inputRange: [0, 1], outputRange: [0, away] });
 
 	return (
 		<Animated.View pointerEvents="box-none" style={{ transform: [{ translateY: hideY }], position: "absolute", left: 0, right: 0, bottom: 0, paddingHorizontal: 12, paddingBottom: Math.max(insets.bottom, 8) + 6, zIndex: 30 }}>
-			<View style={[{ height: 64, padding: 8, borderRadius: 32, flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 4, backgroundColor: colors.surface }, shadow("tab")]}>
+			<View style={[{ height: 72, paddingHorizontal: 6, borderRadius: 30, flexDirection: "row", alignItems: "center", backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border }, shadow("tab")]}>
 				{TAB_ITEMS.map((item, i) => {
 					const on = active === i;
 					return (
@@ -75,22 +75,32 @@ export function TabBar() {
 								if (i === active && pathname !== "/more") return;
 								openTab(item.tab, undefined, pathname === "/more");
 							}}
-							style={{ height: 48, minWidth: 46, paddingHorizontal: on ? 15 : 0, paddingLeft: on ? 13 : 0, borderRadius: 24, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, backgroundColor: on ? colors.primary : colors.tabIdle }}
+							style={{ flex: 1, height: 64, alignItems: "center", justifyContent: "center", gap: 3 }}
 						>
-							<View style={{ width: 20, height: 20, flexShrink: 0, flexGrow: 0, alignItems: "center", justifyContent: "center" }}>
-								<Icon name={item.icon} size={18} color={on ? colors.onPrimary : colors.text} />
-							</View>
-							{on ? <AppText size="md" weight="semibold" numberOfLines={1} style={{ color: colors.onPrimary, flexShrink: 1 }}>{item.label}</AppText> : null}
+							{on ? (
+								<View style={{ width: 44, height: 44, borderRadius: 22, alignItems: "center", justifyContent: "center", backgroundColor: colors.primary, ...shadow("md") }}>
+									<Icon name={item.icon} size={20} color={colors.onPrimary} />
+								</View>
+							) : (
+								<View style={{ width: 44, height: 28, alignItems: "center", justifyContent: "center" }}>
+									<Icon name={item.icon} size={21} color={colors.muted} />
+								</View>
+							)}
+							<AppText size="xs" weight={on ? "bold" : "medium"} numberOfLines={1} style={{ color: on ? colors.primary : colors.muted }}>{item.label}</AppText>
 						</Pressable>
 					);
 				})}
+				<View style={{ width: 1, height: 36, backgroundColor: colors.border }} />
 				<Pressable
 					accessibilityRole="button"
 					accessibilityLabel="Scan barcode"
 					onPress={() => { showTabBar(); handled.current = false; setScanning(true); }}
-					style={{ width: 48, height: 48, borderRadius: 24, alignItems: "center", justifyContent: "center", backgroundColor: colors.accent }}
+					style={{ flex: 1, height: 64, alignItems: "center", justifyContent: "center", gap: 3 }}
 				>
-					<Icon name="scan" size={20} color={colors.white} />
+					<View style={{ width: 44, height: 28, alignItems: "center", justifyContent: "center" }}>
+						<Icon name="scan" size={21} color={colors.muted} />
+					</View>
+					<AppText size="xs" weight="medium" numberOfLines={1} color="muted">Scan</AppText>
 				</Pressable>
 			</View>
 			<CameraScanner visible={scanning} onClose={() => setScanning(false)} onScanned={onScanned} />

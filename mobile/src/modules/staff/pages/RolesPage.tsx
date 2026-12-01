@@ -10,6 +10,7 @@ import { Card } from "@/common/components/ui/Card";
 import { Empty } from "@/common/components/ui/Empty";
 import { SwitchRow } from "@/common/components/ui/Fields";
 import { ConfirmSheet } from "@/common/components/ui/ReasonSheet";
+import { radius } from "@/common/theme/tokens";
 import { PickRow, Row } from "@/common/components/ui/Rows";
 import { SearchBox } from "@/common/components/ui/SearchBox";
 import { useCan } from "@/common/hooks/useLookups";
@@ -75,7 +76,7 @@ export default function RolesPage() {
 	};
 
 	const sw = (r: PermissionRow) => (
-		<Switch value={valueOf(r)} disabled={locked} onValueChange={(v) => toggle(r, v)} accessibilityLabel={r.name} trackColor={{ false: colors.border, true: colors.success }} thumbColor={colors.white} />
+		<Switch value={valueOf(r)} disabled={locked} onValueChange={(v) => toggle(r, v)} accessibilityLabel={r.name} trackColor={{ false: colors.border, true: colors.primary }} thumbColor={colors.white} />
 	);
 
 	return (
@@ -123,12 +124,12 @@ export default function RolesPage() {
 						) : null}
 
 						{undo && undo.role === role.id ? (
-							<Card style={{ marginTop: 0 }}>
+							<View style={{ padding: 12, borderRadius: radius.md, backgroundColor: colors.surface2 }}>
 								<AppText>{undo.message}. Saved.</AppText>
 								<View style={{ marginTop: 8 }}>
 									<Button label="Undo" size="sm" variant="ghost" onPress={() => { dispatch(rolePermsRestored({ role: undo.role, perms: undo.perms, special: undo.special })); setUndo(null); toast("Change undone"); }} />
 								</View>
-							</Card>
+							</View>
 						) : null}
 
 						<SearchBox flat value={q} onChangeText={setQ} placeholder="Search permissions" />

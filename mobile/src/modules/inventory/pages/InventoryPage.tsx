@@ -12,10 +12,8 @@ import { Empty } from "@/common/components/ui/Empty";
 import { SwitchRow } from "@/common/components/ui/Fields";
 import { ConfirmSheet } from "@/common/components/ui/ReasonSheet";
 import { Half, Kpi, KpiGrid, ListItem } from "@/common/components/ui/Rows";
-import { FindRow, GroupHead, SearchFilter } from "@/common/components/ui/FindList";
-import { SearchBox } from "@/common/components/ui/SearchBox";
+import { FindRow, SearchFilter } from "@/common/components/ui/FindList";
 import { Pill } from "@/common/components/ui/Badge";
-import type { ColorName } from "@/common/theme/tokens";
 import { Kv } from "@/common/components/ui/Kv";
 import { useAllBookings, useBranch, useCan, useInScope, useScope, useScopedGarments } from "@/common/hooks/useLookups";
 import { useTheme } from "@/common/theme/ThemeProvider";
@@ -126,26 +124,21 @@ export default function InventoryPage() {
 		</>
 	);
 
-	// Garments grouped under their status, in the order that matters first.
-	const groupedRows = useMemo(() => {
-		const out: { key: string; head?: string; n?: number; tone?: ColorName; first?: boolean; g?: (typeof rows)[number] }[] = [];
-		GSTAT.forEach((st) => {
-			const gr = rows.filter((g) => g.status === st);
-			if (!gr.length) return;
-			out.push({ key: "h-" + st, head: STATUS[st][0], n: gr.length, tone: STATUS[st][1], first: out.length === 0 });
-			gr.forEach((g) => out.push({ key: g.id, g }));
-		});
-		return out;
-	}, [rows]);
+	// Every garment in one plain list (no status sections), so nothing looks pre-filtered; each row carries its own status.
+	// The status, category, size, colour and branch filters are optional and only narrow this list when chosen.
+	const listRows = useMemo(() => rows.slice().sort((a, b) => a.name.localeCompare(b.name) || a.bc.localeCompare(b.bc)), [rows]);
 
-	const rowOf = (r: (typeof groupedRows)[number]) => {
-		if (r.head) return <GroupHead title={r.head} count={r.n} tone={r.tone} first={r.first} />;
-		const g = r.g!;
+	const rowOf = (g: (typeof rows)[number]) => {
 		return (
 			<FindRow
 				lead={<GarmentThumb image={g.image} hex={g.hex} size={36} />}
 				title={g.name}
-				sub={`${g.bc} · ${g.cat} · ${g.size || "-"}${g.active ? "" : " · Removed"}`}
+				sub={
+					<View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+						<Pill label={STATUS[g.status]?.[0] ?? g.status} color={STATUS[g.status]?.[1] ?? "muted"} />
+						<AppText size="sm" color="muted" numberOfLines={1} style={{ flex: 1 }}>{`${g.bc} · ${g.cat} · ${g.size || "-"}${g.active ? "" : " · Removed"}`}</AppText>
+					</View>
+				}
 				value={money(g.rent)}
 				valueSub={plural(g.rents, "rental")}
 				onPress={() => router.push({ pathname: "/garment/[id]", params: { id: g.id } })}
@@ -159,7 +152,7 @@ export default function InventoryPage() {
 				<Screen swipe={swipe}
 					title="Inventory"
 					fab={mayChange ? { label: "Add stock", onPress: () => setSheet("stock") } : undefined}
-					list={{ data: groupedRows, keyOf: (r) => r.key, joined: true, isHead: (r) => !!r.head, render: rowOf, empty: <Empty text="No garments found" /> }}
+					list={{ data: listRows, keyOf: (g) => g.id, joined: true, render: rowOf, empty: <Empty text="No garments found" /> }}
 				>
 					{garmentHeader}
 				</Screen>
@@ -202,10 +195,7 @@ export default function InventoryPage() {
 
 					{tab === "movements" ? (
 						<>
-							<View style={{ flexDirection: "row", gap: 8, marginBottom: 12 }}>
-								<SearchBox flat value={mq} onChangeText={setMq} placeholder="Garment barcode or name" />
-								<Button icon="filter" variant={mfCount ? "solid" : "ghost"} square accessibilityLabel={mfCount ? `Filters (${mfCount})` : "Filters"} onPress={() => setSheet("mfilter")} />
-							</View>
+							<SearchFilter value={mq} onChange={setMq} placeholder="Garment barcode or name" onFilter={() => setSheet("mfilter")} active={mfCount > 0} />
 							<View style={{ gap: 12 }}>
 								{moves.length ? moves.map((m) => {
 									const g = gOf(m.gid);
