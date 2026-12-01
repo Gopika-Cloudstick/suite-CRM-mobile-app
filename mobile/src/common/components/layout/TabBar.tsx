@@ -46,8 +46,12 @@ export function TabBar() {
 		if (handled.current) return; // the camera reports the same code many times a second
 		handled.current = true;
 		setScanning(false);
+		const c = code.trim().toUpperCase();
+		// A product label opens that product's own page; only a booking number opens a booking.
+		const garment = garments.find((g) => g.bc.toUpperCase() === c);
+		if (garment) return router.push({ pathname: "/garment/[id]", params: { id: garment.id } });
 		const hit = findBookingByCode(code, garments, bookings);
-		if (!hit) return toast("No booking found for barcode " + code.trim());
+		if (!hit) return toast("No product or booking found for barcode " + code.trim());
 		router.push({ pathname: "/booking/[id]", params: { id: hit.id } });
 	};
 

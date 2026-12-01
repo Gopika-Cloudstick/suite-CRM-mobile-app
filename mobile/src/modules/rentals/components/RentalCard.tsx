@@ -34,7 +34,8 @@ export function RentalCard({ booking: b, queue: f }: Props) {
 	const names = live.length > 1 ? `${first} +${live.length - 1}` : first;
 	const when = f === "deliver" ? "Pickup " + dshort(b.pickup) : f === "completed" ? "Returned " + dshort(b.actual || b.ret) : "Return " + dshort(b.ret);
 	const remind = () => Linking.openURL(overdueReminderLink(c.name, c.phone, b.id, dfmt(b.ret), L.fee, cfg.countryCode)).catch(() => toast("WhatsApp is not available"));
-	const under = f === "overdue"
+	// A late booking says so wherever it is listed (Delivered shows late ones too, so they must stand out there).
+	const under = f === "overdue" || (f === "return" && L.days > 0)
 		? <AppText size="sm" style={{ color: colors.danger }}>{plural(L.days, "day")} late · {money(L.fee)}</AppText>
 		: bal > 0 ? <AppText size="sm" style={{ color: colors.warningText }}>{money(bal)} due</AppText> : undefined;
 	return (

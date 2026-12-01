@@ -43,7 +43,7 @@ export function RentalsTop({ position }: { position: Animated.AnimatedInterpolat
 					solid
 					value={queue}
 					onChange={(k) => openTab(RENTAL_PAGES.find((p) => p.queue === k)!.tab)}
-					options={[["deliver", "Pending", queues.deliver.length], ["return", "Delivered", queues.return.length], ["overdue", "Overdue", queues.overdue.length, "danger"], ["completed", "Returned", queues.completed.length]]}
+					options={[["deliver", "Pending", queues.deliver.length], ["return", "Delivered", queues.delivered.length], ["overdue", "Overdue", queues.overdue.length, "danger"], ["completed", "Returned", queues.completed.length]]}
 				/>
 				<SearchBox value={q} onChangeText={setRentalsQuery} placeholder="Name, phone or booking no." />
 			</View>

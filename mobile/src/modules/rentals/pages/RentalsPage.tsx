@@ -23,7 +23,9 @@ export function RentalsQueuePage({ queue }: { queue: RentalQueue }) {
 	const q = useRentalsQuery().toLowerCase();
 	const topH = useRentalsTopHeight();
 
-	const rows = queues[queue].filter((b) => {
+	// The Delivered page lists every delivered booking, so late ones show here as well as under Overdue.
+	const source = queue === "return" ? queues.delivered : queues[queue];
+	const rows = source.filter((b) => {
 		const c = customers.find((x) => x.id === b.cust)!;
 		return (b.id + c.name + c.phone).toLowerCase().includes(q);
 	});

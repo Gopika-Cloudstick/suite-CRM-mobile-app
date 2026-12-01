@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
-import { Keyboard, KeyboardAvoidingView, Modal, Platform, Pressable, View, useWindowDimensions } from "react-native";
+import { Keyboard, KeyboardAvoidingView, Modal, Pressable, View, useWindowDimensions } from "react-native";
 import { GestureDetector, GestureHandlerRootView, ScrollView, usePanGesture, type NativeGesture } from "react-native-gesture-handler";
 import Animated, { Easing, interpolate, useAnimatedStyle, useSharedValue, withSpring, withTiming } from "react-native-reanimated";
 import type { SharedValue } from "react-native-reanimated";
@@ -155,7 +155,7 @@ export function Sheet({ visible, title, onClose, children, footer }: Props) {
 	return (
 		<Modal visible transparent animationType="none" statusBarTranslucent onRequestClose={onClose}>
 			<GestureHandlerRootView style={{ flex: 1 }}>
-				<KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={{ flex: 1, justifyContent: "flex-end" }}>
+				<KeyboardAvoidingView behavior="padding" style={{ flex: 1, justifyContent: "flex-end" }}>
 					<Animated.View pointerEvents="none" style={[{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0, backgroundColor: colors.scrim }, scrimStyle]} />
 					<Pressable accessibilityLabel="Close" onPress={onClose} style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0 }} />
 					<Animated.View

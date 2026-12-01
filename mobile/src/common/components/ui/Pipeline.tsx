@@ -17,23 +17,29 @@ export function Label({ title, right }: { title: string; right?: ReactNode }) {
 	);
 }
 
-// One bar split into stages, with a count and name under each.
-export function Funnel({ stages, onPress }: { stages: { label: string; n: number; color: ColorName }[]; onPress?: () => void }) {
+// One bar split into stages. Under it, a legend: each stage has a dot in its bar colour, its name and its count.
+// Tapping a bar segment or a legend item opens that stage's own page.
+export function Funnel({ stages }: { stages: { label: string; n: number; color: ColorName; onPress?: () => void }[] }) {
 	const { colors } = useTheme();
 	return (
-		<Pressable onPress={onPress} disabled={!onPress} accessibilityRole="button">
-			<View style={{ flexDirection: "row", gap: 2, height: 6 }}>
-				{stages.map((s) => <View key={s.label} style={{ flex: Math.max(s.n, 0.5), borderRadius: 3, backgroundColor: colors[s.color] }} />)}
-			</View>
-			<View style={{ flexDirection: "row", marginTop: 12 }}>
+		<View>
+			<View style={{ flexDirection: "row", gap: 2, height: 10 }}>
 				{stages.map((s) => (
-					<View key={s.label} style={{ flex: 1 }}>
-						<AppText size="xl" weight="semibold">{s.n}</AppText>
-						<AppText size="sm" color="muted">{s.label}</AppText>
-					</View>
+					<Pressable key={s.label} onPress={s.onPress} disabled={!s.onPress} accessibilityRole="button" accessibilityLabel={`${s.label}, ${s.n}`} hitSlop={{ top: 10, bottom: 10 }} style={{ flex: Math.max(s.n, 0.5), borderRadius: 5, backgroundColor: colors[s.color], opacity: s.n ? 1 : 0.35 }} />
 				))}
 			</View>
-		</Pressable>
+			<View style={{ flexDirection: "row", marginTop: 8 }}>
+				{stages.map((s) => (
+					<Pressable key={s.label} onPress={s.onPress} disabled={!s.onPress} accessibilityRole="button" accessibilityLabel={`${s.label}, ${s.n}`} style={({ pressed }) => ({ flex: 1, minWidth: 0, minHeight: 44, paddingVertical: 4, gap: 2, opacity: pressed ? 0.6 : 1 })}>
+						<View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+							<View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: colors[s.color] }} />
+							<AppText size="sm" color="muted" numberOfLines={1} style={{ flexShrink: 1 }}>{s.label}</AppText>
+						</View>
+						<AppText size="xl" weight="semibold">{s.n}</AppText>
+					</Pressable>
+				))}
+			</View>
+		</View>
 	);
 }
 

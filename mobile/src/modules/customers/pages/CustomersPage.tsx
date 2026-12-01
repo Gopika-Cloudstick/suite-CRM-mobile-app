@@ -6,7 +6,6 @@ import { router } from "expo-router";
 import { Screen } from "@/common/components/layout/Screen";
 import { AppText } from "@/common/components/ui/AppText";
 import { Empty } from "@/common/components/ui/Empty";
-import { GroupHead } from "@/common/components/ui/FindList";
 import { HeaderAction } from "@/common/components/ui/HeaderAction";
 import { Icon } from "@/common/components/ui/Icon";
 import { ConfirmSheet } from "@/common/components/ui/ReasonSheet";
@@ -93,7 +92,6 @@ export function CustomersKindPage({ kind }: { kind: "rental" | "sale" }) {
 				}}
 			>
 				<View style={{ height: Math.max(0, topH - 16) }} />
-				<GroupHead title={sale ? "Sale customers" : "Rental customers"} count={rows.length} first />
 			</Screen>
 
 			<CustomerFormSheet visible={form !== ""} sale={sale} customer={form === "edit" ? picked ?? undefined : undefined} onClose={() => { setForm(""); setPicked(null); }} />
