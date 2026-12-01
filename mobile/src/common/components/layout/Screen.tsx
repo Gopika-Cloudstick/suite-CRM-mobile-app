@@ -1,4 +1,4 @@
-import { Animated, FlatList, KeyboardAvoidingView, Platform, RefreshControl, ScrollView, View } from "react-native";
+import { Animated, FlatList, KeyboardAvoidingView, RefreshControl, ScrollView, View } from "react-native";
 import * as Haptics from "expo-haptics";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useIsFocused, useRoute } from "expo-router";
@@ -108,7 +108,7 @@ export function Screen<T = never>({ title, root, right, pinned, top, swipe, onRe
 	});
 
 	return (
-		<KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={{ flex: 1, backgroundColor: colors.bg }}>
+		<KeyboardAvoidingView behavior="padding" style={{ flex: 1, backgroundColor: colors.bg }}>
 			<SwipeBody swipe={swipe} top={top ? <View style={{ backgroundColor: colors.bg, paddingHorizontal: spacing.screenX, paddingTop: topGap }}>{top}</View> : null}>
 			<View style={{ flex: 1 }}>
 			{list ? (
