@@ -5,12 +5,12 @@ import { useAllBookings, useCan, useGarments, useInScope, useScope } from "@/com
 
 import { Screen } from "@/common/components/layout/Screen";
 import { Badge } from "@/common/components/ui/Badge";
-import { Button } from "@/common/components/ui/Button";
 import { ChipRow } from "@/common/components/ui/Chips";
 import { Empty } from "@/common/components/ui/Empty";
 import { ConfirmSheet } from "@/common/components/ui/ReasonSheet";
 import { ListItem } from "@/common/components/ui/Rows";
-import { SearchBox } from "@/common/components/ui/SearchBox";
+import { SearchFilter } from "@/common/components/ui/FindList";
+import { StatTiles } from "@/common/components/ui/Pipeline";
 import { dfmt, titleCase } from "@/common/utils/format";
 import { toast } from "@/common/utils/toast";
 import { useAppDispatch, useAppSelector } from "@/store/hooks";
@@ -90,10 +90,14 @@ export default function EnquiriesPage() {
 					empty: <Empty title="No enquiries found" text={filtered || q || status !== "all" ? "No enquiries match these filters." : "Record an enquiry when a customer asks about a garment or an event."} />
 				}}
 			>
-				<View style={{ flexDirection: "row", gap: 8, marginBottom: 12 }}>
-					<SearchBox flat value={q} onChangeText={setQ} placeholder="Enquiry ID, name, phone or garment" />
-					<Button icon="filter" variant={filtered ? "solid" : "ghost"} square accessibilityLabel="Filters" onPress={() => setFilterOpen(true)} />
+				<View style={{ marginBottom: 12 }}>
+					<StatTiles items={[
+						{ label: "Enquiries", value: rows.length, icon: "inbox", color: "primary" },
+						{ label: "New", value: rows.filter((e) => e.status === "new").length, icon: "clock", color: "primary" },
+						{ label: "Converted", value: rows.filter((e) => e.status === "converted").length, icon: "check", color: "primary" }
+					]} />
 				</View>
+				<SearchFilter value={q} onChange={setQ} placeholder="Enquiry ID, name, phone or garment" onFilter={() => setFilterOpen(true)} active={!!filtered} />
 				<ChipRow value={status} onChange={setStatus} options={[["all", "All"], ["new", "New"], ["followed_up", "Followed up"], ["interested", "Interested"], ["converted", "Converted"], ["lost", "Lost"], ["cancelled", "Cancelled"]]} />
 			</Screen>
 			<EnquiryFormSheet visible={form || !!editing} enquiry={editing} onClose={() => { setForm(false); setEditing(null); }} />

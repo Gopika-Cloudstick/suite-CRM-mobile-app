@@ -10,6 +10,8 @@ import { useOnOpen } from "@/common/hooks/useOnOpen";
 import { useAppSelector } from "@/store/hooks";
 import { noInvoiceFilters, type InvoiceFilters } from "../utils/invoiceFilters";
 
+const INVOICE_STATUSES: [string, string][] = [["active", "Active"], ["cancelled", "Cancelled"], ["closed", "Closed"], ["changed", "Changed"]];
+
 interface Props {
 	visible: boolean;
 	value: InvoiceFilters;
@@ -36,6 +38,7 @@ export function InvoiceFilterSheet({ visible, value, onApply, onClose }: Props) 
 				</Row>
 			}
 		>
+			<SelectField label="Status" value={f.status} onChange={(v) => set("status", v)} placeholder="All statuses" options={INVOICE_STATUSES} />
 			<SelectField label="Payment mode" value={f.mode} onChange={(v) => set("mode", v)} placeholder="Any payment mode" options={PAY_MODES} />
 			{scope.isBound ? null : <SelectField label="Branch" value={f.branch} onChange={(v) => set("branch", v)} placeholder="All branches" options={branches.map((b) => [b.id, b.name] as [string, string])} />}
 			<DateField label="From" value={f.from} max={f.to || undefined} onChange={(v) => set("from", v)} />

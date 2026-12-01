@@ -64,19 +64,20 @@ export function Progress({ pct, color = "success" }: { pct: number; color?: Colo
 	);
 }
 
+// Bars are one blue, fading with rank, so a list reads as a single series.
 export function BarList({ rows, fmt }: { rows: [string, number][]; fmt: (n: number) => string }) {
 	const { colors } = useTheme();
 	const mx = Math.max(...rows.map((r) => r[1]), 1);
 	return (
-		<View style={{ gap: 10 }}>
-			{rows.map(([l, v]) => (
+		<View style={{ gap: 14 }}>
+			{rows.map(([l, v], i) => (
 				<View key={l}>
 					<View style={{ flexDirection: "row", justifyContent: "space-between", marginBottom: 4 }}>
-						<AppText size="md">{l}</AppText>
-						<AppText size="md" weight="bold">{fmt(v)}</AppText>
+						<AppText size="base" weight="medium">{l}</AppText>
+						<AppText size="base" weight="bold">{fmt(v)}</AppText>
 					</View>
-					<View style={{ height: 8, backgroundColor: colors.border, borderRadius: 4, overflow: "hidden" }}>
-						<View style={{ width: `${(v / mx) * 100}%`, height: "100%", backgroundColor: colors.accent, borderRadius: 4 }} />
+					<View style={{ height: 10, backgroundColor: colors.tabIdle, borderRadius: 5, overflow: "hidden" }}>
+						<View style={{ width: `${(v / mx) * 100}%`, height: "100%", backgroundColor: colors.primary, opacity: Math.max(0.4, 1 - i * 0.15), borderRadius: 5 }} />
 					</View>
 				</View>
 			))}

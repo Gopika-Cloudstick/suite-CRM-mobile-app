@@ -6,6 +6,7 @@ import { Screen } from "@/common/components/layout/Screen";
 import { AppText } from "@/common/components/ui/AppText";
 import { Button } from "@/common/components/ui/Button";
 import { FindRow, SearchFilter } from "@/common/components/ui/FindList";
+import { StatTiles } from "@/common/components/ui/Pipeline";
 import { HeaderAction } from "@/common/components/ui/HeaderAction";
 import { Icon } from "@/common/components/ui/Icon";
 import { useTheme } from "@/common/theme/ThemeProvider";
@@ -87,7 +88,7 @@ export default function StaffPage() {
 								right={
 									<View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
 										{change ? (
-											<Switch value={s.active} onValueChange={(v) => (locked || s.id === myId ? toast(locked ? "The Super Admin cannot be deactivated" : "You cannot deactivate your own account") : toggle(s, v))} accessibilityLabel={"Active: " + s.name} trackColor={{ false: colors.border, true: colors.success }} />
+											<Switch value={s.active} onValueChange={(v) => (locked || s.id === myId ? toast(locked ? "The Super Admin cannot be deactivated" : "You cannot deactivate your own account") : toggle(s, v))} accessibilityLabel={"Active: " + s.name} trackColor={{ false: colors.border, true: colors.primary }} />
 										) : <AppText size="sm" color={s.active ? "success" : "muted"}>{s.active ? "Active" : "Inactive"}</AppText>}
 										{change && !locked ? (
 											<Pressable accessibilityRole="button" accessibilityLabel="More actions" hitSlop={8} onPress={() => setMenu(s)} style={{ width: 32, height: 32, alignItems: "center", justifyContent: "center" }}>
@@ -101,6 +102,13 @@ export default function StaffPage() {
 					}
 				}}
 			>
+				<View style={{ marginBottom: 12 }}>
+					<StatTiles items={[
+						{ label: "Staff", value: rows.length, icon: "users", color: "primary" },
+						{ label: "Active", value: rows.filter((s) => s.active).length, icon: "check", color: "primary" },
+						{ label: "Inactive", value: rows.filter((s) => !s.active).length, icon: "alert", color: "primary" }
+					]} />
+				</View>
 				<SearchFilter value={q} onChange={setQ} placeholder="Search name, email or phone" onFilter={() => setFilterSheet(true)} active={nFilters > 0} />
 			</Screen>
 

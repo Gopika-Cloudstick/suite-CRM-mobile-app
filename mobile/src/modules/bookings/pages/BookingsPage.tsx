@@ -7,6 +7,7 @@ import { GroupHead, SearchFilter } from "@/common/components/ui/FindList";
 import { Empty } from "@/common/components/ui/Empty";
 import { HeaderAction } from "@/common/components/ui/HeaderAction";
 import { Icon } from "@/common/components/ui/Icon";
+import { StatTiles } from "@/common/components/ui/Pipeline";
 import { useBookings, useCan, useCfg, useCustomers } from "@/common/hooks/useLookups";
 import { useTheme } from "@/common/theme/ThemeProvider";
 import type { ColorName } from "@/common/theme/tokens";
@@ -91,6 +92,8 @@ export default function BookingsPage() {
 		return out;
 	}, [bookings, customers, status, query, filters, cfg]);
 
+	const count = (k: string) => bookings.filter((b) => (k === "overdue" ? isOverdue(b, cfg) : b.status === k)).length;
+
 	const pinned = (
 		<SearchFilter value={query} onChange={setQuery} placeholder="Search name, code or garment" onFilter={() => setOpen(true)} active={filterCount > 0 || status !== "all"} />
 	);
@@ -115,7 +118,15 @@ export default function BookingsPage() {
 					</View>
 				)
 			}}
-		/>
+		>
+			<View style={{ marginBottom: 4 }}>
+				<StatTiles items={[
+					{ label: "Booked", value: count("booked"), icon: "calendar", color: "primary", onPress: () => setStatus("booked") },
+					{ label: "Ready", value: count("ready_to_deliver"), icon: "check", color: "primary", onPress: () => setStatus("ready_to_deliver") },
+					{ label: "Overdue", value: count("overdue"), icon: "alert", color: "primary", onPress: () => setStatus("overdue") }
+				]} />
+			</View>
+		</Screen>
 		<BookingFiltersSheet visible={open} value={filters} status={status} onStatus={setStatus} onClose={() => setOpen(false)} onApply={(f) => dispatch(setFilters(f))} />
 		</>
 	);

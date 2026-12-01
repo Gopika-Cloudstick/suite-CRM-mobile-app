@@ -9,6 +9,7 @@ import { Empty } from "@/common/components/ui/Empty";
 import { HeaderAction } from "@/common/components/ui/HeaderAction";
 import { Icon } from "@/common/components/ui/Icon";
 import { ConfirmSheet } from "@/common/components/ui/ReasonSheet";
+import { StatTiles } from "@/common/components/ui/Pipeline";
 import { PickRow, ListItem } from "@/common/components/ui/Rows";
 import { Sheet } from "@/common/components/ui/Sheet";
 import { useBookings, useScopedCustomers } from "@/common/hooks/useLookups";
@@ -51,6 +52,8 @@ export function CustomersKindPage({ kind }: { kind: "rental" | "sale" }) {
 	}, [ofKind, bookings, q, filters, sale]);
 
 	const pendingOf = (c: Customer) => custStats(c, bookings).pending;
+	const dueRows = sale ? [] : ofKind.filter((c) => pendingOf(c) > 0);
+	const dueTotal = dueRows.reduce((t, c) => t + pendingOf(c), 0);
 	const nFilters = customerFilterCount(filters) - (sale && filters.pending ? 1 : 0);
 	const del = () => {
 		if (!picked) return;
@@ -92,6 +95,9 @@ export function CustomersKindPage({ kind }: { kind: "rental" | "sale" }) {
 				}}
 			>
 				<View style={{ height: Math.max(0, topH - 16) }} />
+				<View style={{ marginBottom: 16 }}>
+					<StatTiles items={sale ? [{ label: "Customers", value: ofKind.length, icon: "users", color: "primary" }, { label: "Showing", value: rows.length, icon: "search", color: "primary" }] : [{ label: "Customers", value: ofKind.length, icon: "users", color: "primary" }, { label: "With dues", value: dueRows.length, icon: "alert", color: "primary" }, { label: "Pending", value: money(dueTotal), icon: "wallet", badge: "₹", color: "primary" }]} />
+				</View>
 			</Screen>
 
 			<CustomerFormSheet visible={form !== ""} sale={sale} customer={form === "edit" ? picked ?? undefined : undefined} onClose={() => { setForm(""); setPicked(null); }} />

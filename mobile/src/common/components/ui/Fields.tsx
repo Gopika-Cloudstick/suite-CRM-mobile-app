@@ -196,7 +196,7 @@ export function SwitchRow({ label, value, onChange }: SwitchRowProps) {
 		<View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: 12, minHeight: sizes.control }}>
 			<AppText weight="semibold" style={{ flex: 1 }}>{label}</AppText>
 			{/* The Android switch has built-in side padding; pull it back so the track ends flush with the field edges above and below. */}
-			<Switch value={value} onValueChange={onChange} accessibilityLabel={label} trackColor={{ false: colors.border, true: colors.success }} thumbColor={colors.white} style={Platform.OS === "android" ? { marginRight: -6 } : undefined} />
+			<Switch value={value} onValueChange={onChange} accessibilityLabel={label} trackColor={{ false: colors.border, true: colors.primary }} thumbColor={colors.white} style={Platform.OS === "android" ? { marginRight: -6 } : undefined} />
 		</View>
 	);
 }

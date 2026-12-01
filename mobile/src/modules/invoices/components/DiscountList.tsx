@@ -11,7 +11,7 @@ import { Empty } from "@/common/components/ui/Empty";
 import { DateField, SelectField, TextField } from "@/common/components/ui/Fields";
 import { ReasonSheet } from "@/common/components/ui/ReasonSheet";
 import { Flex, Row, Stack } from "@/common/components/ui/Rows";
-import { SearchBox } from "@/common/components/ui/SearchBox";
+import { SearchFilter } from "@/common/components/ui/FindList";
 import { Sheet } from "@/common/components/ui/Sheet";
 import { DISCOUNT_REASONS } from "@/common/config/appConfig";
 import { useDiscountRights, useInScope } from "@/common/hooks/useLookups";
@@ -120,10 +120,7 @@ export function DiscountList() {
 
 	return (
 		<>
-			<View style={{ flexDirection: "row", gap: 8, marginBottom: 12 }}>
-				<SearchBox flat value={q} onChangeText={setQ} placeholder="Search invoice or customer" />
-				<Button icon="filter" variant={fCount ? "solid" : "ghost"} square accessibilityLabel={fCount ? `Filters (${fCount})` : "Filters"} onPress={() => setFilter(true)} />
-			</View>
+			<SearchFilter value={q} onChange={setQ} placeholder="Search invoice or customer" onFilter={() => setFilter(true)} active={fCount > 0} />
 			<ChipRow bleed={false} value={tab} onChange={setTab} options={[["all", "All", count("all")], ["pending", "Pending", count("pending")], ["approved", "Approved", count("approved")], ["rejected", "Rejected", count("rejected")]]} />
 			<Stack>
 				{rows.length ? rows.map((d) => (
