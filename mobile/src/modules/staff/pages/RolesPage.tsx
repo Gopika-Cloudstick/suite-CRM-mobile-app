@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { loadRolePermissions, permissionSetOnServer, permissionsAllOnServer, roleActiveOnServer, roleDeleteOnServer, specialSetOnServer } from "@/common/api/writes";
+import { useEffect, useState } from "react";
 import { Switch, View } from "react-native";
 
 import { Screen } from "@/common/components/layout/Screen";
@@ -19,7 +20,7 @@ import { toast } from "@/common/utils/toast";
 import { useAppDispatch, useAppSelector } from "@/store/hooks";
 import { RoleFormSheet } from "../components/RoleFormSheet";
 import { SensitiveAccessSheet } from "../components/SensitiveAccessSheet";
-import { deleteRole, rolePermsRestored, setAllPerms, setPerm, setSpecial, toggleRole } from "../store/staffSlice";
+import { rolePermsRestored } from "../store/staffSlice";
 import type { PermissionMap, SpecialMap } from "../types/staff.types";
 import { permissionRows, type PermissionRow } from "../utils/permissionList";
 
@@ -47,6 +48,8 @@ export default function RolesPage() {
 	const [undo, setUndo] = useState<Undo | null>(null);
 
 	const role = roles.find((r) => r.id === rid) ?? roles[0];
+	// A role's switches are read from the server when it is opened.
+	useEffect(() => { if (role) void loadRolePermissions(role.id); }, [role]);
 	const users = (name: string) => staff.filter((s) => s.role === name).length;
 	const nUsers = users(role.name);
 	const locked = !!role.system || !mayChange;
@@ -59,20 +62,18 @@ export default function RolesPage() {
 	const tag = role.system ? "System role" : !role.active ? "Inactive" : "Active";
 
 	const set = (r: PermissionRow, value: boolean) => {
-		if (r.kind === "view" || r.kind === "change") dispatch(setPerm({ role: role.id, module: r.module, key: r.kind, value }));
-		else dispatch(setSpecial({ role: role.id, key: r.kind, value }));
 		setUndo(null);
-		toast((value ? "Granted '" : "Revoked '") + r.name + (value ? "' to " : "' from ") + role.name + ". Saved.");
+		const done = (ok: unknown) => { if (ok) toast((value ? "Granted '" : "Revoked '") + r.name + (value ? "' to " : "' from ") + role.name + ". Saved."); };
+		if (r.kind === "view" || r.kind === "change") void permissionSetOnServer(role.id, r.module, r.kind, value).then(done);
+		else void specialSetOnServer(role.id, r.kind, value).then(done);
 	};
 	// A sensitive permission asks first when it is granted; taking one away does not.
 	const toggle = (r: PermissionRow, value: boolean) => (value && r.sensitive ? setSensitive(r) : set(r, value));
 
 	const applyAll = (value: boolean) => {
-		const before: Undo = { role: role.id, message: (value ? "Granted all permissions to " : "Revoked all permissions from ") + role.name, perms: JSON.parse(JSON.stringify(perms[role.id])), special: { ...special[role.id] } };
-		dispatch(setAllPerms({ role: role.id, value }));
-		setUndo(before);
+		setUndo(null);
 		setAll(null);
-		toast(value ? "All permissions granted" : "All permissions revoked");
+		void permissionsAllOnServer(role.id, value);
 	};
 
 	const sw = (r: PermissionRow) => (
@@ -106,7 +107,7 @@ export default function RolesPage() {
 
 						{mayChange && !role.system ? (
 							<>
-								<SwitchRow label={role.active ? "Active" : "Inactive"} value={role.active} onChange={() => { dispatch(toggleRole(role.id)); toast(role.active ? "Role deactivated. Its users can no longer sign in or use the app." : "Role activated"); }} />
+								<SwitchRow label={role.active ? "Active" : "Inactive"} value={role.active} onChange={() => { void roleActiveOnServer(role.id, !role.active); }} />
 								<Row>
 									<Button label="Edit role" size="sm" variant="ghost" flex={1} onPress={() => setForm("edit")} />
 									<Button label="Delete role" size="sm" variant="danger" flex={1} onPress={() => (nUsers ? toast("A role that still has people assigned cannot be deleted") : setDeleting(true))} />
@@ -184,7 +185,7 @@ export default function RolesPage() {
 				text={`Delete '${role.name}' and all of its permissions? This cannot be undone. A role that still has people assigned cannot be deleted.`}
 				label="Delete"
 				onClose={() => setDeleting(false)}
-				onConfirm={() => { const next = roles.find((r) => r.id !== role.id && !r.system) ?? roles.find((r) => r.id !== role.id)!; dispatch(deleteRole(role.id)); setDeleting(false); setRid(next.id); toast("Role deleted"); }}
+				onConfirm={() => { const next = roles.find((r) => r.id !== role.id && !r.system) ?? roles.find((r) => r.id !== role.id)!; setDeleting(false); void roleDeleteOnServer(role.id).then((ok) => { if (ok) setRid(next.id); }); }}
 			/>
 		</>
 	);

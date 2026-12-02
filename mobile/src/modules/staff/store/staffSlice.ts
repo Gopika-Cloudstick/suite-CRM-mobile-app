@@ -1,6 +1,6 @@
 import { createSlice, type PayloadAction } from "@reduxjs/toolkit";
 
-import { PERMISSION_MODULES, buildDemoPermissions, buildDemoSpecials, demoRoles, demoStaff } from "../demo/demo-staff";
+import { PERMISSION_MODULES } from "../demo/demo-staff";
 import { SPECIAL_KEYS, type PermissionMap, type Role, type SpecialKey, type SpecialMap, type Staff, type StaffInput } from "../types/staff.types";
 
 interface StaffState {
@@ -11,7 +11,7 @@ interface StaffState {
 	special: SpecialMap;
 }
 
-const initialState: StaffState = { staff: demoStaff, roles: demoRoles, perms: buildDemoPermissions(), special: buildDemoSpecials() };
+const initialState: StaffState = { staff: [], roles: [], perms: {}, special: {} };
 
 const staffSlice = createSlice({
 	name: "staff",
@@ -39,6 +39,10 @@ const staffSlice = createSlice({
 		toggleRole(state, action: PayloadAction<string>) {
 			const r = state.roles.find((x) => x.id === action.payload);
 			if (r) r.active = !r.active;
+		},
+		setRoleActive(state, action: PayloadAction<{ id: string; active: boolean }>) {
+			const r = state.roles.find((x) => x.id === action.payload.id);
+			if (r) r.active = action.payload.active;
 		},
 		// Roles and permissions saved on this device, laid back over the built-in ones (see store/persist.ts).
 		rolesRestored(state, action: PayloadAction<{ roles: Role[]; perms: PermissionMap; special: SpecialMap }>) {
@@ -72,7 +76,9 @@ const staffSlice = createSlice({
 		setPerm(state, action: PayloadAction<{ role: string; module: string; key: "view" | "change"; value: boolean }>) {
 			const { role, module, key, value } = action.payload;
 			if (state.roles.find((r) => r.id === role)?.system) return;
-			const p = state.perms[role]?.[module];
+			if (!state.perms[role]) state.perms[role] = {};
+			if (!state.perms[role][module]) state.perms[role][module] = { view: false, change: false };
+			const p = state.perms[role][module];
 			if (!p) return;
 			p[key] = value;
 			if (key === "change" && value) p.view = true;
@@ -80,7 +86,8 @@ const staffSlice = createSlice({
 		},
 		setSpecial(state, action: PayloadAction<{ role: string; key: SpecialKey; value: boolean }>) {
 			if (state.roles.find((r) => r.id === action.payload.role)?.system) return;
-			if (state.special[action.payload.role]) state.special[action.payload.role][action.payload.key] = action.payload.value;
+			if (!state.special[action.payload.role]) state.special[action.payload.role] = {} as SpecialMap[string];
+			state.special[action.payload.role][action.payload.key] = action.payload.value;
 		},
 		// Every permission of a role on or off at once.
 		setAllPerms(state, action: PayloadAction<{ role: string; value: boolean }>) {
@@ -106,5 +113,5 @@ const staffSlice = createSlice({
 	}
 });
 
-export const { staffRestored, addStaff, updateStaff, setStaffActive, setStaffPassword, toggleRole, togglePerm, rolesRestored, addRole, updateRole, deleteRole, setPerm, setSpecial, setAllPerms, rolePermsRestored } = staffSlice.actions;
+export const { staffRestored, addStaff, updateStaff, setStaffActive, setStaffPassword, toggleRole, setRoleActive, togglePerm, rolesRestored, addRole, updateRole, deleteRole, setPerm, setSpecial, setAllPerms, rolePermsRestored } = staffSlice.actions;
 export default staffSlice.reducer;

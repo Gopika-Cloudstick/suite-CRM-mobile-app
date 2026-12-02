@@ -28,9 +28,10 @@ function BookingRowBase({ booking: b, last }: { booking: Booking; last?: boolean
 			name={cust?.name ?? b.id}
 			title={cust?.name ?? b.id}
 			last={last}
-			sub={<AppText size="sm" color="muted" numberOfLines={1}>{b.id} · {names}</AppText>}
+			compact
+			sub={<AppText size="xs" color="muted" numberOfLines={1}>{b.id} · {names}</AppText>}
 			value={money(total)}
-			valueSub={bal > 0 ? <AppText size="sm" style={{ color: colors.warningText }}>{money(bal)} due</AppText> : <AppText size="sm" style={{ color: colors[tone] }}>{label}</AppText>}
+			valueSub={bal > 0 ? <AppText size="xs" style={{ color: colors.warningText }}>{money(bal)} due</AppText> : <AppText size="xs" style={{ color: colors[tone] }}>{label}</AppText>}
 			onPress={() => router.push({ pathname: "/booking/[id]", params: { id: b.id } })}
 		/>
 	);

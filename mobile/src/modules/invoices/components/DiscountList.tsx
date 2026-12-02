@@ -1,3 +1,4 @@
+import { discountApproveOnServer, discountRejectOnServer } from "@/common/api/writes";
 import { useState } from "react";
 import { Pressable, View } from "react-native";
 import { router } from "expo-router";
@@ -18,12 +19,10 @@ import { useDiscountRights, useInScope } from "@/common/hooks/useLookups";
 import { useOnOpen } from "@/common/hooks/useOnOpen";
 import { useTheme } from "@/common/theme/ThemeProvider";
 import { discountPct, round2 } from "@/common/utils/discount";
-import { dfmt, money, nowStamp } from "@/common/utils/format";
+import { dfmt, money } from "@/common/utils/format";
 import { toast } from "@/common/utils/toast";
-import { useAppDispatch, useAppSelector } from "@/store/hooks";
-import { discountApplied } from "@/modules/bookings/store/bookingSlice";
+import { useAppSelector } from "@/store/hooks";
 import { balOf } from "@/modules/bookings/utils/bookingMath";
-import { decide } from "../store/discountSlice";
 import type { DiscountRequest } from "../types/discount.types";
 import { askedOn } from "../utils/discountReport";
 
@@ -65,11 +64,9 @@ function FiltersSheet({ visible, onClose, value, onApply }: { visible: boolean; 
 
 export function DiscountList() {
 	const { colors } = useTheme();
-	const dispatch = useAppDispatch();
 	const requests = useAppSelector((s) => s.discounts.requests);
 	const bookings = useAppSelector((s) => s.bookings.bookings);
 	const tax = useAppSelector((s) => s.settings.tax);
-	const advance = useAppSelector((s) => s.settings.advance);
 	const maxPct = useAppSelector((s) => s.settings.maxDiscountPct);
 	const { canApprove, user } = useDiscountRights();
 	const [tab, setTab] = useState("pending");
@@ -106,10 +103,8 @@ export function DiscountList() {
 		if (maxPct < 100 && discountPct(b.invoice.sub, (b.invoice.discount + d.amount)) > maxPct + 0.0001) return toast("Approving this would take the discounts on the invoice above the maximum of " + maxPct + "%");
 		const reduction = round2(d.amount * (1 + tax / 100));
 		if (reduction > balOf(b) + 0.005) return toast("The discount is more than the balance now due (" + money(balOf(b)) + "), so it cannot be applied");
-		dispatch(discountApplied({ id: b.id, amount: d.amount, taxPct: tax, advancePct: advance, by: user }));
-		dispatch(decide({ id: d.id, status: "approved", by: user, on: nowStamp(), note: note.trim() || undefined }));
 		setAct(null);
-		toast("Discount approved and applied to " + d.invoice);
+		void discountApproveOnServer(d.id, note.trim());
 	};
 
 	const open = (d: DiscountRequest) => {
@@ -120,7 +115,7 @@ export function DiscountList() {
 
 	return (
 		<>
-			<SearchFilter value={q} onChange={setQ} placeholder="Search invoice or customer" onFilter={() => setFilter(true)} active={fCount > 0} />
+			<SearchFilter value={q} onChange={setQ} placeholder="Invoice or customer" onFilter={() => setFilter(true)} active={fCount > 0} />
 			<ChipRow bleed={false} value={tab} onChange={setTab} options={[["all", "All", count("all")], ["pending", "Pending", count("pending")], ["approved", "Approved", count("approved")], ["rejected", "Rejected", count("rejected")]]} />
 			<Stack>
 				{rows.length ? rows.map((d) => (
@@ -173,9 +168,9 @@ export function DiscountList() {
 				onClose={() => setAct(null)}
 				onConfirm={(reason) => {
 					if (!act) return;
-					dispatch(decide({ id: act.d.id, status: "rejected", by: user, on: nowStamp(), note: reason }));
+					const id = act.d.id;
 					setAct(null);
-					toast("Discount rejected");
+					void discountRejectOnServer(id, reason);
 				}}
 			/>
 		</>

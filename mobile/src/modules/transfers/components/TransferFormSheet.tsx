@@ -1,3 +1,4 @@
+import { transfersCreateOnServer } from "@/common/api/writes";
 import { useState } from "react";
 import { View } from "react-native";
 
@@ -11,9 +12,9 @@ import { TODAY } from "@/common/config/appConfig";
 import { useBranch, useScope } from "@/common/hooks/useLookups";
 import { useOnOpen } from "@/common/hooks/useOnOpen";
 import { toast } from "@/common/utils/toast";
-import { useAppDispatch, useAppSelector } from "@/store/hooks";
+import { useAppSelector } from "@/store/hooks";
 import { CameraScanner } from "@/modules/bookings/components/wizard/CameraScanner";
-import { MAX_TRANSFER_ITEMS, createTransfers } from "../store/transferThunks";
+import { MAX_TRANSFER_ITEMS } from "../store/transferThunks";
 import { TYPE_OPTIONS } from "../utils/transferUi";
 
 interface Props {
@@ -27,7 +28,6 @@ const MOVABLE = ["available", "booked", "ready_to_deliver"];
 // Garments or products to send to another branch, the way the website does it: pick as many as are needed (search, scan, or tick
 // from the list), the same source for all of them, and one destination, type, date and note for the whole transfer.
 export function TransferFormSheet({ visible, kind, onClose }: Props) {
-	const dispatch = useAppDispatch();
 	const scope = useScope();
 	const branch = useBranch();
 	const branches = useAppSelector((s) => s.branches.branches);
@@ -81,10 +81,11 @@ export function TransferFormSheet({ visible, kind, onClose }: Props) {
 	};
 
 	const save = () => {
-		const message = dispatch(createTransfers({ kind, fromId: src, toId: to, items: picked.map((id) => ({ id, qty: isGarment ? undefined : Number(qty[id] || 0) })), type: type as "temporary" | "permanent", date, expected, note }));
-		if (message) return toast(message);
-		onClose();
-		toast(picked.length > 1 ? picked.length + (isGarment ? " garments" : " products") + " transferred" : "Transfer recorded");
+		if (!src) return toast("Choose the source branch");
+		if (!to) return toast("Choose the destination branch");
+		if (!picked.length) return toast("Add at least one " + (isGarment ? "garment" : "product"));
+		if (type === "temporary" && !expected) return toast("Expected return date is required for a temporary transfer");
+		void transfersCreateOnServer({ kind, toId: to, items: picked.map((id) => ({ id, qty: isGarment ? undefined : Number(qty[id] || 0) })), type: type as "temporary" | "permanent", date, expected, note }).then((r) => { if (r) onClose(); });
 	};
 
 	return (

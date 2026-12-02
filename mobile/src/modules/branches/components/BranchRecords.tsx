@@ -6,7 +6,7 @@ import { AppText } from "@/common/components/ui/AppText";
 import { Segmented } from "@/common/components/ui/Chips";
 import { Card } from "@/common/components/ui/Card";
 import { Empty } from "@/common/components/ui/Empty";
-import { Kpi, KpiGrid, ListItem, Stack } from "@/common/components/ui/Rows";
+import { Half, Kpi, KpiGrid, ListItem, Stack } from "@/common/components/ui/Rows";
 import { LinkText } from "@/common/components/ui/Section";
 import { useCan, useCfg } from "@/common/hooks/useLookups";
 import { dfmt, money, plural, titleCase } from "@/common/utils/format";
@@ -74,12 +74,12 @@ export function BranchRecords({ branchId }: { branchId: string }) {
 		<Card title="Branch records">
 			<Stack>
 				<KpiGrid>
-					{can("Staff") ? <Kpi label="Active staff" value={d.st.filter((x) => x.active).length} hint={d.st.length + " in total"} /> : null}
-					{can("Inventory") ? <Kpi label="Garments in stock" value={d.gs.length} hint={d.status || "No stock yet"} /> : null}
-					{can("Booking") ? <Kpi label="Open bookings" value={d.open} color={d.overdue ? "danger" : undefined} hint={d.overdue + " overdue"} /> : null}
-					{can("Invoice") ? <Kpi label="Total billed" value={money(d.billed)} hint={money(d.collected) + " collected"} /> : null}
-					{can("Invoice") ? <Kpi label="Outstanding balance" value={money(d.balance)} color="warning" /> : null}
-					{can("Sales") ? <Kpi label="Shoe and shirt sales" value={money(d.sales)} hint={plural(d.sl.length, "sale")} /> : null}
+					{can("Staff") ? <Half><Kpi label="Active staff" value={d.st.filter((x) => x.active).length} hint={d.st.length + " in total"} /></Half> : null}
+					{can("Inventory") ? <Half><Kpi label="Garments in stock" value={d.gs.length} hint={d.status || "No stock yet"} /></Half> : null}
+					{can("Booking") ? <Half><Kpi label="Open bookings" value={d.open} color={d.overdue ? "danger" : undefined} hint={d.overdue + " overdue"} /></Half> : null}
+					{can("Invoice") ? <Half><Kpi label="Total billed" value={money(d.billed)} hint={money(d.collected) + " collected"} /></Half> : null}
+					{can("Invoice") ? <Half><Kpi label="Outstanding balance" value={money(d.balance)} color={d.balance ? "warning" : undefined} hint={d.balance ? "Still to collect" : "All settled"} /></Half> : null}
+					{can("Sales") ? <Half><Kpi label="Shoe and shirt sales" value={money(d.sales)} hint={plural(d.sl.length, "sale")} /></Half> : null}
 				</KpiGrid>
 				<Segmented value={cur.key} onChange={(k) => setTab(k as Tab)} options={shown.map((t) => [t.key, t.label, t.count] as [string, string, number])} />
 				{rows.length ? <Stack>{rows}</Stack> : <Empty text={`No ${cur.label.toLowerCase()} records in this branch`} />}

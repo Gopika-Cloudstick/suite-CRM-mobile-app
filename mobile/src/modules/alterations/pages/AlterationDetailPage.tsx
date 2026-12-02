@@ -1,3 +1,4 @@
+import { useAppDispatch } from "@/store/hooks";
 import { useState } from "react";
 import { Pressable, View } from "react-native";
 import { router, useLocalSearchParams } from "expo-router";
@@ -18,8 +19,7 @@ import { useBooking, useCustomers, useGarments } from "@/common/hooks/useLookups
 import { useTheme } from "@/common/theme/ThemeProvider";
 import { dfmt, titleCase } from "@/common/utils/format";
 import { toast } from "@/common/utils/toast";
-import { useAppDispatch, useAppSelector } from "@/store/hooks";
-import { alterationDeleted } from "@/modules/bookings/store/bookingSlice";
+import { alterationDeleteOnServer } from "@/common/api/writes";
 import { setAlterationStatus } from "@/modules/bookings/store/bookingThunks";
 import { altGroupStatus, altOverdue, itemAlts } from "@/modules/bookings/utils/bookingMath";
 import { AlterationFormSheet, type AlterationTarget } from "../components/AlterationFormSheet";
@@ -38,7 +38,6 @@ export default function AlterationDetailPage() {
 	const [bid, gid] = (id ?? ":").split(":");
 	const { colors } = useTheme();
 	const dispatch = useAppDispatch();
-	const user = useAppSelector((s) => s.settings.user);
 	const b = useBooking(bid);
 	const garments = useGarments();
 	const customers = useCustomers();
@@ -69,10 +68,9 @@ export default function AlterationDetailPage() {
 	const remove = () => {
 		if (del === null) return;
 		const last = list.length === 1;
-		dispatch(alterationDeleted({ id: b.id, gid, index: del, by: user }));
+		const index = del;
 		setDel(null);
-		toast("Alteration deleted");
-		if (last) router.back();
+		void alterationDeleteOnServer(b.id, gid, index).then((r) => { if (r !== undefined && last) router.back(); });
 	};
 	const editable = open.length > 0;
 	const deletable = list.some((a) => a.status === "pending");

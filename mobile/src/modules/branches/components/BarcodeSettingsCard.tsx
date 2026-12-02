@@ -1,3 +1,4 @@
+import { barcodeSaveOnServer } from "@/common/api/writes";
 import { useState } from "react";
 
 import { AppText } from "@/common/components/ui/AppText";
@@ -6,16 +7,13 @@ import { Card } from "@/common/components/ui/Card";
 import { SelectField, TextField } from "@/common/components/ui/Fields";
 import { Stack } from "@/common/components/ui/Rows";
 import { useCan } from "@/common/hooks/useLookups";
-import { toast } from "@/common/utils/toast";
-import { useAppDispatch, useAppSelector } from "@/store/hooks";
+import { useAppSelector } from "@/store/hooks";
 import { nextBarcodes } from "@/modules/inventory/utils/inventoryStats";
-import { saveBarcode } from "../store/branchSlice";
 import { BARCODE_DIGITS, type Branch } from "../types/branch.types";
 
 // The barcodes of new stock: the prefix (the branch code when left empty), how many digits the number has, and a
 // preview of the next barcode. Garments already stocked keep their barcodes.
 export function BarcodeSettingsCard({ branch: b }: { branch: Branch }) {
-	const dispatch = useAppDispatch();
 	const can = useCan();
 	const garments = useAppSelector((s) => s.inventory.garments);
 	const custom = b.prefix !== b.code;
@@ -32,8 +30,7 @@ export function BarcodeSettingsCard({ branch: b }: { branch: Branch }) {
 		const p = prefix.trim();
 		if (p && !/^[A-Z0-9]{2,10}$/.test(p)) return setErr("Use 2 to 10 letters or digits");
 		setErr("");
-		dispatch(saveBarcode({ id: b.id, prefix: p, digits: Number(digits) }));
-		toast("Barcode settings saved");
+		void barcodeSaveOnServer(b.id, p, Number(digits));
 	};
 
 	return (

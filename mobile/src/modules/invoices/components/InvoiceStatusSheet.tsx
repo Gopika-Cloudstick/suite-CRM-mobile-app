@@ -1,3 +1,4 @@
+import { invoiceStatusOnServer } from "@/common/api/writes";
 import { useState } from "react";
 
 import { AppText } from "@/common/components/ui/AppText";
@@ -5,11 +6,7 @@ import { Button } from "@/common/components/ui/Button";
 import { SelectField, TextField } from "@/common/components/ui/Fields";
 import { Sheet } from "@/common/components/ui/Sheet";
 import { useOnOpen } from "@/common/hooks/useOnOpen";
-import { useUser } from "@/common/hooks/useLookups";
 import { toast } from "@/common/utils/toast";
-import { useAppDispatch } from "@/store/hooks";
-import { invoiceClosed } from "@/modules/bookings/store/bookingSlice";
-import { cancelBooking } from "@/modules/bookings/store/bookingThunks";
 import type { Booking } from "@/modules/bookings/types/booking.types";
 
 interface Props {
@@ -26,8 +23,6 @@ const HELP: Record<string, string> = {
 
 // Changing what happens to an active invoice, as on the website: cancel it (which cancels the booking, with no refund) or close it.
 export function InvoiceStatusSheet({ booking: b, visible, onClose }: Props) {
-	const dispatch = useAppDispatch();
-	const user = useUser();
 	const [action, setAction] = useState("cancelled");
 	const [reason, setReason] = useState("");
 	const [sure, setSure] = useState("");
@@ -38,10 +33,7 @@ export function InvoiceStatusSheet({ booking: b, visible, onClose }: Props) {
 	const run = () => {
 		if (action === "cancelled" && !reason.trim()) return toast("A reason is required");
 		if (action === "cancelled" && sure.trim().toUpperCase() !== "CANCEL") return toast("Type CANCEL to confirm");
-		if (action === "cancelled") dispatch(cancelBooking(b.id, reason.trim()));
-		else dispatch(invoiceClosed({ id: b.id, reason: reason.trim() || "Closed", by: user }));
-		onClose();
-		toast(action === "cancelled" ? "Invoice cancelled" : "Invoice closed");
+		void invoiceStatusOnServer(b.invoice!.no, action === "cancelled" ? "cancelled" : "closed", reason.trim()).then((r) => { if (r !== undefined) onClose(); });
 	};
 
 	return (

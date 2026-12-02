@@ -1,3 +1,4 @@
+import { saleCancelOnServer } from "@/common/api/writes";
 import { useState } from "react";
 import { View } from "react-native";
 import { router, useLocalSearchParams } from "expo-router";
@@ -12,19 +13,14 @@ import { Banner } from "@/common/components/ui/Feedback";
 import { Kv } from "@/common/components/ui/Kv";
 import { ReasonSheet } from "@/common/components/ui/ReasonSheet";
 import { ListItem, Row, Stack } from "@/common/components/ui/Rows";
-import { TODAY } from "@/common/config/appConfig";
 import { useCan } from "@/common/hooks/useLookups";
 import { dfmt, money, plural } from "@/common/utils/format";
-import { toast } from "@/common/utils/toast";
-import { useAppDispatch, useAppSelector } from "@/store/hooks";
-import { saleCancelled } from "../store/saleSlice";
+import { useAppSelector } from "@/store/hooks";
 import { payLabel, saleSubtotal, saleTotal } from "../utils/saleMath";
 
 export default function SaleDetailPage() {
 	const { id } = useLocalSearchParams<{ id: string }>();
-	const dispatch = useAppDispatch();
 	const can = useCan();
-	const user = useAppSelector((st) => st.settings.user);
 	const s = useAppSelector((st) => st.sales.sales.find((x) => x.id === id));
 	const products = useAppSelector((st) => st.sales.products);
 	const branch = useAppSelector((st) => st.branches.branches.find((b) => b.id === s?.branch));
@@ -88,7 +84,7 @@ export default function SaleDetailPage() {
 				</Card>
 				{s.status === "completed" && can("Sales", "change") ? <View style={{ marginTop: 12 }}><Button label="Cancel sale" variant="danger" block onPress={() => setCancel(true)} /></View> : null}
 			</Screen>
-			<ReasonSheet visible={cancel} title="Cancel sale" text="Stock is restored and the payment is reversed. The reason is kept with the sale." label="Cancel sale" onClose={() => setCancel(false)} onConfirm={(reason) => { dispatch(saleCancelled({ id: s.id, reason, date: TODAY, by: user })); setCancel(false); toast("Sale cancelled, stock restored"); }} />
+			<ReasonSheet visible={cancel} title="Cancel sale" text="Stock is restored and the payment is reversed. The reason is kept with the sale." label="Cancel sale" onClose={() => setCancel(false)} onConfirm={(reason) => { setCancel(false); void saleCancelOnServer(s.id, reason); }} />
 		</>
 	);
 }

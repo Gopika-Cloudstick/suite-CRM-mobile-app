@@ -1,7 +1,6 @@
 import { createSlice, type PayloadAction } from "@reduxjs/toolkit";
 
 import { nowStamp } from "@/common/utils/format";
-import { demoBranches, demoFinancialYears } from "../demo/demo-branches";
 import type { Branch, FinancialYear } from "../types/branch.types";
 
 interface BranchState {
@@ -9,7 +8,7 @@ interface BranchState {
 	years: FinancialYear[];
 }
 
-const initialState: BranchState = { branches: demoBranches, years: demoFinancialYears };
+const initialState: BranchState = { branches: [], years: [] };
 
 const branchSlice = createSlice({
 	name: "branches",
@@ -17,6 +16,9 @@ const branchSlice = createSlice({
 	reducers: {
 		branchesLoaded(state, action: PayloadAction<Branch[]>) {
 			state.branches = action.payload;
+		},
+		yearsLoaded(state, action: PayloadAction<FinancialYear[]>) {
+			state.years = action.payload;
 		},
 		saveBranch(state, action: PayloadAction<Branch>) {
 			const i = state.branches.findIndex((b) => b.id === action.payload.id);
@@ -60,5 +62,5 @@ const branchSlice = createSlice({
 	}
 });
 
-export const { saveBranch, setBranchActive, saveBarcode, branchDeleted, addYear, updateYear, setYearLock , branchesLoaded } = branchSlice.actions;
+export const { yearsLoaded, saveBranch, setBranchActive, saveBarcode, branchDeleted, addYear, updateYear, setYearLock , branchesLoaded } = branchSlice.actions;
 export default branchSlice.reducer;

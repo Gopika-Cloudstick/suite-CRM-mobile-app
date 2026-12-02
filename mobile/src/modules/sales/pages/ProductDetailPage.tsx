@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { productActiveOnServer, refreshProductHistory } from "@/common/api/writes";
+import { useEffect, useState } from "react";
 import { View } from "react-native";
 import { router, useLocalSearchParams } from "expo-router";
 
@@ -14,20 +15,18 @@ import { Section } from "@/common/components/ui/Section";
 import { useCan } from "@/common/hooks/useLookups";
 import { useTheme } from "@/common/theme/ThemeProvider";
 import { dfmt, money, titleCase } from "@/common/utils/format";
-import { toast } from "@/common/utils/toast";
 import { BarcodeView, GarmentThumb } from "@/modules/inventory/components/GarmentVisuals";
-import { useAppDispatch, useAppSelector } from "@/store/hooks";
+import { useAppSelector } from "@/store/hooks";
 import { ProductFormSheet } from "../components/ProductFormSheet";
 import { StockSheet } from "../components/SaleSheets";
-import { updateProduct } from "../store/saleSlice";
 
 export default function ProductDetailPage() {
 	const { id } = useLocalSearchParams<{ id: string }>();
 	const { colors } = useTheme();
-	const dispatch = useAppDispatch();
 	const can = useCan();
-	const user = useAppSelector((s) => s.settings.user);
 	const p = useAppSelector((s) => s.sales.products.find((x) => x.id === id));
+	// What happened to the product is read from the server when it is opened.
+	useEffect(() => { if (id) void refreshProductHistory(String(id)); }, [id]);
 	const sales = useAppSelector((s) => s.sales.sales);
 	const events = useAppSelector((s) => s.sales.events);
 	const branches = useAppSelector((s) => s.branches.branches);
@@ -70,7 +69,7 @@ export default function ProductDetailPage() {
 							<Button label="Update stock" flex={1} onPress={() => setDialog("stock")} />
 							<Button label="Edit" icon="edit" variant="ghost" flex={1} onPress={() => setDialog("edit")} />
 						</Row>
-						<Button label={p.active ? "Deactivate product" : "Activate product"} variant={p.active ? "danger" : "ghost"} block onPress={() => { dispatch(updateProduct({ id: p.id, patch: { active: !p.active }, by: user })); toast(p.active ? "Product deactivated" : "Product activated"); }} />
+						<Button label={p.active ? "Deactivate product" : "Activate product"} variant={p.active ? "danger" : "ghost"} block onPress={() => { void productActiveOnServer(p.id, !p.active); }} />
 					</View>
 				) : null}
 

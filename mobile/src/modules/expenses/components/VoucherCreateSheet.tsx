@@ -1,15 +1,14 @@
+import { voucherCreateOnServer } from "@/common/api/writes";
 import { useState } from "react";
 
 import { AppText } from "@/common/components/ui/AppText";
 import { Button } from "@/common/components/ui/Button";
 import { SelectField, TextField } from "@/common/components/ui/Fields";
 import { Sheet } from "@/common/components/ui/Sheet";
-import { TODAY } from "@/common/config/appConfig";
 import { useCfg } from "@/common/hooks/useLookups";
 import { useOnOpen } from "@/common/hooks/useOnOpen";
 import { toast } from "@/common/utils/toast";
-import { useAppDispatch, useAppSelector } from "@/store/hooks";
-import { nextVoucher, voucherCreated } from "../store/expenseSlice";
+import { useAppSelector } from "@/store/hooks";
 import type { Expense } from "../types/expense.types";
 
 interface Props {
@@ -22,10 +21,8 @@ interface Props {
 // A payment voucher is raised for an expense on its own: authorised by someone (the user, when none is chosen), with the
 // reference of the payment. The number is generated.
 export function VoucherCreateSheet({ expense, onClose, onCreated }: Props) {
-	const dispatch = useAppDispatch();
 	const cfg = useCfg();
 	const staff = useAppSelector((s) => s.staff.staff);
-	const all = useAppSelector((s) => s.expenses.expenses);
 	const [by, setBy] = useState("");
 	const [details, setDetails] = useState("");
 	useOnOpen(!!expense, () => { setBy(cfg.user); setDetails(""); });
@@ -36,11 +33,13 @@ export function VoucherCreateSheet({ expense, onClose, onCreated }: Props) {
 
 	const create = () => {
 		if (!expense) return;
-		const no = nextVoucher(all);
-		dispatch(voucherCreated({ id: expense.id, voucher: { no, date: TODAY, by: by || cfg.user, details: details.trim() } }));
-		onCreated?.(expense.id);
-		onClose();
-		toast("Voucher " + no + " created");
+		const id = expense.id;
+		void voucherCreateOnServer(id, by || cfg.user, details.trim()).then((no) => {
+			if (no === undefined) return;
+			onCreated?.(id);
+			onClose();
+			toast("Voucher " + no + " created");
+		});
 	};
 
 	return (

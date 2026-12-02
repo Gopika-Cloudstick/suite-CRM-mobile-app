@@ -228,15 +228,14 @@ export const markReady = (id: string): Thunk<string> => (dispatch, getState) => 
 	return why;
 };
 
-// Starts work on a booking's alterations, or completes one. Completing the last pending alteration of a booked order makes the
+// Starts work on one alteration of a booking, or completes one. Completing the last pending alteration of a booked order makes the
 // booking ready to deliver by itself, as on the website. Returns the message to show.
 export const setAlterationStatus = (id: string, gid: string, index: number, to: "in_progress" | "completed"): Thunk<string> => (dispatch, getState) => {
 	const before = getState().bookings.bookings.find((x) => x.id === id);
 	if (!before) return "";
-	const pendingBefore = before.items.filter((i) => i.status !== "removed").flatMap((i) => [i.alt, ...(i.more ?? [])]).filter((a) => a && a.status === "pending").length;
 	dispatch(alterationStatusSet({ id, gid, index, to, by: getState().settings.user }));
 	if (to === "in_progress") { alterationStatusOnServer(id, gid, index, to); }
-	if (to === "in_progress") return pendingBefore > 1 ? `Work started on all ${pendingBefore} pending alterations of this booking` : "Work started";
+	if (to === "in_progress") return "Work started";
 	const b = getState().bookings.bookings.find((x) => x.id === id)!;
 	if (b.status === "booked" && !pendingAlts(b) && !markReadyLocal(id)(dispatch, getState)) { alterationStatusOnServer(id, gid, index, to); return "Marked completed. The booking is now ready to deliver"; }
 	alterationStatusOnServer(id, gid, index, to);

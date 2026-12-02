@@ -8,6 +8,9 @@ export const FOOTER_OF_PAGE = [0, 1, 2, 2, 2, 2, 3, 3, 4] as const; // page -> f
 export const PAGE_OF_FOOTER = [0, 1, 2, 6, 8] as const; // footer tab -> its first page
 let active = 0;
 export const getActiveTab = () => active;
+// The Delivery & Return queue page (2-5) that was open last, so coming back from Customers lands where you left off.
+let lastQueue = 2;
+export const getLastQueue = () => lastQueue;
 
 let lock: number | null = null;
 // A tap (footer, tab name, a card) moves the pager on purpose, possibly across several pages. Anything else that
@@ -20,6 +23,7 @@ const listeners = new Set<() => void>();
 function set(next: number) {
 	if (next === active) return;
 	active = next;
+	if (next >= 2 && next <= 5) lastQueue = next;
 	listeners.forEach((l) => l());
 }
 
@@ -41,6 +45,7 @@ export function pressTab(index: number) {
 
 // Live pager position (rounded). Releases the tap lock once the target page is reached.
 export function reportPosition(index: number) {
+	if (held) return;
 	if (lock !== null) {
 		if (index !== lock) return;
 		clearLock();
@@ -51,8 +56,34 @@ export function reportPosition(index: number) {
 // The pager's committed index. It changes the instant a tap happens, long before the animation
 // ends, so it must never override an active tap lock.
 export function reportSettled(index: number) {
-	if (lock !== null) return;
+	settled = index;
+	if (held || lock !== null) return;
 	set(index);
+}
+
+// While More is open (and while it slides away) the pager sits underneath it and its layout can shift, which made it report
+// a wrong page (Home) and left the header on Dashboard over the Customers page. Reports are ignored for that time, and the
+// page the pager really settled on is shown again once More is gone.
+let held = false;
+let settled = 0;
+export function holdTabs(on: boolean) {
+	if (on) { held = true; return; }
+	if (!held) return;
+	held = false;
+	set(settled);
+}
+
+// The page the pager has fully come to rest on, or -1 while it is sliding or being dragged. The header shows a page's action
+// (the + button) only once its page is really there, so it never appears before you have arrived.
+let landed = 0;
+const landedListeners = new Set<() => void>();
+export function setLanded(next: number) {
+	if (next === landed) return;
+	landed = next;
+	landedListeners.forEach((l) => l());
+}
+export function useLanded() {
+	return useSyncExternalStore((cb) => { landedListeners.add(cb); return () => { landedListeners.delete(cb); }; }, () => landed);
 }
 
 export function subscribeTab(cb: () => void) {

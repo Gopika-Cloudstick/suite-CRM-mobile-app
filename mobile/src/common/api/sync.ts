@@ -1,9 +1,19 @@
+import { useSyncExternalStore } from "react";
+import { Image } from "expo-image";
+
 import { api, ApiError } from "./client";
-import { mapAccessory, mapBooking, mapBranch, mapCategory, mapCustomer, mapGarment, mapPermissions, mapRole, mapSettings, mapStaff } from "./mappers";
+import { mapAccessory, mapBooking, mapBranch, mapCategory, mapCustomer, mapDiscount, mapEnquiry, mapExpense, mapExpenseCategory, mapGarment, mapPermissions, mapYear, setRawSettings, mapProduct, mapReminder, mapSale, mapSaleCategory, mapTransfer, mapRole, mapSettings, mapStaff } from "./mappers";
 import { store } from "@/store";
 import { bookingsLoaded } from "@/modules/bookings/store/bookingSlice";
-import { branchesLoaded } from "@/modules/branches/store/branchSlice";
+import { yearsLoaded , branchesLoaded } from "@/modules/branches/store/branchSlice";
+
 import { customersLoaded } from "@/modules/customers/store/customerSlice";
+import { discountsLoaded } from "@/modules/invoices/store/discountSlice";
+import { expensesLoaded } from "@/modules/expenses/store/expenseSlice";
+import { salesLoaded } from "@/modules/sales/store/saleSlice";
+import { transfersLoaded } from "@/modules/transfers/store/transferSlice";
+import { remindersLoaded } from "@/modules/reminders/store/reminderSlice";
+import { enquiriesLoaded } from "@/modules/enquiries/store/enquirySlice";
 import { inventoryLoaded } from "@/modules/inventory/store/inventorySlice";
 import { saveSettings } from "@/modules/settings/store/settingsSlice";
 import { rolesRestored, staffRestored } from "@/modules/staff/store/staffSlice";
@@ -46,17 +56,98 @@ export interface LoginUser {
 let lastMe: LoginUser | undefined;
 
 let running: Promise<void> | null = null;
+// A refresh asked for while another is running (after a write) runs once more when that one ends.
+let queued = false;
+
+// Writes that are on their way to the server. A refresh that read the server before a write landed would put the old values back
+// over what the person just changed, so a refresh that overlapped a write throws its answer away; the one that follows the write
+// (see endWrite) brings the right values.
+let pendingWrites = 0;
+let writeGen = 0;
+export function beginWrite(): void { pendingWrites++; writeGen++; }
+// Called when a write has finished, whether the server accepted it or not. The full refresh runs in the background:
+// nothing on screen waits for it.
+export function endWrite(): void {
+	pendingWrites = Math.max(0, pendingWrites - 1);
+	writeGen++;
+	if (pendingWrites > 0) return; // the last write to finish starts the refresh
+	if (running) queued = true;
+	else void syncAll().catch(() => {});
+}
+
+// Whether the first load of this sign-in has landed. Screens that depend on roles/permissions wait on it.
+let hydrated = false;
+const listeners = new Set<() => void>();
+export const setHydrated = (v: boolean) => { if (hydrated !== v) { hydrated = v; listeners.forEach((l) => l()); } };
+export const useHydrated = () => useSyncExternalStore((cb) => { listeners.add(cb); return () => { listeners.delete(cb); }; }, () => hydrated);
 
 // Loads everything the screens show from the server and puts it in the store. Safe to call again (pull to refresh):
 // a second call while one is running just waits for it.
 export function syncAll(me?: LoginUser): Promise<void> {
 	if (me) lastMe = me;
-	if (!running) running = doSync(me ?? lastMe).finally(() => { running = null; });
+	if (!running) {
+		running = doSync(me ?? lastMe).finally(() => {
+			running = null;
+			if (queued) { queued = false; void syncAll().catch(() => {}); }
+		});
+	}
 	return running;
 }
 
+// The short lists that one request can bring back. After a change to one of these, only it is read again (a fraction of a second)
+// so the screen shows the change at once; the full refresh then follows in the background.
+export type ListKey = "branches" | "staff" | "garmentCategories" | "accessories" | "saleCategories" | "expenseCategories" | "expenses";
+const lists: Record<ListKey, () => Promise<void>> = {
+	// The expense rows only (one request, no per-voucher reads): vouchers already on screen keep their details.
+	expenses: async () => {
+		const rows = (await api.list("/expense")) as any[];
+		const s = store.getState().expenses;
+		const known = new Map(s.expenses.map((x) => [x.id, x]));
+		const next = rows.map((row) => {
+			const m = mapExpense(row);
+			const old = known.get(m.id);
+			return old?.voucher && m.voucher && old.voucher.no === m.voucher.no ? { ...m, voucher: old.voucher } : m;
+		});
+		store.dispatch(expensesLoaded({ expenses: next, categories: s.categories }));
+	},
+	branches: async () => { store.dispatch(branchesLoaded((await api.list("/branch") as any[]).map(mapBranch))); },
+	staff: async () => {
+		const rows = (await api.list("/staff")) as any[];
+		const me = lastMe;
+		const people = rows.map(mapStaff);
+		if (me && !people.some((x) => x.id === String(me.id))) people.push(mapStaff({ id: me.id, name: me.name, email: me.email, role_name: me.role_name, branch_id: me.branch_id, max_discount_pct: me.max_discount_pct, is_active: true }));
+		store.dispatch(staffRestored(people));
+	},
+	garmentCategories: async () => {
+		const rows = (await api.list("/category", { kind: "garment" })) as any[];
+		const s = store.getState().inventory;
+		store.dispatch(inventoryLoaded({ garments: s.garments, accessories: s.accessories, categories: rows.map(mapCategory) }));
+	},
+	accessories: async () => {
+		const rows = (await api.list("/accessory")) as any[];
+		const s = store.getState().inventory;
+		store.dispatch(inventoryLoaded({ garments: s.garments, categories: s.categories, accessories: rows.map(mapAccessory) }));
+	},
+	saleCategories: async () => {
+		const rows = (await api.list("/category", { kind: "sale" })) as any[];
+		const s = store.getState().sales;
+		store.dispatch(salesLoaded({ products: s.products, sales: s.sales, categories: rows.map(mapSaleCategory) }));
+	},
+	expenseCategories: async () => {
+		const rows = (await api.list("/expense-category")) as any[];
+		store.dispatch(expensesLoaded({ expenses: store.getState().expenses.expenses, categories: rows.map(mapExpenseCategory) }));
+	}
+};
+export function refreshLists(keys: ListKey[]): Promise<unknown> {
+	return Promise.all(keys.map((k) => lists[k]().catch(() => {})));
+}
+
+// A list the server sends as `message` (an array, or an object with the rows under data).
+const pick = (r: any): any[] => (Array.isArray(r?.message) ? r.message : r?.message?.data ?? r?.data ?? []);
+
 async function doSync(me?: LoginUser) {
-	const [byModule, settings, branches, staff, rentalCust, saleCust, categories, accessories, garments, bookingRows] = await Promise.all([
+	const gen = writeGen;
+	const [byModule, settings, branches, staff, rentalCust, saleCust, categories, accessories, garments, bookingRows, enquiryRows, discountRows, expenseRows, expenseCatRows, productRows, saleRows, saleCatRows, transferRows, productTransferRows, reminderRows, yearRows, roleRows] = await Promise.all([
 		safe(api.get("/permissions/by-employee").then((r) => r.data ?? {}), {}),
 		safe(api.get("/setting").then((r) => r.data ?? {}), {}),
 		safe(api.list("/branch"), []),
@@ -66,8 +157,33 @@ async function doSync(me?: LoginUser) {
 		safe(api.list("/category", { kind: "garment" }), []),
 		safe(api.list("/accessory"), []),
 		safe(api.list("/garment", { is_active: "all" }), []),
-		safe(api.list("/booking"), [])
+		safe(api.list("/booking"), []),
+		safe(api.list("/enquiry"), []),
+		safe(api.list("/discount"), []),
+		safe(api.list("/expense"), []),
+		safe(api.list("/expense-category"), []),
+		safe(api.list("/sale-product", { is_active: "all" }), []),
+		safe(api.list("/sale"), []),
+		safe(api.list("/category", { kind: "sale" }), []),
+		safe(api.list("/transfer"), []),
+		safe(api.list("/product-transfer"), []),
+		safe(api.list("/reminder"), []),
+		safe(api.get("/financial-year").then((r) => pick(r)), []),
+		safe(api.get("/role").then((r) => pick(r)), [])
 	]);
+	setRawSettings(settings as Record<string, string>);
+	// A sale's lines and payments are in its own record.
+	const sales = await pool(saleRows as any[], 8, async (row) => mapSale(row, (await safe(api.get("/sale/" + row.id).then((r) => r.data), null)) ?? undefined));
+	// A voucher's details (who authorised it, the payment details, the receipt) are in its own record.
+	const expenses = await pool(expenseRows as any[], 8, async (row) => {
+		const v = row.voucher_id ? await safe(api.get("/voucher/" + row.voucher_id).then((r) => r.data), null) : null;
+		return mapExpense(row, v);
+	});
+	// Follow-up notes are in each enquiry's own record, so the ones that have been followed up are read one by one.
+	const enquiries = await pool(enquiryRows as any[], 8, async (row) => {
+		const detail = row.status === "new" ? null : await safe(api.get("/enquiry/" + row.id).then((r) => r.data), null);
+		return mapEnquiry(row, detail);
+	});
 
 	// Garment lists leave out accessories, so the garments that have some are read one by one.
 	const withAcc = (garments as any[]).filter((g) => g.accessory_count > 0);
@@ -87,14 +203,19 @@ async function doSync(me?: LoginUser) {
 
 	// Who is signed in, their role and what it allows.
 	const roleId = String(me?.role_id ?? 0);
-	const roles: Role[] = [...new Map([
+	const roles: Role[] = (roleRows as any[]).length ? (roleRows as any[]).map(mapRole) : [...new Map([
 		...((staff as any[]).map((s) => [String(s.role_id), mapRole({ id: s.role_id, name: s.role_name, is_active: true })] as const)),
 		...(me ? [[roleId, mapRole({ id: me.role_id, name: me.role_name, is_active: true })] as const] : [])
 	]).values()];
 	const { perms, special } = mapPermissions(roleId, byModule as any);
 	roles.forEach((r) => { if (!perms[r.id]) { perms[r.id] = {}; special[r.id] = { ...special[roleId] }; Object.keys(special[r.id]).forEach((k) => { (special[r.id] as any)[k] = false; }); } });
 
+	// A write started or finished while this was reading: what was read may be older than the change, so it is not put on screen.
+	// (The first load always lands, and the refresh that follows the write brings the rest.)
+	if (hydrated && (pendingWrites > 0 || gen !== writeGen)) return;
+
 	const s = store.dispatch;
+	s(yearsLoaded((yearRows as any[]).map(mapYear)));
 	s(saveSettings(mapSettings(settings as any)));
 	s(branchesLoaded((branches as any[]).map(mapBranch)));
 	// The signed-in person is always in the list, even when their role may not view staff.
@@ -103,6 +224,17 @@ async function doSync(me?: LoginUser) {
 	s(staffRestored(people));
 	s(rolesRestored({ roles, perms, special }));
 	s(customersLoaded([...(rentalCust as any[]), ...(saleCust as any[])].map(mapCustomer)));
-	s(inventoryLoaded({ garments: (garments as any[]).map((g) => mapGarment(g, accOf.get(g.id) ?? [])), categories: (categories as any[]).map(mapCategory), accessories: (accessories as any[]).map(mapAccessory) }));
+	const mappedGarments = (garments as any[]).map((g) => mapGarment(g, accOf.get(g.id) ?? []));
+	s(inventoryLoaded({ garments: mappedGarments, categories: (categories as any[]).map(mapCategory), accessories: (accessories as any[]).map(mapAccessory) }));
+	// Warm the image cache now, so garment photos are already on the device when a list or detail screen opens.
+	const photos = mappedGarments.map((g) => g.image).filter((u): u is string => !!u);
+	if (photos.length) Image.prefetch(photos, "memory-disk").catch(() => {});
+	s(enquiriesLoaded(enquiries));
+	s(expensesLoaded({ expenses, categories: (expenseCatRows as any[]).map(mapExpenseCategory) }));
+	s(salesLoaded({ products: (productRows as any[]).map(mapProduct), sales, categories: (saleCatRows as any[]).map(mapSaleCategory) }));
+	s(transfersLoaded([...(transferRows as any[]).map((t) => mapTransfer(t, "garment")), ...(productTransferRows as any[]).map((t) => mapTransfer(t, "product"))].sort((a, b) => b.date.localeCompare(a.date))));
+	s(remindersLoaded((reminderRows as any[]).map(mapReminder)));
+	s(discountsLoaded((discountRows as any[]).map(mapDiscount)));
 	s(bookingsLoaded(bookings.filter((b): b is NonNullable<typeof b> => !!b)));
+	setHydrated(true);
 }

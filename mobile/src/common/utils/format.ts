@@ -48,3 +48,6 @@ export const dayWord = (iso: string, t?: string) =>
 export const plural = (n: number, one: string, many = one + "s") => `${n} ${n === 1 ? one : many}`;
 
 export const nowStamp = () => `${TODAY} ${new Date().toTimeString().slice(0, 5)}`;
+
+/** A name as the server sends it can carry stray quote marks or spaces around it; show it clean. */
+export const cleanName = (n: unknown) => String(n ?? "").replace(/^[\s"'“”‘’]+|[\s"'“”‘’]+$/g, "");

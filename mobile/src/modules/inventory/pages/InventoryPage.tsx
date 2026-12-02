@@ -20,11 +20,11 @@ import { useTheme } from "@/common/theme/ThemeProvider";
 import { dfmt, dshort, money, plural } from "@/common/utils/format";
 import { STATUS } from "@/common/utils/status";
 import { toast } from "@/common/utils/toast";
-import { useAppDispatch, useAppSelector } from "@/store/hooks";
+import { useAppSelector } from "@/store/hooks";
 import { AccessorySheet, blankMovementFilters, CategorySheet, GarmentFiltersSheet, MovementFiltersSheet, type MovementFilters } from "../components/InventorySheets";
 import { GarmentFormSheet } from "../components/GarmentFormSheet";
 import { GarmentThumb } from "../components/GarmentVisuals";
-import { deleteAccessory, deleteCategory, setAccessoryActive, setCategoryActive } from "../store/inventorySlice";
+import { accessoryActiveOnServer, accessoryDeleteOnServer, categoryActiveOnServer, categoryDeleteOnServer } from "@/common/api/writes";
 import type { AccessoryItem, Category } from "../types/inventory.types";
 import { daysUnused, GSTAT, lastRented, movementLabel, stockSummary } from "../utils/inventoryStats";
 
@@ -32,7 +32,6 @@ const HEADS = ["Avail.", "Booked", "Ready", "Deliv.", "Ret.", "Insp.", "Alt.", "
 
 export default function InventoryPage() {
 	const { colors } = useTheme();
-	const dispatch = useAppDispatch();
 	const can = useCan();
 	const scope = useScope();
 	const branch = useBranch();
@@ -117,7 +116,7 @@ export default function InventoryPage() {
 	const garmentHeader = (
 		<>
 			{header}
-			<SearchFilter value={q} onChange={setQ} placeholder="Search garment, code or brand" onFilter={() => setSheet("filter")} active={gfCount > 0 || status !== "all"} />
+			<SearchFilter value={q} onChange={setQ} placeholder="Garment, code or brand" onFilter={() => setSheet("filter")} active={gfCount > 0 || status !== "all"} />
 			{/^[A-Za-z]{2,}-\d+$/.test(q.trim()) && allGarments.some((x) => x.bc.toLowerCase() === q.trim().toLowerCase() && inBranch(x.branch)) ? (
 				<View style={{ marginBottom: 12 }}><Button label={"Open " + q.trim().toUpperCase()} icon="scan" variant="tonal" block onPress={openByCode} /></View>
 			) : null}
@@ -195,7 +194,7 @@ export default function InventoryPage() {
 
 					{tab === "movements" ? (
 						<>
-							<SearchFilter value={mq} onChange={setMq} placeholder="Garment barcode or name" onFilter={() => setSheet("mfilter")} active={mfCount > 0} />
+							<SearchFilter value={mq} onChange={setMq} placeholder="Barcode or name" onFilter={() => setSheet("mfilter")} active={mfCount > 0} />
 							<View style={{ gap: 12 }}>
 								{moves.length ? moves.map((m) => {
 									const g = gOf(m.gid);
@@ -241,7 +240,7 @@ export default function InventoryPage() {
 										</View>
 										{mayChange ? (
 											<View style={{ flexDirection: "row", gap: 8 }}>
-												<Button label={c.active ? "Deactivate" : "Activate"} size="sm" variant="ghost" flex={1} onPress={() => dispatch(setCategoryActive({ name: c.name, active: !c.active }))} />
+												<Button label={c.active ? "Deactivate" : "Activate"} size="sm" variant="ghost" flex={1} onPress={() => void categoryActiveOnServer(c.name, !c.active)} />
 												<Button label="Edit" size="sm" variant="ghost" flex={1} onPress={() => { setEditCat(c); setSheet("category"); }} />
 												<Button label="Delete" size="sm" variant="danger" flex={1} onPress={() => (catUse(c) ? toast("This category is used by garments, deactivate it instead") : setDelCat(c))} />
 											</View>
@@ -261,7 +260,7 @@ export default function InventoryPage() {
 										</View>
 										{mayChange ? (
 											<View style={{ flexDirection: "row", gap: 8 }}>
-												<Button label={a.active ? "Deactivate" : "Activate"} size="sm" variant="ghost" flex={1} onPress={() => dispatch(setAccessoryActive({ id: a.id, active: !a.active }))} />
+												<Button label={a.active ? "Deactivate" : "Activate"} size="sm" variant="ghost" flex={1} onPress={() => void accessoryActiveOnServer(a.id, !a.active)} />
 												<Button label="Edit" size="sm" variant="ghost" flex={1} onPress={() => { setEditAcc(a); setSheet("accessory"); }} />
 												<Button label="Delete" size="sm" variant="danger" flex={1} onPress={() => (accInUse(a) ? toast("This accessory is used on a booking, deactivate it instead") : setDelAcc(a))} />
 											</View>
@@ -282,8 +281,8 @@ export default function InventoryPage() {
 			<GarmentFormSheet visible={sheet === "stock"} onClose={close} />
 			<CategorySheet visible={sheet === "category"} category={editCat} onClose={close} />
 			<AccessorySheet visible={sheet === "accessory"} accessory={editAcc} onClose={close} />
-			<ConfirmSheet visible={!!delCat} title="Delete category" text={`Delete the category ${delCat?.name ?? ""}? This cannot be undone.`} label="Delete" onClose={() => setDelCat(null)} onConfirm={() => { if (delCat) dispatch(deleteCategory(delCat.name)); setDelCat(null); toast("Category deleted"); }} />
-			<ConfirmSheet visible={!!delAcc} title="Delete accessory" text={`Delete the accessory ${delAcc?.name ?? ""}? It is also removed from any garment that lists it. This cannot be undone.`} label="Delete" onClose={() => setDelAcc(null)} onConfirm={() => { if (delAcc) dispatch(deleteAccessory(delAcc.id)); setDelAcc(null); toast("Accessory deleted"); }} />
+			<ConfirmSheet visible={!!delCat} title="Delete category" text={`Delete the category ${delCat?.name ?? ""}? This cannot be undone.`} label="Delete" onClose={() => setDelCat(null)} onConfirm={() => { if (delCat) void categoryDeleteOnServer(delCat.name); setDelCat(null); }} />
+			<ConfirmSheet visible={!!delAcc} title="Delete accessory" text={`Delete the accessory ${delAcc?.name ?? ""}? It is also removed from any garment that lists it. This cannot be undone.`} label="Delete" onClose={() => setDelAcc(null)} onConfirm={() => { if (delAcc) void accessoryDeleteOnServer(delAcc.id); setDelAcc(null); }} />
 		</>
 	);
 

@@ -29,8 +29,7 @@ import { InvoiceSheet } from "../components/InvoiceSheet";
 import { NextStepNote } from "../components/NextStepNote";
 import { BookingItemsEditor } from "../components/BookingItemsEditor";
 import { AlterationFormSheet, type AlterationTarget } from "@/modules/alterations/components/AlterationFormSheet";
-import { updateCustomer } from "@/modules/customers/store/customerSlice";
-import { alterationTailorSet, bookingEdited } from "../store/bookingSlice";
+import { alterationUpdateOnServer, bookingEditOnServer } from "@/common/api/writes";
 import { cancelBooking } from "../store/bookingThunks";
 import { accGroups, altEntries, altOverdue, balOf, baseRent, depositActive, effStatus, garmentFree, invTotal, itemRent, paidOf, rentalOf, stepsOf } from "../utils/bookingMath";
 
@@ -111,10 +110,11 @@ export default function BookingDetailPage() {
 		if (cfg.deposit && b.deposit && b.status !== "delivered" && dep < depCollected) return toast("The deposit cannot be less than the " + money(depCollected) + " already collected");
 		const changed = edit.pickup !== b.pickup || edit.ret !== b.ret || edit.staff !== b.staff || (b.deposit && b.status !== "delivered" ? dep !== b.deposit.required : false);
 		if (changed && !edit.reason.trim()) return toast("Enter the reason for the change");
-		dispatch(updateCustomer({ ...c, name: edit.name.trim(), phone: edit.phone, email: edit.email.trim(), address: edit.address.trim(), city: edit.city.trim(), idType: edit.idType, idNo: edit.idNo.trim() }));
-		dispatch(bookingEdited({ id: b.id, pickup: edit.pickup, ptime: edit.ptime, ret: edit.ret, staff: edit.staff, notes: edit.notes, deposit: b.deposit && b.status !== "delivered" ? dep : undefined, reason: edit.reason.trim() || undefined, by: cfg.user }));
-		close();
-		toast("Booking updated");
+		void bookingEditOnServer(b.id, {
+			pickup: edit.pickup, ret: edit.ret, staff: edit.staff, notes: edit.notes, reason: edit.reason.trim(),
+			deposit: b.deposit && b.status !== "delivered" ? dep : undefined,
+			customer: { name: edit.name.trim(), phone: edit.phone, email: edit.email.trim(), address: edit.address.trim(), city: edit.city.trim(), idType: edit.idType, idNo: edit.idNo.trim() }
+		}).then((r) => { if (r !== undefined) close(); });
 	};
 
 	const row = (key: string | number, last: boolean, children: React.ReactNode) => (
@@ -404,9 +404,13 @@ export default function BookingDetailPage() {
 				onClose={() => setTailorFor("")}
 				footer={<Button label="Save tailor" block onPress={() => {
 					if (!tailor) return toast("Select a tailor");
-					dispatch(alterationTailorSet({ id: b.id, gid: tailorFor.split(":")[0], index: Number(tailorFor.split(":")[1] ?? 0), tailor, by: cfg.user }));
+					const g0 = tailorFor.split(":")[0];
+					const n0 = Number(tailorFor.split(":")[1] ?? 0);
+					const it0 = b.items.find((i) => i.gid === g0);
+					const cur = n0 === 0 ? it0?.alt : it0?.more?.[n0 - 1];
+					if (!cur) return;
 					setTailorFor("");
-					toast("Tailor changed");
+					void alterationUpdateOnServer(b.id, g0, n0, { loc: cur.loc, req: cur.req, desc: cur.desc, tailor, due: cur.due }, "Tailor changed");
 				}} />}
 			>
 				<SelectField label="Tailor" req value={tailor} onChange={setTailor} options={tailors.map((s) => [s.name, s.name])} placeholder="Select tailor" />

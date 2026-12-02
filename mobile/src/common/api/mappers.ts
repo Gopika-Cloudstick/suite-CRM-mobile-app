@@ -1,8 +1,17 @@
 // Turns what the backend sends into the shapes the screens already use. Ids become strings; a booking is known by its
 // booking number (BK-...), which is what staff read out, and the number the server needs is looked up in `bookingIds`.
+import type { Reminder } from "@/modules/reminders/types/reminder.types";
+import type { Transfer } from "@/modules/transfers/types/transfer.types";
+import { cleanName } from "@/common/utils/format";
 import { FILES_URL } from "./config";
-import type { Branch } from "@/modules/branches/types/branch.types";
+import type { Branch, FinancialYear } from "@/modules/branches/types/branch.types";
+import { PAY_MODES } from "@/common/config/appConfig";
+import { PERMISSION_MODULES } from "@/modules/staff/demo/demo-staff";
+import type { Product, Sale, SaleCategory, SalePayment } from "@/modules/sales/types/sale.types";
+import type { Expense, ExpenseCategory } from "@/modules/expenses/types/expense.types";
+import type { DiscountRequest } from "@/modules/invoices/types/discount.types";
 import type { Alteration, Booking, BookingItem, Damage, Handover, Invoice, Payment } from "@/modules/bookings/types/booking.types";
+import type { Enquiry, EnquiryStatus } from "@/modules/enquiries/types/enquiry.types";
 import type { Customer } from "@/modules/customers/types/customer.types";
 import type { Garment, AccessoryItem, Category } from "@/modules/inventory/types/inventory.types";
 import type { AppSettings } from "@/modules/settings/types/settings.types";
@@ -12,6 +21,7 @@ export const bookingIds = new Map<string, number>(); // booking number -> server
 export const itemIds = new Map<string, number>(); // `${booking number}|${garment id}` -> booking item id
 export const alterationIds = new Map<string, number>(); // `${booking number}|${garment id}|${n}` -> alteration id
 export const invoiceIds = new Map<string, number>(); // invoice number -> server id
+export const categoryIds = new Map<string, number>(); // garment category name -> server id
 export const apiBookingId = (no: string) => bookingIds.get(no);
 export const numId = (id: string) => Number(id);
 
@@ -66,7 +76,38 @@ export const mapCustomer = (c: any): Customer => ({
 	notes: Array.isArray(c.notes) ? c.notes.map((n: any) => [n.note ?? n.text ?? "", day(n.created_at), n.created_by_name ?? n.by] as [string, string, string?]) : []
 });
 
-export const mapCategory = (c: any): Category => ({ name: c.name, active: c.is_active !== false, image: file(c.image_url) });
+export const mapCategory = (c: any): Category => {
+	if (c.id != null) categoryIds.set(c.name, Number(c.id));
+	return { name: c.name, active: c.is_active !== false, image: file(c.image_url) };
+};
+
+const ENQUIRY_STATUSES: EnquiryStatus[] = ["new", "followed_up", "interested", "converted", "lost", "cancelled"];
+// An enquiry as the server sends it. The list leaves out the follow-up notes, so those come from the enquiry's own record (`detail`).
+export const mapEnquiry = (e: any, detail?: any): Enquiry => {
+	const d = detail ?? e;
+	const type = e.enquiry_type === "event" ? "event" : "garment";
+	return {
+		id: String(e.id),
+		code: e.enquiry_code ?? "",
+		name: e.name ?? e.customer_name ?? "",
+		phone: e.phone ?? e.customer_phone ?? "",
+		type,
+		branch: e.branch_id ? String(e.branch_id) : "",
+		subject: (type === "garment" ? e.garment_name : "") || e.subject || "",
+		event: day(e.event_date),
+		source: e.source ?? "walk_in",
+		cat: e.category_name ?? "",
+		garment: e.garment_id ? String(e.garment_id) : undefined,
+		date: day(e.required_date),
+		qty: e.quantity ? Number(e.quantity) : "",
+		status: ENQUIRY_STATUSES.includes(e.status) ? e.status : "new",
+		notes: e.notes ?? "",
+		by: e.handled_by_name ?? "",
+		received: day(e.created_at),
+		followups: (Array.isArray(d.followups) ? d.followups : []).map((n: any) => [n.note ?? n.text ?? "", day(n.created_at), n.created_by_name ?? n.by] as [string, string, string?]),
+		booking: e.booking_number ?? undefined
+	};
+};
 export const mapAccessory = (a: any): AccessoryItem => ({ id: String(a.id), name: a.name, price: Number(a.rental_price) || 0, active: a.is_active !== false });
 
 export const mapGarment = (g: any, acc: any[] = g.accessories ?? []): Garment => ({
@@ -95,7 +136,7 @@ export const mapGarment = (g: any, acc: any[] = g.accessories ?? []): Garment =>
 const STAFF_TYPES = ["sales", "tailor", "manager", "accountant"];
 export const mapStaff = (s: any): Staff => ({
 	id: String(s.id),
-	name: s.name,
+	name: cleanName(s.name),
 	role: s.role_name ?? "",
 	type: STAFF_TYPES.includes(s.staff_type) ? (s.staff_type as StaffType) : undefined,
 	autoAssign: s.auto_assign,
@@ -110,8 +151,8 @@ export const mapStaff = (s: any): Staff => ({
 });
 
 // "Booking_Management": { can_view_booking, can_change_booking } -> module "Booking": { view, change }
-const MODULE_NAMES: Record<string, string> = { Sale: "Sales", "Stock Transfer": "Stock transfer", "Financial Year": "Financial year", "Role And Permission": "Role" };
-const SPECIALS: Record<string, SpecialKey> = { can_delete_invoice: "delete_invoice", can_backdate_invoice: "backdate_invoice", can_skip_advance: "skip_advance", can_custom_invoice_number: "custom_invoice_number", can_backdate_return: "backdate_return", can_approve_discount: "approve_discount", can_authorize_booking_removal: "authorize_booking_removal" };
+export const MODULE_NAMES: Record<string, string> = { Sale: "Sales", "Stock Transfer": "Stock transfer", "Financial Year": "Financial year", "Role And Permission": "Role" };
+export const SPECIALS: Record<string, SpecialKey> = { can_delete_invoice: "delete_invoice", can_backdate_invoice: "backdate_invoice", can_skip_advance: "skip_advance", can_custom_invoice_number: "custom_invoice_number", can_backdate_return: "backdate_return", can_approve_discount: "approve_discount", can_authorize_booking_removal: "authorize_booking_removal" };
 
 export function mapPermissions(roleId: string, byModule: Record<string, Record<string, boolean>>) {
 	const perms: PermissionMap = { [roleId]: {} };
@@ -135,7 +176,7 @@ export function mapSettings(s: Record<string, string>): Partial<AppSettings> {
 	let slabs: AppSettings["lateSlabs"] = [];
 	try {
 		const raw = JSON.parse(s.late_fee_slabs || "[]");
-		slabs = (Array.isArray(raw) ? raw : []).map((x: any) => ({ from: Number(x.from ?? x.from_days ?? 0), to: Number(x.to ?? x.to_days ?? 0), amount: Number(x.amount ?? x.fee ?? 0) }));
+		slabs = (Array.isArray(raw) ? raw : []).map((x: any) => ({ from: Number(x.from ?? x.from_day ?? x.from_days ?? 0), to: Number(x.to ?? x.to_day ?? x.to_days ?? 0), amount: Number(x.amount ?? x.fee ?? 0) }));
 	} catch { /* a damaged value means no slabs */ }
 	return {
 		company: s.company_name || "Urban Club",
@@ -244,4 +285,215 @@ export function mapBooking(b: any, invoiceDetail?: any): Booking {
 		deposit,
 		invoice: mapInvoice(b.invoice, invoiceDetail)
 	};
+}
+
+export const mapDiscount = (d: any): DiscountRequest => ({
+	id: String(d.id),
+	invoice: d.invoice_number ?? "",
+	cust: d.customer_name ?? "",
+	pct: Number(d.percent) || 0,
+	amount: Number(d.amount) || 0,
+	type: d.discount_type === "amount" ? "amount" : "percent",
+	by: d.requested_by_name ?? "",
+	role: d.requested_by_role ?? "",
+	limit: Number(d.staff_max_percent) || 0,
+	category: d.reason_category ?? "",
+	reason: d.reason ?? "",
+	careOf: d.care_of ?? "",
+	at: stamp(d.created_at),
+	status: d.status === "approved" || d.status === "rejected" ? d.status : "pending",
+	decidedBy: d.decided_by_name || d.approved_by_name || undefined,
+	decidedOn: d.decided_at ? stamp(d.decided_at) : undefined,
+	note: d.decision_note || undefined
+});
+
+// ---- Expenses ----
+export const expenseCatIds = new Map<string, number>(); // expense category name -> server id
+export const voucherIds = new Map<string, number>(); // expense id -> voucher id
+export const mapExpenseCategory = (c: any): ExpenseCategory => {
+	expenseCatIds.set(c.name, c.id);
+	return { name: c.name, active: c.is_active !== false };
+};
+export const mapExpense = (e: any, v?: any): Expense => {
+	if (e.voucher_id) voucherIds.set(String(e.id), e.voucher_id);
+	return {
+		id: String(e.id),
+		code: "EXP-" + String(e.id).padStart(4, "0"),
+		date: day(e.expense_date),
+		cat: e.category_name ?? "",
+		amount: Number(e.amount) || 0,
+		mode: e.payment_mode ?? "cash",
+		bank: e.bank_name ?? "",
+		branch: String(e.branch_id ?? ""),
+		notes: e.notes ?? "",
+		description: e.description ?? "",
+		voucher: e.voucher_id
+			? { no: e.voucher_number ?? v?.voucher_number ?? "", date: day(v?.voucher_date ?? e.voucher_date), by: v?.authorized_by_name ?? "", details: v?.payment_details ?? "", receipt: v?.receipt_url ? String(v.receipt_url).split("/").pop() : undefined }
+			: null
+	};
+};
+
+// ---- Sales ----
+export const saleCatIds = new Map<string, number>(); // sale category name -> server id
+export const mapSaleCategory = (c: any): SaleCategory => {
+	saleCatIds.set(c.name, Number(c.id));
+	return { name: c.name, active: c.is_active !== false, image: file(c.image_url) };
+};
+export const mapProduct = (p: any): Product => ({
+	id: String(p.id),
+	sku: p.sku ?? p.product_sku ?? "",
+	name: p.name,
+	cat: p.category_name ?? "",
+	brand: p.brand ?? "",
+	size: p.size ?? "",
+	color: p.color ?? "",
+	cost: Number(p.cost_price) || 0,
+	price: Number(p.sale_price) || 0,
+	stock: Number(p.quantity ?? p.stock_quantity ?? p.stock) || 0,
+	branch: String(p.branch_id ?? ""),
+	active: p.is_active !== false,
+	image: file(p.image_url),
+	created: day(p.created_at)
+});
+const modeName = (m?: string) => PAY_MODES.find(([k]) => k === m)?.[1] ?? (m ? m.replace(/_/g, " ").replace(/^./, (x) => x.toUpperCase()) : "Cash");
+// A sale as the server sends it. The list leaves out the lines and payments, so those come from the sale's own record (`d`).
+export const mapSale = (s: any, d?: any): Sale => {
+	const x = d ?? s;
+	const pays: any[] = x.payments ?? [];
+	const toPay = (p: any): SalePayment => ({ mode: modeName(p.mode), amt: Number(p.amount) || 0, bank: p.bank_name || undefined, ref: p.reference || undefined, at: day(p.paid_at) });
+	const total = Number(x.total_amount) || 0;
+	return {
+		id: String(s.id),
+		branch: String(s.branch_id ?? x.branch?.id ?? ""),
+		date: day(x.sale_date),
+		cust: x.customer_name || "Walk-in",
+		phone: x.customer_phone || undefined,
+		staff: x.staff_name ?? x.created_by_name ?? "",
+		items: (x.items ?? []).map((i: any) => [i.name ?? i.product_name ?? "", Number(i.quantity) || 0, Number(i.unit_price) || 0, i.sale_product_id != null ? String(i.sale_product_id) : undefined] as [string, number, number, string?]),
+		mode: pays.filter((p) => p.direction !== "out").length > 1 ? "Split" : modeName(x.payment_mode),
+		status: x.status === "cancelled" ? "cancelled" : "completed",
+		notes: x.notes ?? "",
+		discount: Number(x.discount_amount) || 0,
+		taxPct: Number(x.tax_percent) || 0,
+		tax: Number(x.tax_amount) || 0,
+		total,
+		payments: pays.filter((p) => p.direction !== "out").map(toPay),
+		cancelReason: x.cancel_reason || undefined,
+		cancelledAt: x.cancelled_at ? day(x.cancelled_at) : undefined,
+		refunds: pays.filter((p) => p.direction === "out").map(toPay)
+	};
+};
+
+// ---- Stock transfers ----
+const TRANSFER_STATUS = ["scheduled", "active", "completed", "returned", "cancelled"];
+// A transfer as the server sends it. Garment transfers and product transfers are two lists, so an id starts with g or p.
+export const mapTransfer = (t: any, kind: "garment" | "product"): Transfer => {
+	const qty = kind === "garment" ? 1 : Number(t.quantity) || 0;
+	const out = t.outstanding != null ? Number(t.outstanding) : qty - (Number(t.returned_quantity) || 0);
+	const raw = String(t.status ?? "").toLowerCase();
+	const status = (raw === "voided" || raw === "void" ? "cancelled" : TRANSFER_STATUS.includes(raw) ? raw : "active") as Transfer["status"];
+	return {
+		id: (kind === "garment" ? "g" : "p") + t.id,
+		kind,
+		name: (kind === "garment" ? t.garment_name : t.product_name) ?? "",
+		code: (kind === "garment" ? t.barcode ?? t.garment_barcode : t.product_sku ?? t.sku) ?? "",
+		garment: kind === "garment" && t.garment_id != null ? String(t.garment_id) : undefined,
+		from: t.from_branch_name ?? "",
+		to: t.to_branch_name ?? "",
+		type: t.transfer_type === "permanent" ? "permanent" : "temporary",
+		date: day(t.transfer_date),
+		expected: day(t.expected_return_date),
+		returned: day(t.returned_date ?? t.returned_at),
+		note: t.note ?? "",
+		by: t.created_by_name ?? t.staff_name ?? "",
+		status,
+		qty,
+		returnedQty: kind === "garment" ? (status === "returned" ? 1 : 0) : Math.max(0, qty - out)
+	};
+};
+
+// ---- Reminders ----
+const REMINDER_TYPES = ["overdue", "pickup", "return_due", "follow_up"];
+export const reminderLinks = new Map<string, string>(); // reminder id -> the WhatsApp link the server made
+export const mapReminder = (r: any): Reminder => {
+	if (r.whatsapp_link) reminderLinks.set(String(r.id), r.whatsapp_link);
+	return {
+		id: String(r.id),
+		type: (REMINDER_TYPES.includes(r.reminder_type) ? r.reminder_type : "follow_up") as Reminder["type"],
+		channel: r.channel === "email" ? "email" : "whatsapp",
+		status: (["pending", "sent", "skipped", "failed"].includes(r.status) ? r.status : "pending") as Reminder["status"],
+		booking: r.booking_number ?? "",
+		to: r.customer_name ?? r.recipient ?? r.recipient_name ?? "",
+		msg: r.message ?? "",
+		on: day(r.scheduled_for)
+	};
+};
+
+// ---- Financial years, role permissions, settings ----
+export const mapYear = (y: any): FinancialYear => ({ id: String(y.id), label: y.label ?? "", start: day(y.start_date), end: day(y.end_date), locked: !!y.is_locked });
+
+// The settings exactly as the server holds them: a save sends all of them back with the changed ones replaced.
+let rawSettings: Record<string, string> = {};
+export const setRawSettings = (s: Record<string, string>) => { rawSettings = { ...s }; };
+export const getRawSettings = () => rawSettings;
+
+// Every permission of one role, as the server lists them by module. `ids` remembers which server permission each switch is.
+export const permissionIds = new Map<string, number[]>(); // `${role}|${module}|view|change` or `${role}|special|${key}` -> permission ids
+const SPECIAL_BY_KEY = Object.fromEntries(Object.entries(SPECIALS).map(([k, v]) => [v, k])) as Record<SpecialKey, string>;
+export const specialPermissionName = (key: SpecialKey) => SPECIAL_BY_KEY[key];
+// Every permission the server listed for a role, by its own name (can_view_booking -> id). Switches that cannot be matched by module
+// group are still found through these names, so a switch never depends on how the server happens to group or spell a module.
+const permissionNameIds = new Map<string, number>(); // `${role}|${permission name}` -> permission id
+const normName = (s: string) => s.trim().toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "");
+const stem = (s: string) => normName(s).split("_").map((w) => (w.length > 3 && w.endsWith("s") ? w.slice(0, -1) : w)).join("_");
+const MODULE_ALIASES: Record<string, string[]> = { Role: ["role_and_permission", "role_permission", "role"], Sales: ["sale", "sales"], Setting: ["setting", "settings"], "Stock transfer": ["stock_transfer", "transfer"], "Financial year": ["financial_year", "year"] };
+
+/** The server permission ids behind a module's view / change switch for a role, or [] when the server has none by any known name. */
+export function findModulePermissionIds(roleId: string, module: string, kind: "view" | "change"): number[] {
+	const exact = permissionIds.get(`${roleId}|${module}|${kind}`);
+	if (exact?.length) return exact;
+	const wanted = new Set([module, ...(MODULE_ALIASES[module] ?? [])].map(stem));
+	const prefix = `${roleId}|can_${kind}_`;
+	const ids: number[] = [];
+	permissionNameIds.forEach((id, k) => { if (k.startsWith(prefix) && wanted.has(stem(k.slice(prefix.length)))) ids.push(id); });
+	return ids;
+}
+export const findSpecialPermissionIds = (roleId: string, key: SpecialKey): number[] => {
+	const exact = permissionIds.get(`${roleId}|special|${key}`);
+	if (exact?.length) return exact;
+	const id = permissionNameIds.get(`${roleId}|${SPECIAL_BY_KEY[key]}`);
+	return id != null ? [id] : [];
+};
+
+export function mapRolePermissions(roleId: string, data: Record<string, any[]>) {
+	const byModule: Record<string, Record<string, boolean>> = {};
+	Object.entries(data ?? {}).forEach(([group, list]) => {
+		byModule[group] = {};
+		let name = group.replace(/_Management$/, "").replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
+		name = MODULE_NAMES[name] ?? name;
+		(list ?? []).forEach((p: any) => {
+			const key = normName(String(p.permissions?.name ?? p.name ?? ""));
+			const pid = Number(p.permission_id ?? p.permissions?.id ?? p.id);
+			byModule[group][key] = !!p.permission;
+			if (!key || !Number.isFinite(pid)) return;
+			permissionNameIds.set(`${roleId}|${key}`, pid);
+			const kind = key.startsWith("can_view_") ? "view" : key.startsWith("can_change_") ? "change" : SPECIALS[key] ? "special|" + SPECIALS[key] : "";
+			if (!kind) return;
+			const k = kind.startsWith("special") ? `${roleId}|${kind}` : `${roleId}|${name}|${kind}`;
+			permissionIds.set(k, [...(permissionIds.get(k) ?? []).filter((i) => i !== pid), pid]);
+		});
+	});
+	const mapped = mapPermissions(roleId, byModule);
+	// The switch a person sees must follow the permission's own name, not how the server groups it: a module whose server group is
+	// spelled differently would otherwise read back as off even though the server saved it.
+	const flat: [string, boolean][] = Object.values(data ?? {}).flatMap((list: any) => (list ?? []).map((p: any): [string, boolean] => [normName(String(p.permissions?.name ?? p.name ?? "")), !!p.permission]));
+	PERMISSION_MODULES.forEach((m) => {
+		const wanted = new Set([m, ...(MODULE_ALIASES[m] ?? [])].map(stem));
+		(["view", "change"] as const).forEach((kind) => {
+			const hits = flat.filter(([n]) => n.startsWith(`can_${kind}_`) && wanted.has(stem(n.slice(`can_${kind}_`.length))));
+			if (!hits.length) return;
+			mapped.perms[roleId][m] = { ...(mapped.perms[roleId][m] ?? { view: false, change: false }), [kind]: hits.some(([, on]) => on) };
+		});
+	});
+	return mapped;
 }

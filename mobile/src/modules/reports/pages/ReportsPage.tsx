@@ -33,7 +33,7 @@ const show = (c: Col, v: Cell | undefined) => {
 	if (c.type === "date") return /^\d{4}-\d{2}$/.test(String(v)) ? String(v) : dfmt(String(v));
 	return String(v);
 };
-const widthOf = (c: Col, first: boolean) => (c.type === "money" ? 110 : c.type === "number" ? 92 : c.type === "date" ? 112 : first ? 170 : 140);
+const widthOf = (c: Col, first: boolean) => (c.type === "money" ? 120 : c.type === "number" ? 96 : c.type === "date" ? 116 : first ? 180 : 150);
 
 // Pick a report, set the filters it offers, then read it, share it or page through it.
 export default function ReportsPage() {
@@ -57,6 +57,9 @@ export default function ReportsPage() {
 	const [pick, setPick] = useState(false);
 	const [more, setMore] = useState(false);
 	const [page, setPage] = useState(1);
+	// Records read best as cards on a phone; the wide table is one tap away.
+	const [table, setTable] = useState(false);
+	const [boxW, setBoxW] = useState(0);
 	const conf = reportConfig(type);
 	const meta = REPORT_TYPES.find((r) => r.type === type)!;
 
@@ -94,14 +97,51 @@ export default function ReportsPage() {
 		}
 	};
 
+	// Columns keep their minimum width and grow to fill the card when the table is narrower than it; wider tables scroll sideways.
+	// Each column is sized from its own content (the longest value across every row, and the longest word of its heading),
+	// so no value or heading is clipped, whatever the report.
+	const widths = useMemo(() => data.columns.map((c, i) => {
+		const CH = 7.6;
+		let longest = 0;
+		for (const r of data.rows) longest = Math.max(longest, show(c, r[c.key]).length);
+		if (data.totals) longest = Math.max(longest, show(c, data.totals[c.key]).length);
+		const word = Math.max(...c.label.split(/\s+/).map((w) => w.length));
+		const w = Math.max(longest, word) * CH + 28;
+		return Math.round(Math.min(Math.max(w, widthOf(c, i === 0) * 0.7), 300));
+	}), [data]);
+	const natural = widths.reduce((n, w) => n + w, 0);
+	const grow = boxW > natural ? boxW / natural : 1;
 	const cell = (c: Col, v: Cell | undefined, i: number, head?: boolean, bold?: boolean) => (
-		<View key={c.key} style={{ width: widthOf(c, i === 0), paddingVertical: 9, paddingHorizontal: 10 }}>
-			<AppText size="sm" weight={head || bold ? "bold" : "regular"} color={head ? "muted" : "text"} align={c.type === "money" || c.type === "number" ? "right" : "left"} numberOfLines={head ? 2 : 3}>{head ? c.label : show(c, v)}</AppText>
+		<View key={c.key} style={{ width: Math.floor(widths[i] * grow), paddingVertical: 10, paddingHorizontal: 10, justifyContent: head ? "flex-end" : "flex-start" }}>
+			<AppText size="sm" weight={head || bold ? "bold" : "regular"} color={head ? "muted" : "text"} align={c.type === "money" || c.type === "number" ? "right" : "left"}>{head ? c.label : show(c, v)}</AppText>
 		</View>
 	);
 	const line = (key: string, children: React.ReactNode, tint?: boolean) => (
 		<View key={key} style={{ flexDirection: "row", backgroundColor: tint ? colors.surface2 : "transparent", borderBottomWidth: 1, borderBottomColor: colors.border }}>{children}</View>
 	);
+
+	// One record as a card: its first column is the heading, the rest sit under it as label / value pairs.
+	const record = (r: Record<string, Cell>, i: number, totals?: boolean) => {
+		const [head, ...rest] = data.columns;
+		const lead = rest[0] && rest[0].type === "money" ? rest[0] : undefined;
+		const items = rest.filter((c) => c !== lead && show(c, r[c.key]) !== "" && show(c, r[c.key]) !== "-");
+		return (
+			<View key={(totals ? "t" : "r") + i} style={{ paddingVertical: 12, paddingHorizontal: spacing.s4, gap: 8, borderBottomWidth: 1, borderBottomColor: colors.border, backgroundColor: totals ? colors.surface2 : "transparent" }}>
+				<View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12 }}>
+					<AppText weight="bold" style={{ flex: 1 }} numberOfLines={2}>{totals ? "Total" : show(head, r[head.key])}</AppText>
+					{lead ? <AppText weight="bold">{show(lead, r[lead.key])}</AppText> : null}
+				</View>
+				<View style={{ flexDirection: "row", flexWrap: "wrap", rowGap: 8 }}>
+					{items.map((c) => (
+						<View key={c.key} style={{ width: "50%", paddingRight: 10 }}>
+							<AppText size="xs" color="muted" numberOfLines={1}>{c.label}</AppText>
+							<AppText size="sm" numberOfLines={2}>{show(c, r[c.key])}</AppText>
+						</View>
+					))}
+				</View>
+			</View>
+		);
+	};
 
 	return (
 		<>
@@ -161,15 +201,26 @@ export default function ReportsPage() {
 					</View>
 				) : null}
 
+				<View style={{ marginTop: 12, flexDirection: "row", justifyContent: "flex-end" }}>
+					<Button label={table ? "Show as cards" : "Show as table"} variant="ghost" size="sm" onPress={() => setTable((v) => !v)} />
+				</View>
 				<Card title={data.title} flush>
-					{data.rows.length ? (
-						<ScrollView horizontal showsHorizontalScrollIndicator={false}>
-							<View>
-								{line("h", data.columns.map((c, i) => cell(c, undefined, i, true)), true)}
-								{rows.map((r, ri) => line("r" + ri, data.columns.map((c, i) => cell(c, r[c.key], i))))}
-								{data.totals ? line("t", data.columns.map((c, i) => cell(c, data.totals![c.key], i, false, true)), true) : null}
-							</View>
-						</ScrollView>
+					{data.rows.length && !table ? (
+						<View>
+							{rows.map((r, ri) => record(r, ri))}
+							{data.totals ? record(data.totals, 0, true) : null}
+						</View>
+					) : data.rows.length ? (
+						<View onLayout={(e) => setBoxW(Math.floor(e.nativeEvent.layout.width))}>
+							<ScrollView horizontal nestedScrollEnabled directionalLockEnabled bounces={false} showsHorizontalScrollIndicator persistentScrollbar>
+								<View style={{ minWidth: boxW }}>
+									{line("h", data.columns.map((c, i) => cell(c, undefined, i, true)), true)}
+									{rows.map((r, ri) => line("r" + ri, data.columns.map((c, i) => cell(c, r[c.key], i))))}
+									{data.totals ? line("t", data.columns.map((c, i) => cell(c, data.totals![c.key], i, false, true)), true) : null}
+								</View>
+							</ScrollView>
+							{natural > boxW && boxW > 0 ? <AppText size="xs" color="muted" align="center" style={{ paddingVertical: 6 }}>Swipe sideways to see all {data.columns.length} columns</AppText> : null}
+						</View>
 					) : <View style={{ padding: spacing.s4 }}><Empty title="No records" text="Nothing matches the selected filters." /></View>}
 				</Card>
 				{data.note && data.rows.length ? <AppText size="xs" color="muted" style={{ marginTop: 6 }}>{data.note}</AppText> : null}

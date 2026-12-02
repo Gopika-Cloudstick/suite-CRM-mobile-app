@@ -79,7 +79,7 @@ export default function InvoicesPage() {
 						{ label: "Outstanding", value: money(rows.reduce((t, b) => t + balOf(b), 0)), icon: "alert", color: "primary" }
 					]} />
 				</View>
-				<SearchFilter value={q} onChange={setQ} placeholder="Invoice no, customer or phone" onFilter={() => setFilterSheet(true)} active={nFilters > 0} />
+				<SearchFilter value={q} onChange={setQ} placeholder="Invoice, name or phone" onFilter={() => setFilterSheet(true)} active={nFilters > 0} />
 				{summary ? (
 					<Card title="Customer summary">
 						<AppText weight="bold">{summary.c.name} ({summary.c.phone})</AppText>

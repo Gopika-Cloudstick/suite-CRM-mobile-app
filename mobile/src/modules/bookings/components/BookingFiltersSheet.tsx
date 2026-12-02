@@ -38,7 +38,7 @@ export function BookingFiltersSheet({ visible, value, status = "all", onStatus, 
 					</Row>
 				</>
 			} visible={visible} title="Filters" onClose={onClose}>
-			{onStatus ? <SelectField label="Status" value={st === "all" ? "" : st} onChange={(v) => setSt(v || "all")} options={[["booked", "Booked"], ["ready_to_deliver", "Ready to deliver"], ["delivered", "Delivered"], ["returned", "Returned"], ["cancelled", "Cancelled"], ["overdue", "Overdue"]]} placeholder="All bookings" /> : null}
+			{onStatus ? <SelectField label="Status" value={st === "all" ? "" : st} onChange={(v) => setSt(v || "all")} options={[["active", "Active (booked, ready, delivered)"], ["booked", "Booked"], ["ready_to_deliver", "Ready to deliver"], ["delivered", "Delivered"], ["returned", "Returned"], ["cancelled", "Cancelled"], ["overdue", "Overdue"]]} placeholder="All bookings" /> : null}
 			{scope.all ? <SelectField label="Branch" value={f.branch} onChange={(v) => setF((p) => ({ ...p, branch: v, staff: "" }))} options={branches.map((b) => [b.id, b.name])} placeholder="All branches" /> : null}
 			<SelectField label="Payment status" value={f.pay} onChange={(v) => set("pay", v)} options={[["paid", "Paid"], ["partial", "Partial"], ["pending", "Pending"]]} placeholder="All payments" />
 			<SelectField label="Staff" value={f.staff} onChange={(v) => set("staff", v)} options={staff.filter((s) => !f.branch || s.branch === f.branch).map((s) => [s.name, s.name])} placeholder="All staff" />

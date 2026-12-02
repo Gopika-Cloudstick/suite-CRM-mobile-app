@@ -1,3 +1,4 @@
+import { voucherDeleteOnServer, voucherDetailsOnServer, voucherReceiptOnServer } from "@/common/api/writes";
 import { useState } from "react";
 import { View } from "react-native";
 import { router, useLocalSearchParams } from "expo-router";
@@ -16,8 +17,7 @@ import { useCan, useCfg } from "@/common/hooks/useLookups";
 import { useTheme } from "@/common/theme/ThemeProvider";
 import { dfmt, money } from "@/common/utils/format";
 import { toast } from "@/common/utils/toast";
-import { useAppDispatch, useAppSelector } from "@/store/hooks";
-import { voucherDeleted, voucherUpdated } from "../store/expenseSlice";
+import { useAppSelector } from "@/store/hooks";
 import { amountInWords, modeLabel } from "../utils/expenseMath";
 
 // The payment voucher, laid out like the website's: number and date, category, the branch it is paid from, who authorised it
@@ -25,7 +25,6 @@ import { amountInWords, modeLabel } from "../utils/expenseMath";
 export default function VoucherDetailPage() {
 	const { id } = useLocalSearchParams<{ id: string }>();
 	const { colors } = useTheme();
-	const dispatch = useAppDispatch();
 	const cfg = useCfg();
 	const can = useCan();
 	const e = useAppSelector((s) => s.expenses.expenses.find((x) => x.id === id));
@@ -41,8 +40,7 @@ export default function VoucherDetailPage() {
 		const r = await DocumentPicker.getDocumentAsync({ type: ["image/*", "application/pdf"] });
 		if (r.canceled) return;
 		if ((r.assets[0].size ?? 0) > 5 * 1024 * 1024) return toast("The file must be 5 MB or smaller");
-		dispatch(voucherUpdated({ id: e.id, changes: { receipt: r.assets[0].name } }));
-		toast("Receipt uploaded");
+		void voucherReceiptOnServer(e.id, r.assets[0].uri);
 	};
 
 	const label = (t: string) => <AppText size="xs" weight="bold" color="muted" style={{ letterSpacing: 1.2, textTransform: "uppercase" }}>{t}</AppText>;
@@ -101,7 +99,7 @@ export default function VoucherDetailPage() {
 				</View>
 			</Screen>
 
-			<Sheet visible={editing} title="Payment details" onClose={() => setEditing(false)} footer={<Button label="Save" block onPress={() => { dispatch(voucherUpdated({ id: e.id, changes: { details: details.trim() } })); setEditing(false); toast("Payment details saved"); }} />}>
+			<Sheet visible={editing} title="Payment details" onClose={() => setEditing(false)} footer={<Button label="Save" block onPress={() => { void voucherDetailsOnServer(e.id, details.trim()).then((r) => { if (r !== undefined) setEditing(false); }); }} />}>
 				<TextField label="Payment details" multiline value={details} onChange={setDetails} />
 			</Sheet>
 			<ReasonSheet
@@ -110,7 +108,7 @@ export default function VoucherDetailPage() {
 				text={`Delete voucher ${v.no}? This cannot be undone. The expense stays and a new voucher can be created for it. The deletion is recorded in the audit trail with your reason by ${cfg.user}.`}
 				label="Delete"
 				onClose={() => setDel(false)}
-				onConfirm={() => { dispatch(voucherDeleted(e.id)); setDel(false); router.back(); toast("Voucher " + v.no + " deleted"); }}
+				onConfirm={(reason) => { const id = e.id; setDel(false); void voucherDeleteOnServer(id, reason).then((r) => { if (r !== undefined) router.back(); }); }}
 			/>
 		</>
 	);

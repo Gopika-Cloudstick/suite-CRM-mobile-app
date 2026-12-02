@@ -29,6 +29,10 @@ function sameNode(a: unknown, b: unknown): boolean {
 }
 const sameHeader = (a: HeaderState | null, b: HeaderState) => !!a && a.title === b.title && a.root === b.root && a.route === b.route && sameNode(a.right, b.right);
 
+// Pager pages are mounted on first visit (and one page ahead), so a page that has not mounted yet has not published its
+// header. These titles stand in for it, so a tap that jumps several pages still shows the right name straight away.
+const PAGE_TITLES: Record<string, string> = { index: "Dashboard", bookings: "Bookings", rentals: "Delivery & Return", returns: "Delivery & Return", overdue: "Delivery & Return", returned: "Delivery & Return", customers: "Customers", salecustomers: "Customers" };
+
 let current: HeaderState | null = null;
 let resolved: HeaderState | null = null;
 const rootHeaders = new Map<string, HeaderState>();
@@ -37,9 +41,12 @@ const listeners = new Set<() => void>();
 function emit() {
 	// While a pager tab is in front, the header follows the same tab the footer highlights.
 	const onPager = current?.root && current.route !== "more";
-	const followed = onPager ? rootHeaders.get(TAB_NAMES[getActiveTab()]) : undefined;
+	const name = TAB_NAMES[getActiveTab()];
+	const followed = onPager ? rootHeaders.get(name) ?? (PAGE_TITLES[name] ? { title: PAGE_TITLES[name], root: true, route: name } : undefined) : undefined;
 	const next = followed ?? current;
 	if (next === resolved) return;
+	// Same title, route and actions: keep what is on screen, so the bar is never re-notified for nothing.
+	if (next && resolved && sameHeader(resolved, next)) { resolved = next; return; }
 	resolved = next;
 	listeners.forEach((l) => l());
 }

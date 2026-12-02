@@ -1,23 +1,23 @@
 import { useState } from "react";
 
 import { Button } from "@/common/components/ui/Button";
-import { DateField, SelectField, SwitchGroup, SwitchRow } from "@/common/components/ui/Fields";
+import { DateField, SelectField } from "@/common/components/ui/Fields";
 import { Row } from "@/common/components/ui/Rows";
 import { Sheet } from "@/common/components/ui/Sheet";
 import { useOnOpen } from "@/common/hooks/useOnOpen";
-import { STATUS_OPTIONS } from "../utils/transferUi";
+import { FILTER_STATUS_OPTIONS } from "../utils/transferUi";
 
 export interface TransferFilters {
 	type: string;
+	/** A status, or "due_today" / "overdue". */
 	status: string;
 	branch: string;
 	from: string;
 	to: string;
-	overdue: boolean;
 }
 
-export const NO_TRANSFER_FILTERS: TransferFilters = { type: "", status: "", branch: "", from: "", to: "", overdue: false };
-export const transferFiltersCount = (f: TransferFilters) => [f.type, f.status, f.branch, f.from, f.to, f.overdue].filter(Boolean).length;
+export const NO_TRANSFER_FILTERS: TransferFilters = { type: "", status: "", branch: "", from: "", to: "" };
+export const transferFiltersCount = (f: TransferFilters) => [f.type, f.status, f.branch, f.from, f.to].filter(Boolean).length;
 
 interface Props {
 	visible: boolean;
@@ -44,14 +44,11 @@ export function TransferFilterSheet({ visible, value, branches, onClose, onApply
 				</Row>
 			}
 		>
+			<SelectField label="Status" value={f.status} onChange={(v) => set("status", v)} options={FILTER_STATUS_OPTIONS} placeholder="All statuses" />
 			<SelectField label="Type" value={f.type} onChange={(v) => set("type", v)} options={[["temporary", "Temporary"], ["permanent", "Permanent"]]} placeholder="All types" />
-			<SelectField label="Status" value={f.status} onChange={(v) => set("status", v)} options={STATUS_OPTIONS} placeholder="All statuses" />
 			{branches.length ? <SelectField label="Branch" value={f.branch} onChange={(v) => set("branch", v)} options={branches} placeholder="All branches" /> : null}
 			<DateField label="Transferred from" max={f.to || undefined} value={f.from} onChange={(v) => set("from", v)} />
 			<DateField label="Transferred to" min={f.from || undefined} value={f.to} onChange={(v) => set("to", v)} />
-			<SwitchGroup>
-				<SwitchRow label="Overdue only" value={f.overdue} onChange={(v) => set("overdue", v)} />
-			</SwitchGroup>
 		</Sheet>
 	);
 }

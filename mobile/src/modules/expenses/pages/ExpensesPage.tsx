@@ -1,3 +1,4 @@
+import { expenseCategoryActiveOnServer, expenseCategoryDeleteOnServer, expenseDeleteOnServer } from "@/common/api/writes";
 import { useMemo, useState } from "react";
 import { View } from "react-native";
 import { router } from "expo-router";
@@ -25,12 +26,11 @@ import { shadow } from "@/common/theme/shadows";
 import { spacing } from "@/common/theme/tokens";
 import { dfmt, money } from "@/common/utils/format";
 import { toast } from "@/common/utils/toast";
-import { useAppDispatch, useAppSelector } from "@/store/hooks";
+import { useAppSelector } from "@/store/hooks";
 import { CategoryFormSheet } from "../components/CategoryFormSheet";
 import { ExpenseFilterSheet, type ExpenseFilterField, type ExpenseFilters } from "../components/ExpenseFilterSheet";
 import { ExpenseFormSheet } from "../components/ExpenseFormSheet";
 import { VoucherCreateSheet } from "../components/VoucherCreateSheet";
-import { categoryActiveSet, categoryDeleted, deleteExpense } from "../store/expenseSlice";
 import type { Expense } from "../types/expense.types";
 import { byWeek, inRange, modeLabel, monthEnd, monthStart, rangeLabel } from "../utils/expenseMath";
 
@@ -48,7 +48,6 @@ const FIELDS: Record<Exclude<Tab, "categories">, ExpenseFilterField[]> = {
 
 export default function ExpensesPage() {
 	const { colors } = useTheme();
-	const dispatch = useAppDispatch();
 	const can = useCan();
 	const scope = useScope();
 	const expenses = useScopedExpenses();
@@ -98,8 +97,7 @@ export default function ExpensesPage() {
 		const name = catDel;
 		setCatDel(null);
 		if (used(name)) return toast("A category already used by expenses cannot be deleted; deactivate it instead");
-		dispatch(categoryDeleted(name));
-		toast("Category deleted");
+		void expenseCategoryDeleteOnServer(name);
 	};
 
 	const swipe = useTabSwipe(["overview", "expenses", "vouchers", "categories"], tab, (k) => { setTab(k as Tab); setQ(""); });
@@ -156,7 +154,7 @@ export default function ExpensesPage() {
 								<AppText weight="bold" style={{ flex: 1 }}>{c.name}</AppText>
 								<AppText size="sm" color="muted">{expenses.filter((e) => e.cat === c.name).length} expenses</AppText>
 							</View>
-							{change ? <SwitchRow label={c.active ? "Active" : "Inactive"} value={c.active} onChange={(v) => dispatch(categoryActiveSet({ name: c.name, active: v }))} /> : <Pill label={c.active ? "Active" : "Inactive"} color={c.active ? "success" : "muted"} />}
+							{change ? <SwitchRow label={c.active ? "Active" : "Inactive"} value={c.active} onChange={(v) => void expenseCategoryActiveOnServer(c.name, v)} /> : <Pill label={c.active ? "Active" : "Inactive"} color={c.active ? "success" : "muted"} />}
 							{change ? (
 								<View style={{ flexDirection: "row", gap: spacing.s2 }}>
 									<Button label="Edit" size="sm" variant="ghost" flex={1} onPress={() => setCat(c.name)} />
@@ -200,7 +198,7 @@ export default function ExpensesPage() {
 				) : null}
 				{tab === "expenses" ? (
 					<>
-						<SearchFilter value={q} onChange={setQ} placeholder="Search category, voucher or notes" onFilter={() => setFilterSheet(true)} active={nFilters > 0} />
+						<SearchFilter value={q} onChange={setQ} placeholder="Category, voucher, notes" onFilter={() => setFilterSheet(true)} active={nFilters > 0} />
 						{filterRow}
 						<View style={{ borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface, borderRadius: 16, padding: spacing.s4, marginBottom: spacing.s3, ...shadow("sm"), flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: 12 }}>
 							<View style={{ flex: 1 }}>
@@ -211,7 +209,7 @@ export default function ExpensesPage() {
 						</View>
 					</>
 				) : null}
-				{tab === "vouchers" ? <><SearchFilter value={q} onChange={setQ} placeholder="Search voucher number, category or notes" onFilter={() => setFilterSheet(true)} active={nFilters > 0} />{filterRow}</> : null}
+				{tab === "vouchers" ? <><SearchFilter value={q} onChange={setQ} placeholder="Voucher, category, notes" onFilter={() => setFilterSheet(true)} active={nFilters > 0} />{filterRow}</> : null}
 				{tab === "categories" ? <SearchBox value={q} onChangeText={setQ} placeholder="Search categories" /> : null}
 			</Screen>
 
@@ -239,7 +237,7 @@ export default function ExpensesPage() {
 				text="The expense leaves the lists and totals. It stays in the audit trail with the reason, who deleted it and when."
 				label="Delete"
 				onClose={() => setDel(null)}
-				onConfirm={() => { if (del) dispatch(deleteExpense(del.id)); setDel(null); toast("Expense deleted"); }}
+				onConfirm={(reason) => { if (del) void expenseDeleteOnServer(del.id, reason); setDel(null); }}
 			/>
 		</>
 	);

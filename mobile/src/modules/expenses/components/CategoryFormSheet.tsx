@@ -1,3 +1,4 @@
+import { expenseCategorySaveOnServer } from "@/common/api/writes";
 import { useState } from "react";
 
 import { Button } from "@/common/components/ui/Button";
@@ -5,8 +6,7 @@ import { TextField } from "@/common/components/ui/Fields";
 import { Sheet } from "@/common/components/ui/Sheet";
 import { useOnOpen } from "@/common/hooks/useOnOpen";
 import { toast } from "@/common/utils/toast";
-import { useAppDispatch, useAppSelector } from "@/store/hooks";
-import { categoryAdded, categoryRenamed } from "../store/expenseSlice";
+import { useAppSelector } from "@/store/hooks";
 
 interface Props {
 	visible: boolean;
@@ -19,7 +19,6 @@ interface Props {
 
 // Add or rename an expense category. A name is used once, whatever its capitals.
 export function CategoryFormSheet({ visible, category, onClose, onSaved }: Props) {
-	const dispatch = useAppDispatch();
 	const categories = useAppSelector((s) => s.expenses.categories);
 	const [name, setName] = useState("");
 	useOnOpen(visible, () => setName(category ?? ""));
@@ -28,11 +27,7 @@ export function CategoryFormSheet({ visible, category, onClose, onSaved }: Props
 		const n = name.trim();
 		if (!n) return toast("Enter the category name");
 		if (categories.some((c) => c.name.toLowerCase() === n.toLowerCase() && c.name !== category)) return toast("This category already exists");
-		if (category) dispatch(categoryRenamed({ from: category, to: n }));
-		else dispatch(categoryAdded(n));
-		onSaved?.(n);
-		onClose();
-		toast(category ? "Category updated" : "Category " + n + " added");
+		void expenseCategorySaveOnServer(n, category).then((r) => { if (r === undefined) return; onSaved?.(n); onClose(); });
 	};
 
 	return (

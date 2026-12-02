@@ -3,7 +3,6 @@ import { createSlice, type PayloadAction } from "@reduxjs/toolkit";
 import { round2 } from "@/common/utils/discount";
 import { nowStamp } from "@/common/utils/format";
 import { lateFeeFor, type LateRules } from "../utils/bookingMath";
-import { demoBookings } from "../demo/demo-bookings";
 import type { Alteration, AlterationStatus, Booking, BookingFilters, BookingItem, Damage, Handover, Payment } from "../types/booking.types";
 
 interface BookingState {
@@ -14,7 +13,7 @@ interface BookingState {
 
 export const defaultFilters: BookingFilters = { pay: "", staff: "", dateBy: "booking", from: "", to: "", bulk: false, overdue: false, pending: false, branch: "", sort: "day" };
 
-const initialState: BookingState = { bookings: demoBookings, filters: defaultFilters, seq: 1050 };
+const initialState: BookingState = { bookings: [], filters: defaultFilters, seq: 1050 };
 
 const find = (state: BookingState, id: string) => state.bookings.find((b) => b.id === id);
 const log = (b: Booking, text: string, by: string) => b.history.push([text, nowStamp(), by]);
@@ -189,7 +188,7 @@ const bookingSlice = createSlice({
 			d.refund = { amount: refund, mode, bank, ref, at: nowStamp(), by };
 			log(b, "Deposit settled" + (refund ? `, ₹${refund} refunded (${mode}${bank || ref ? ", " + (bank || ref) : ""})` : ", nothing left to refund"), by);
 		},
-		// Starting work starts every pending alteration of the booking (as on the website); completing finishes the one chosen.
+		// Starting work or completing changes only the alteration chosen; the booking's other alterations keep their status.
 		alterationTailorSet(state, action: PayloadAction<{ id: string; gid: string; index?: number; tailor: string; by: string }>) {
 			const b = find(state, action.payload.id);
 			const it = b?.items.find((i) => i.gid === action.payload.gid);
@@ -210,13 +209,11 @@ const bookingSlice = createSlice({
 				if (to === "completed") a.completedAt = nowStamp();
 				log(b, `Alteration ${to === "completed" ? "completed" : "started"}: ${a.loc}`, by);
 			};
-			if (to === "in_progress") {
-				b.items.filter((i) => i.status !== "removed").forEach((i) => [i.alt, ...(i.more ?? [])].forEach((a) => { if (a && a.status === "pending") move(a); }));
-				return;
-			}
+			// Only the chosen alteration changes: starting work must not start the booking's other alterations.
 			const it = b.items.find((i) => i.gid === gid);
 			const a = index === 0 ? it?.alt : it?.more?.[index - 1];
-			if (a && a.status !== "completed") move(a);
+			if (!a) return;
+			if (to === "in_progress" ? a.status === "pending" : a.status !== "completed") move(a);
 		},
 		alterationSaved(state, action: PayloadAction<{ id: string; gid: string; index: number; alt: Pick<Alteration, "loc" | "req" | "desc" | "tailor" | "due">; by: string; reason?: string }>) {
 			const b = find(state, action.payload.id);

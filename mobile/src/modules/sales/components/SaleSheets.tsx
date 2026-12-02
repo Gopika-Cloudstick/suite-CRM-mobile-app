@@ -1,3 +1,4 @@
+import { productStockOnServer, saleCategorySaveOnServer } from "@/common/api/writes";
 import { useState } from "react";
 
 import { AppText } from "@/common/components/ui/AppText";
@@ -11,8 +12,7 @@ import { useOnOpen } from "@/common/hooks/useOnOpen";
 import { toTitleCase } from "@/common/utils/format";
 import { toast } from "@/common/utils/toast";
 import { PhotoField } from "@/modules/inventory/components/GarmentVisuals";
-import { useAppDispatch, useAppSelector } from "@/store/hooks";
-import { addSaleCategory, adjustStock, updateSaleCategory } from "../store/saleSlice";
+import { useAppSelector } from "@/store/hooks";
 import type { Product, SaleCategory } from "../types/sale.types";
 
 interface SheetProps {
@@ -65,7 +65,6 @@ export function SaleFiltersSheet({ visible, onClose, value, onApply }: SheetProp
 
 /** Adds a category for products, or (with `category`) changes one: its name and photo. */
 export function SaleCategorySheet({ visible, onClose, onAdded, category }: SheetProps & { onAdded?: (name: string) => void; category?: SaleCategory | null }) {
-	const dispatch = useAppDispatch();
 	const categories = useAppSelector((s) => s.sales.categories);
 	const [name, setName] = useState("");
 	const [image, setImage] = useState<string | undefined>();
@@ -74,15 +73,11 @@ export function SaleCategorySheet({ visible, onClose, onAdded, category }: Sheet
 		const n = toTitleCase(name.trim());
 		if (!n) return toast("Enter a name");
 		if (categories.some((c) => c.name.toLowerCase() === n.toLowerCase() && c.name !== category?.name)) return toast("This category already exists, pick it from the list");
-		if (category) {
-			dispatch(updateSaleCategory({ name: category.name, to: n, image: image ?? "" }));
-			toast("Category updated");
-		} else {
-			dispatch(addSaleCategory({ name: n, image }));
-			onAdded?.(n);
-			toast("Category added");
-		}
-		onClose();
+		void saleCategorySaveOnServer(n, image, category?.name).then((r) => {
+			if (r === undefined) return;
+			if (!category) onAdded?.(n);
+			onClose();
+		});
 	};
 	return (
 		<Sheet footer={<Button label="Save" block onPress={save} />} visible={visible} title={category ? "Edit category" : "Add category"} onClose={onClose}>
@@ -94,8 +89,6 @@ export function SaleCategorySheet({ visible, onClose, onAdded, category }: Sheet
 
 /** Adds to or takes from the stock of a product, with a note of why (restock, damaged, count correction). */
 export function StockSheet({ visible, onClose, product }: SheetProps & { product: Product }) {
-	const dispatch = useAppDispatch();
-	const user = useAppSelector((s) => s.settings.user);
 	const [qty, setQty] = useState("");
 	const [note, setNote] = useState("");
 	const [error, setError] = useState("");
@@ -104,9 +97,7 @@ export function StockSheet({ visible, onClose, product }: SheetProps & { product
 		const n = Number(qty);
 		if (qty === "" || !Number.isInteger(n) || n === 0) return setError("Enter the quantity as a whole number, not 0");
 		if (product.stock + n < 0) return setError(`Only ${product.stock} in stock, it cannot go below 0`);
-		dispatch(adjustStock({ id: product.id, delta: n, note: note.trim(), by: user }));
-		onClose();
-		toast("Stock updated");
+		void productStockOnServer(product.id, n, note.trim()).then((r) => { if (r !== undefined) onClose(); });
 	};
 	return (
 		<Sheet footer={<Button label="Update stock" block onPress={save} />} visible={visible} title={"Update stock: " + product.name} onClose={onClose}>

@@ -1,4 +1,4 @@
-import { useId } from "react";
+import { memo, useId } from "react";
 import { Animated } from "react-native";
 import Svg, { Defs, LinearGradient, Rect, Stop } from "react-native-svg";
 
@@ -15,12 +15,13 @@ interface Props {
 
 // A soft fade into the page background along one edge of a scrolling area, so content slides out of sight gradually
 // under a pinned header or a floating bar instead of being cut off hard. It never takes a touch.
-export function EdgeFade({ edge, size, offset = 0, opacity }: Props) {
+export const EdgeFade = memo(function EdgeFade({ edge, size, offset = 0, opacity }: Props) {
 	const { colors } = useTheme();
 	const id = "edge-fade-" + edge + useId().replace(/[^A-Za-z0-9]/g, "");
 	const solid = edge === "top" ? 1 : 0; // the stop nearest the edge is solid, the far one clear
 	return (
-		<Animated.View pointerEvents="none" style={[{ position: "absolute", left: 0, right: 0, height: size, zIndex: 4, opacity }, edge === "top" ? { top: offset } : { bottom: offset }]}>
+		// Rasterised once on the GPU, so fading it never redraws the SVG gradient while the list scrolls under it.
+		<Animated.View pointerEvents="none" renderToHardwareTextureAndroid shouldRasterizeIOS style={[{ position: "absolute", left: 0, right: 0, height: size, zIndex: 4, opacity }, edge === "top" ? { top: offset } : { bottom: offset }]}>
 			<Svg width="100%" height="100%">
 				<Defs>
 					<LinearGradient id={id} x1="0" y1="0" x2="0" y2="1">
@@ -32,4 +33,4 @@ export function EdgeFade({ edge, size, offset = 0, opacity }: Props) {
 			</Svg>
 		</Animated.View>
 	);
-}
+});

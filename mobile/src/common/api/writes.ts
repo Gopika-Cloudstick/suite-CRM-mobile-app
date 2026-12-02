@@ -1,25 +1,56 @@
 // Changes made in the app are sent to the server. The screens update at once (so nothing waits on the network), then the
 // server's answer is loaded back: what the server accepted replaces what the screen guessed, and a change the server
 // refused is shown to the person and undone.
-import { api } from "./client";
-import { alterationIds, apiBookingId, invoiceIds, itemIds, numId } from "./mappers";
-import { syncAll } from "./sync";
+import type { SpecialKey } from "@/modules/staff/types/staff.types";
+import type { AppSettings } from "@/modules/settings/types/settings.types";
+import { api, isLocalFile, uploadFile } from "./client";
+import { mapYear, alterationIds, getRawSettings, mapRolePermissions, findModulePermissionIds, findSpecialPermissionIds, apiBookingId, categoryIds, expenseCatIds, invoiceIds, itemIds, numId, reminderLinks, saleCatIds, voucherIds } from "./mappers";
+import { beginWrite, endWrite, refreshLists, syncAll, type ListKey } from "./sync";
 import { toast } from "@/common/utils/toast";
+import { productHistoryLoaded, setProductActive, setSaleCategoryActive } from "@/modules/sales/store/saleSlice";
+import { setCategoryActive, setAccessoryActive } from "@/modules/inventory/store/inventorySlice";
+import { categoryActiveSet } from "@/modules/expenses/store/expenseSlice";
+import { setStaffActive, setRoleActive, setPerm, setSpecial, setAllPerms, rolePermsRestored, addRole, updateRole, deleteRole } from "@/modules/staff/store/staffSlice";
+import type { ProductEvent } from "@/modules/sales/types/sale.types";
+import { customerNotesLoaded } from "@/modules/customers/store/customerSlice";
 import { store } from "@/store";
+import { setBranchActive, yearsLoaded } from "@/modules/branches/store/branchSlice";
 import { nbTotals } from "@/modules/bookings/utils/draftMath";
 import type { BookingDraft } from "@/modules/bookings/types/booking.types";
 import type { Customer } from "@/modules/customers/types/customer.types";
 
 const msg = (e: unknown) => (e instanceof Error ? e.message : "The server could not do that");
 
+// Every write goes through here. While it is on its way a refresh cannot overwrite the screen with older values, and when it ends
+// (accepted or refused) the app's data is read again in the background. Nothing on screen waits for that refresh.
+async function tracked<T>(task: () => Promise<T>): Promise<T> {
+	beginWrite();
+	try {
+		return await task();
+	} finally {
+		endWrite();
+	}
+}
+
 export function writeThrough(task: () => Promise<unknown>, done?: string): void {
-	void task()
-		.then(() => syncAll())
+	void tracked(task)
 		.then(() => { if (done) toast(done); })
-		.catch(async (e) => {
-			toast(msg(e));
-			await syncAll().catch(() => {});
-		});
+		.catch((e) => toast(msg(e)));
+}
+
+// A switch or toggle: the screen changes in the same moment as the touch, the server is told afterwards, and the change is undone
+// (with the server's reason) only if the server refuses it. Resolves to whether the server accepted it.
+async function flip(apply: () => void, undo: () => void, call: () => Promise<unknown>, done?: string): Promise<boolean> {
+	apply();
+	try {
+		await tracked(call);
+		if (done) toast(done);
+		return true;
+	} catch (e) {
+		undo();
+		toast(msg(e));
+		return false;
+	}
 }
 
 const bid = (no: string) => {
@@ -63,6 +94,11 @@ export async function createBookingOnServer(draft: BookingDraft): Promise<string
 	} catch (e) {
 		await syncAll().catch(() => {});
 		throw new Error(`Booking ${made.booking_number} was created, but its invoice was not: ${msg(e)}`);
+	}
+	// An enquiry this booking came from is marked converted on the server, as the website does after the booking is saved.
+	const enq = draft.enquiry ? store.getState().enquiries.enquiries.find((x) => x.code === draft.enquiry) : undefined;
+	if (enq) {
+		await api.post(`/enquiry/${enq.id}/convert`, { ...(made.customer_id ? { customer_id: made.customer_id } : {}), booking_id: made.id }).catch((e) => toast(`Booking made, but the enquiry could not be marked converted: ${msg(e)}`));
 	}
 	await syncAll();
 	return made.booking_number as string;
@@ -133,3 +169,545 @@ export const customerRemoveOnServer = (id: string) => writeThrough(() => api.del
 // Who took the garments at pickup, or brought them back. Recording the return handover is what makes a booking "returned".
 export const handoverOnServer = (no: string, h: { kind: "pickup" | "return"; name: string; phone: string; self: boolean; idOk: boolean; notes: string }) =>
 	writeThrough(() => api.post(`/booking/${bid(no)}/handover`, { kind: h.kind, person_name: h.name, person_phone: h.phone, is_customer: h.self, id_verified: h.idOk, notes: h.notes }));
+
+// ---- Enquiries ----
+// The category is picked by name on the phone; the server wants its id. A category made from the enquiry form does not exist
+// on the server yet, so it is created there first (the same call the website's enquiry form makes).
+async function enquiryCategoryId(name: string): Promise<number> {
+	const known = categoryIds.get(name);
+	if (known) return known;
+	const made = (await api.post("/enquiry/category", { name })).data;
+	categoryIds.set(made.name ?? name, Number(made.id));
+	return Number(made.id);
+}
+
+export interface EnquiryPayload {
+	name: string;
+	phone: string;
+	type: "garment" | "event";
+	subject: string;
+	event: string;
+	source: string;
+	cat: string;
+	garment?: string;
+	date: string;
+	qty: string | number;
+	notes: string;
+}
+
+export const enquirySaveOnServer = (d: EnquiryPayload, branch: string, editId?: string) =>
+	writeThrough(async () => {
+		const body: any = {
+			name: d.name,
+			phone: d.phone,
+			enquiry_type: d.type,
+			subject: d.subject,
+			event_date: d.event,
+			notes: d.notes,
+			source: d.source,
+			required_date: d.date,
+			category_id: d.cat ? await enquiryCategoryId(d.cat) : 0,
+			...(d.garment ? { garment_id: numId(d.garment) } : {}),
+			...(d.qty ? { quantity: Number(d.qty) } : {})
+		};
+		if (editId) await api.patch(`/enquiry/${editId}/update`, body);
+		else await api.post("/enquiry", { ...body, branch_id: numId(branch) });
+	}, editId ? "Enquiry updated" : "Enquiry saved");
+
+export const enquiryStatusOnServer = (id: string, status: string, note?: string, done?: string) =>
+	writeThrough(() => api.patch(`/enquiry/${id}/status`, note ? { status, note } : { status }), done);
+
+export const enquiryDeleteOnServer = (id: string) => writeThrough(() => api.del(`/enquiry/${id}/delete`), "Enquiry deleted");
+
+// Runs a change on the server, loads the server's answer back, and hands over what the call returned. A refusal is shown
+// to the person (the server's own sentence) and undefined is returned.
+// Resolves to a value on success and undefined on failure, so callers close their sheet with `r !== undefined`. A task that returns
+// nothing resolves to `true`. It resolves the moment the server accepts the change: the sheet closes and the notice shows at once.
+// `lists` are the short lists this change touches; they are read again straight away (one small request each) so the new row is on
+// screen as the sheet closes, and the full refresh follows in the background.
+async function runAndSync<T>(task: () => Promise<T>, done?: string, lists?: ListKey[]): Promise<(T extends void ? true : T) | undefined> {
+	try {
+		const r = await tracked(task);
+		if (done) toast(done);
+		if (lists?.length) void refreshLists(lists);
+		return (r === undefined ? true : r) as T extends void ? true : T;
+	} catch (e) {
+		toast(msg(e));
+		return undefined;
+	}
+}
+
+// A photo is sent after the sheet has closed: the record is already saved, so nothing waits on the upload. A failed upload is
+// reported, and the list is read again when it lands so the photo shows.
+function uploadInBackground(path: string, uri: string, list: ListKey): void {
+	void uploadFile(path, uri)
+		.then(() => refreshLists([list]))
+		.catch(() => toast("The category was saved, but its photo could not be uploaded"));
+}
+
+// ---- Inventory: categories, accessories, garments ----
+const catId = (name: string) => {
+	const id = categoryIds.get(name);
+	if (!id) throw new Error("This category is not on the server yet. Pull down to refresh.");
+	return id;
+};
+
+export const categorySaveOnServer = (name: string, image: string | undefined, editName?: string) =>
+	runAndSync(async () => {
+		const made = editName ? (await api.patch(`/category/${catId(editName)}/update`, { name, kind: "garment" })).data : (await api.post("/category", { name, kind: "garment" })).data;
+		const id = Number(made?.id ?? (editName ? catId(editName) : 0));
+		if (id && isLocalFile(image)) uploadInBackground(`/category/${id}/image`, image!, "garmentCategories");
+		return id;
+	}, editName ? "Category updated" : "Category added", ["garmentCategories"]);
+export const categoryActiveOnServer = (name: string, active: boolean) =>
+	flip(() => { store.dispatch(setCategoryActive({ name, active })); }, () => { store.dispatch(setCategoryActive({ name, active: !active })); }, async () => { await api.patch(`/category/${catId(name)}/is_active`, { status: active }); });
+export const categoryDeleteOnServer = (name: string) => runAndSync(() => api.del(`/category/${catId(name)}/delete`), "Category deleted", ["garmentCategories"]);
+
+export const accessorySaveOnServer = (name: string, price: number, editId?: string) =>
+	runAndSync(async () => {
+		const body = { name, rental_price: price };
+		const made = editId ? (await api.patch(`/accessory/${editId}/update`, body)).data : (await api.post("/accessory", body)).data;
+		return { id: String(made?.id ?? editId), name, price, active: true };
+	}, editId ? "Accessory updated" : "Accessory added", ["accessories"]);
+export const accessoryActiveOnServer = (id: string, active: boolean) =>
+	flip(() => { store.dispatch(setAccessoryActive({ id, active })); }, () => { store.dispatch(setAccessoryActive({ id, active: !active })); }, async () => { await api.patch(`/accessory/${id}/is_active`, { status: active }); });
+export const accessoryDeleteOnServer = (id: string) => runAndSync(() => api.del(`/accessory/${id}/delete`), "Accessory deleted", ["accessories"]);
+
+export interface GarmentPayload {
+	name: string;
+	cat: string;
+	brand: string;
+	color: string;
+	grade: string;
+	cost: number;
+	rent: number;
+	bought: string;
+	desc: string;
+	active: boolean;
+	acc: string[];
+	sizes: { size: string; quantity: number }[];
+	image?: string;
+}
+
+// New stock: one garment (and barcode) per piece. Resolves to the barcodes the server made.
+export const garmentCreateOnServer = (p: GarmentPayload, branch: string) =>
+	runAndSync(async () => {
+		const made: any[] = (await api.post("/garment", { name: p.name, category_id: catId(p.cat), brand: p.brand, color: p.color, condition_grade: p.grade, purchase_cost: p.cost, rental_price: p.rent, purchase_date: p.bought || undefined, description: p.desc, branch_id: numId(branch), accessory_ids: p.acc.map(numId), is_active: p.active, sizes: p.sizes })).data ?? [];
+		if (isLocalFile(p.image)) await Promise.allSettled(made.map((g) => uploadFile(`/garment/${g.id}/image`, p.image!)));
+		return made.map((g) => String(g.barcode));
+	}, undefined);
+
+export const garmentUpdateOnServer = (id: string, size: string, p: GarmentPayload) =>
+	runAndSync(async () => {
+		if (isLocalFile(p.image)) await uploadFile(`/garment/${id}/image`, p.image!);
+		const r = (await api.patch(`/garment/${id}/update`, { name: p.name, category_id: catId(p.cat), brand: p.brand, size, color: p.color, condition_grade: p.grade, purchase_cost: p.cost, rental_price: p.rent, purchase_date: p.bought || undefined, description: p.desc, is_active: p.active, accessory_ids: p.acc.map(numId), sizes: p.sizes })).data;
+		return (r?.added?.length ?? 0) as number;
+	}, undefined);
+
+export const garmentRetireOnServer = (id: string, reason: string) => runAndSync(() => api.post(`/garment/${id}/retire`, { reason }), "Garment retired");
+export const garmentRemoveOnServer = (id: string, reason: string) => runAndSync(() => api.del(`/garment/${id}/delete?reason=${encodeURIComponent(reason)}`), "Garment removed from stock");
+export const garmentDamageOnServer = (id: string, action: "mark_damaged" | "repair" | "return_to_stock" | "write_off", body: { note?: string; repairCost?: number; damage?: { description: string; missing: string; repair: number; replace: number } }, done: string) =>
+	runAndSync(() => api.post(`/garment/${id}/damage`, { action, note: body.note || undefined, repair_cost: action === "mark_damaged" ? undefined : body.repairCost, damage: action === "mark_damaged" && body.damage ? { description: body.damage.description, missing_items: body.damage.missing, repair_cost: body.damage.repair, replacement_cost: body.damage.replace } : undefined }), done);
+
+// ---- Alterations ----
+type AltFields = { loc: string; req: string; desc: string; tailor: string; due: string };
+const altServerId = (no: string, gid: string, index: number) => {
+	const id = alterationIds.get(`${no}|${gid}|${index}`);
+	if (!id) throw new Error("This alteration is not on the server yet. Pull down to refresh.");
+	return id;
+};
+const altBody = (a: AltFields) => ({ location: a.loc, requirement: a.req, description: a.desc, assigned_staff_id: staffId(a.tailor), expected_completion_date: a.due });
+
+// One new piece of work on a garment, plus any further pieces for the same garment (same tailor and date, as on the website).
+export const alterationCreateOnServer = (no: string, gid: string, main: AltFields, more: AltFields[]) =>
+	runAndSync(async () => {
+		await api.post("/alteration", {
+			...altBody(main),
+			booking_item_id: itemId(no, gid),
+			...(more.length ? { more_alterations: more.map((w) => ({ location: w.loc, requirement: w.req, description: w.desc })) } : {})
+		});
+	}, more.length ? "Alterations created" : "Alteration created");
+
+export const alterationUpdateOnServer = (no: string, gid: string, index: number, a: AltFields, reassignReason?: string) =>
+	runAndSync(async () => {
+		await api.patch(`/alteration/${altServerId(no, gid, index)}/update`, { ...altBody(a), ...(reassignReason ? { reassign_reason: reassignReason } : {}) });
+	}, "Alteration updated");
+
+export const alterationDeleteOnServer = (no: string, gid: string, index: number) =>
+	runAndSync(async () => { await api.del(`/alteration/${altServerId(no, gid, index)}/delete`); }, "Alteration deleted");
+
+// ---- Invoices and discounts ----
+const invId = (no: string) => {
+	const id = invoiceIds.get(no);
+	if (!id) throw new Error("This invoice is not on the server yet. Pull down to refresh.");
+	return id;
+};
+export const invoiceNotesOnServer = (no: string, notes: string) => runAndSync(async () => { await api.patch(`/invoice/${invId(no)}/update`, { notes }); });
+export const invoiceStatusOnServer = (no: string, status: "cancelled" | "closed", reason: string) =>
+	runAndSync(async () => { await api.patch(`/invoice/${invId(no)}/status`, { status, reason }); }, status === "cancelled" ? "Invoice cancelled" : "Invoice closed");
+export const invoiceDeleteOnServer = (no: string) => runAndSync(async () => { await api.del(`/invoice/${invId(no)}/delete`); }, "Invoice deleted");
+
+// Adds a discount. The server decides whether it is within the person's limit; above it, it waits for approval.
+export const discountAddOnServer = (no: string, d: { mode: "percent" | "amount"; entered: number; pct: number; amount: number; reason: string; careOf: string; category: string }) =>
+	runAndSync(async () => {
+		const body = d.mode === "amount"
+			? { type: "amount", amount: d.amount, percent: 0, reason: d.reason, care_of: d.careOf, reason_category: d.category }
+			: { type: "percent", percent: d.pct, reason: d.reason, care_of: d.careOf, reason_category: d.category };
+		const r = (await api.post(`/invoice/${invId(no)}/discount`, body)).data as any;
+		toast(r?.needs_approval ? "Discount is above your limit and is waiting for approval" : "Discount applied");
+	});
+export const discountApproveOnServer = (id: string, note: string) => runAndSync(async () => { await api.patch(`/discount/${id}/approve`, { note }); }, "Discount approved");
+export const discountRejectOnServer = (id: string, reason: string) => runAndSync(async () => { await api.patch(`/discount/${id}/reject`, { reason }); }, "Discount rejected");
+
+// ---- Booking edit (dates, staff, deposit, notes and the customer's details), as the website's edit sheet sends it ----
+export interface BookingEdit {
+	pickup: string; ret: string; staff: string; notes: string; deposit?: number; reason: string;
+	customer: { name: string; phone: string; email: string; address: string; city: string; idType: string; idNo: string };
+}
+export const bookingEditOnServer = (no: string, e: BookingEdit) =>
+	runAndSync(async () => {
+		await api.patch(`/booking/${bid(no)}/update`, {
+			notes: e.notes,
+			reason: e.reason,
+			pickup_date: e.pickup,
+			expected_return_date: e.ret,
+			deposit_amount: e.deposit,
+			assigned_staff_id: staffId(e.staff),
+			customer: { name: e.customer.name, phone: e.customer.phone, email: e.customer.email, address: e.customer.address, city: e.customer.city, id_proof_type: e.customer.idType, id_proof_number: e.customer.idNo }
+		});
+	}, "Booking updated");
+
+// ---- Customer notes ----
+export const noteIds = new Map<string, number>(); // `${customer id}|${n}` -> note id
+// Notes live in the customer's own record, so they are read when a customer is opened and after each change.
+export async function refreshCustomerNotes(id: string): Promise<void> {
+	try {
+		const d = (await api.get(`/customer/${id}`)).data as any;
+		const list: any[] = Array.isArray(d?.notes) ? d.notes : [];
+		list.forEach((n, i) => noteIds.set(`${id}|${i}`, n.id));
+		store.dispatch(customerNotesLoaded({ id, notes: list.map((n) => [n.note ?? n.text ?? "", String(n.created_at ?? "").slice(0, 10), n.created_by_name ?? n.by ?? ""] as [string, string, string]) }));
+	} catch { /* the notes already shown stay */ }
+}
+export const customerNoteAddOnServer = (id: string, note: string) =>
+	runAndSync(async () => { await api.post(`/customer/${id}/notes`, { note }); await refreshCustomerNotes(id); }, "Note added");
+export const customerNoteDeleteOnServer = (id: string, index: number) =>
+	runAndSync(async () => {
+		const nid = noteIds.get(`${id}|${index}`);
+		if (!nid) throw new Error("This note is not on the server yet. Reopen the customer.");
+		await api.del(`/customer/${id}/notes/${nid}`);
+		await refreshCustomerNotes(id);
+	}, "Note deleted");
+
+// ---- Expenses, expense categories, vouchers ----
+const expCat = (name: string) => {
+	const id = expenseCatIds.get(name);
+	if (!id) throw new Error("This category is not on the server yet. Pull down to refresh.");
+	return id;
+};
+const voucherOf = (expenseId: string) => {
+	const id = voucherIds.get(expenseId);
+	if (!id) throw new Error("This voucher is not on the server yet. Pull down to refresh.");
+	return id;
+};
+export interface ExpensePayload { date: string; cat: string; amount: number; mode: string; bank: string; branch: string; notes: string; description?: string }
+// The card closes and the notice shows as soon as the server accepts the expense; the list refreshes in the background.
+export const expenseSaveOnServer = async (d: ExpensePayload, editId?: string): Promise<boolean> =>
+	(await runAndSync(async () => {
+		const body = { category_id: expCat(d.cat), expense_date: d.date, description: d.description ?? "", amount: d.amount, payment_mode: d.mode, bank_name: d.bank, notes: d.notes };
+		if (editId) await api.patch(`/expense/${editId}/update`, body);
+		else await api.post("/expense", { ...body, branch_id: numId(d.branch) });
+		return true;
+	}, editId ? "Expense updated" : "Expense added", ["expenses"])) !== undefined;
+export const expenseDeleteOnServer = (id: string, reason: string) => runAndSync(async () => { await api.del(`/expense/${id}/delete`, { reason }); }, "Expense deleted");
+
+export const expenseCategorySaveOnServer = (name: string, editName?: string) =>
+	runAndSync(async () => {
+		if (editName) await api.patch(`/expense-category/${expCat(editName)}/update`, { name });
+		else await api.post("/expense-category", { name });
+		return name;
+	}, editName ? "Category updated" : "Category " + name + " added", ["expenseCategories"]);
+export const expenseCategoryActiveOnServer = (name: string, active: boolean) =>
+	flip(() => { store.dispatch(categoryActiveSet({ name, active })); }, () => { store.dispatch(categoryActiveSet({ name, active: !active })); }, async () => { await api.patch(`/expense-category/${expCat(name)}/is_active`, { status: active }); });
+export const expenseCategoryDeleteOnServer = (name: string) => runAndSync(async () => { await api.del(`/expense-category/${expCat(name)}`); }, "Category deleted", ["expenseCategories"]);
+
+export const voucherCreateOnServer = (expenseId: string, by: string, details: string) =>
+	runAndSync(async () => {
+		const r = (await api.post(`/expense/${expenseId}/voucher`, { ...(staffId(by) ? { authorized_by: staffId(by) } : {}), payment_details: details })).data as any;
+		return r?.voucher_number as string | undefined;
+	});
+export const voucherDetailsOnServer = (expenseId: string, details: string) => runAndSync(async () => { await api.patch(`/voucher/${voucherOf(expenseId)}/payment-details`, { payment_details: details }); }, "Payment details saved");
+export const voucherDeleteOnServer = (expenseId: string, reason: string) => runAndSync(async () => { await api.del(`/voucher/${voucherOf(expenseId)}`, { reason }); }, "Voucher deleted");
+export const voucherReceiptOnServer = (expenseId: string, uri: string) => runAndSync(async () => { await uploadFile(`/voucher/${voucherOf(expenseId)}/receipt`, uri, "files"); }, "Receipt uploaded");
+
+// ---- Sales: products, sale categories, sales ----
+const saleCat = (name: string) => {
+	const id = saleCatIds.get(name);
+	if (!id) throw new Error("This category is not on the server yet. Pull down to refresh.");
+	return id;
+};
+export const saleCategorySaveOnServer = (name: string, image: string | undefined, editName?: string) =>
+	runAndSync(async () => {
+		const made = editName ? (await api.patch(`/category/${saleCat(editName)}/update`, { name, kind: "sale" })).data : (await api.post("/category", { name, kind: "sale" })).data;
+		const id = Number(made?.id ?? (editName ? saleCat(editName) : 0));
+		if (id && isLocalFile(image)) uploadInBackground(`/category/${id}/image`, image!, "saleCategories");
+		return id;
+	}, editName ? "Category updated" : "Category added", ["saleCategories"]);
+export const saleCategoryActiveOnServer = (name: string, active: boolean) =>
+	flip(() => { store.dispatch(setSaleCategoryActive({ name, active })); }, () => { store.dispatch(setSaleCategoryActive({ name, active: !active })); }, async () => { await api.patch(`/category/${saleCat(name)}/is_active`, { status: active }); });
+export const saleCategoryDeleteOnServer = (name: string) => runAndSync(async () => { await api.del(`/category/${saleCat(name)}/delete`); }, "Category deleted", ["saleCategories"]);
+
+export interface ProductPayload { name: string; cat: string; brand: string; color: string; cost: number; price: number; active: boolean; image?: string }
+const productBody = (p: ProductPayload, size: string) => ({ name: p.name, category_id: saleCat(p.cat), brand: p.brand, size, color: p.color, cost_price: p.cost, sale_price: p.price, is_active: p.active });
+// New stock: one product (its own SKU) for each size.
+export const productCreateOnServer = (p: ProductPayload, branch: string, rows: { size: string; qty: number }[]) =>
+	runAndSync(async () => {
+		for (const r of rows) {
+			const made = (await api.post("/sale-product", { ...productBody(p, r.size), quantity: r.qty, branch_id: numId(branch) })).data as any;
+			if (made?.id && isLocalFile(p.image)) await uploadFile(`/sale-product/${made.id}/image`, p.image!).catch(() => toast("The product was saved, but its photo could not be uploaded"));
+		}
+		return rows.length;
+	}, rows.length === 1 ? "Product added to stock" : `${rows.length} products added to stock`);
+// Changes a product; any further size rows become new products in the same branch.
+export const productUpdateOnServer = (id: string, p: ProductPayload, own: { size: string; delta: number }, more: { size: string; qty: number }[], branch: string) =>
+	runAndSync(async () => {
+		if (isLocalFile(p.image)) await uploadFile(`/sale-product/${id}/image`, p.image!);
+		await api.patch(`/sale-product/${id}/update`, productBody(p, own.size));
+		if (own.delta !== 0) await api.patch(`/sale-product/${id}/stock`, { adjust: own.delta, note: "Stock edited from the product form" });
+		for (const r of more) {
+			const made = (await api.post("/sale-product", { ...productBody(p, r.size), quantity: r.qty, branch_id: numId(branch) })).data as any;
+			if (made?.id && isLocalFile(p.image)) await uploadFile(`/sale-product/${made.id}/image`, p.image!).catch(() => {});
+		}
+		return more.length;
+	}, "Product updated");
+export const productActiveOnServer = (id: string, active: boolean) =>
+	flip(() => { store.dispatch(setProductActive({ id, active })); }, () => { store.dispatch(setProductActive({ id, active: !active })); }, async () => { await api.patch(`/sale-product/${id}/is_active`, { status: active }); }, active ? "Product activated" : "Product deactivated");
+export const productStockOnServer = (id: string, adjust: number, note: string) => runAndSync(async () => { await api.patch(`/sale-product/${id}/stock`, { adjust, note }); }, "Stock updated");
+
+export async function refreshProductHistory(id: string): Promise<void> {
+	try {
+		const d = (await api.get(`/sale-product/${id}/history`)).data as any;
+		const list: any[] = Array.isArray(d) ? d : Array.isArray(d?.history) ? d.history : Array.isArray(d?.events) ? d.events : [];
+		store.dispatch(productHistoryLoaded({
+			pid: id,
+			events: list.map((h, i) => ({
+				id: "pe" + id + "-" + i,
+				pid: id,
+				at: String(h.created_at ?? "").slice(0, 16).replace("T", " "),
+				action: (h.action ?? "updated") as ProductEvent["action"],
+				desc: h.description ?? h.details ?? h.note ?? "",
+				by: h.created_by_name ?? h.staff_name ?? "System"
+			}))
+		}));
+	} catch { /* the history already shown stays */ }
+}
+
+export interface SaleInput { branch: string; staff: string; cust: string; phone: string; notes: string; discount: number; items: { pid: string; qty: number }[]; payments: { mode: string; amt: number; bank: string; ref: string }[]; date: string }
+// A sale is made on the server first, so its number is the real one.
+export const saleCreateOnServer = (d: SaleInput) =>
+	runAndSync(async () => {
+		const r = (await api.post("/sale", {
+			branch_id: numId(d.branch),
+			staff_id: staffId(d.staff),
+			customer: d.cust || d.phone ? { name: d.cust, phone: d.phone } : undefined,
+			payment_mode: d.payments[0]?.mode ?? "cash",
+			payments: d.payments.length ? d.payments.map((p) => ({ mode: p.mode, amount: p.amt, bank_name: p.mode === "cash" ? "" : p.bank, reference: p.ref })) : undefined,
+			discount_amount: d.discount,
+			sale_date: d.date,
+			notes: d.notes,
+			items: d.items.map((i) => ({ sale_product_id: numId(i.pid), quantity: i.qty }))
+		})).data as any;
+		return String(r?.sale?.id ?? r?.id ?? "");
+	}, "Sale completed");
+export const saleCancelOnServer = (id: string, reason: string) => runAndSync(async () => { await api.patch(`/sale/${id}/cancel`, { reason }); }, "Sale cancelled, stock restored");
+
+// ---- Stock transfers ----
+export interface TransferInput { kind: "garment" | "product"; toId: string; items: { id: string; qty?: number }[]; type: "temporary" | "permanent"; date: string; expected: string; note: string }
+// One transfer (garment) or product transfer for each item. A refusal from the server stops there and is shown.
+export const transfersCreateOnServer = (i: TransferInput) =>
+	runAndSync(async () => {
+		for (const it of i.items) {
+			const common = { transfer_type: i.type, to_branch_id: numId(i.toId), transfer_date: i.date || undefined, expected_return_date: i.type === "temporary" ? i.expected : undefined, note: i.note || undefined };
+			if (i.kind === "garment") await api.post("/transfer", { garment_id: numId(it.id), ...common });
+			else await api.post("/product-transfer", { product_id: numId(it.id), quantity: Number(it.qty), ...common });
+		}
+		return true;
+	}, i.items.length > 1 ? `${i.items.length} ${i.kind === "garment" ? "garments" : "products"} transferred` : "Transfer recorded");
+const tPath = (id: string) => ({ base: id.startsWith("p") ? "/product-transfer" : "/transfer", id: id.slice(1) });
+export const transferReturnOnServer = (id: string) => runAndSync(async () => { const t = tPath(id); await api.patch(`${t.base}/${t.id}/return`, {}); return true; }, "Garment returned");
+export const transferUnitsOnServer = (id: string, units: number) => runAndSync(async () => { const t = tPath(id); await api.patch(`${t.base}/${t.id}/return`, { quantity: units }); return true; }, "Units returned");
+export const transferCancelOnServer = (id: string, reason: string) => runAndSync(async () => { const t = tPath(id); await api.patch(`${t.base}/${t.id}/void`, { reason }); return true; }, "Transfer cancelled");
+
+// ---- Reminders ----
+export const reminderStatusOnServer = (id: string, status: "sent" | "skipped") => runAndSync(async () => { await api.patch(`/reminder/${id}/status`, { status }); return true; }, status === "sent" ? "Marked as sent" : "Reminder skipped");
+// The reminders the system makes for pickups, returns and overdue bookings are created by this call.
+export const remindersRunOnServer = () => runAndSync(async () => { const r = (await api.post("/reminder/run", {})).data as any; toast(`${r?.created ?? 0} reminders created, ${r?.sent ?? 0} emails sent`); return true; });
+export const reminderLink = (id: string) => reminderLinks.get(id);
+
+// ---- Staff ----
+const roleIdOf = (name: string) => {
+	const r = store.getState().staff.roles.find((x) => x.name === name);
+	if (!r) throw new Error("No permission role is set up for this role");
+	return numId(r.id);
+};
+export interface StaffPayload { name: string; email: string; phone: string; role: string; branch: string; joined: string; maxDiscount: number; type?: string; autoAssign?: boolean }
+// Returns the password the server made, when none was given.
+export const staffSaveOnServer = (d: StaffPayload, editId?: string, password?: string) =>
+	runAndSync(async () => {
+		const body: any = { name: d.name, email: d.email, phone: d.phone, role_id: roleIdOf(d.role), branch_id: d.branch ? numId(d.branch) : null, staff_type: d.type ?? "sales", joining_date: d.joined, max_discount_pct: d.maxDiscount, auto_assign: d.autoAssign !== false };
+		if (editId) { await api.patch(`/staff/${editId}/update`, body); return { generated: "" }; }
+		const r = await api.post<any>("/staff", { ...body, ...(password ? { password } : {}) });
+		return { generated: (r?.generated_password as string) ?? "" };
+	}, editId ? "Staff updated" : "Staff created", ["staff"]);
+export const staffActiveOnServer = (id: string, active: boolean) =>
+	flip(() => { store.dispatch(setStaffActive({ id, active })); }, () => { store.dispatch(setStaffActive({ id, active: !active })); }, async () => { await api.patch(`/staff/${id}/is_active`, { status: active }); }, active ? "Staff activated" : "Staff deactivated");
+// A blank password asks the server to make one; it is handed back.
+export const staffPasswordOnServer = (id: string, password: string) =>
+	runAndSync(async () => { const r = await api.patch<any>(`/staff/${id}/password`, { password }); return { generated: (r?.generated_password as string) ?? "" }; }, password ? "Password updated" : undefined);
+
+// ---- Roles and permissions ----
+export const roleSaveOnServer = (name: string, description: string, editId?: string) =>
+	runAndSync(async () => {
+		// Applied on screen the moment the server accepts it (the new role is selected by id as the sheet closes); the refresh that
+		// follows in the background confirms it.
+		if (editId) { await api.patch(`/role/${editId}/update`, { name, description }); store.dispatch(updateRole({ id: editId, name, description })); return editId; }
+		const made = (await api.post("/role", { name, description })).data as any;
+		const id = String(made?.id ?? "");
+		if (id) store.dispatch(addRole({ id, name, description }));
+		return id;
+	}, editId ? "Role updated" : "Role created with every permission switched on. Switch off what it should not have.");
+export const roleActiveOnServer = (id: string, active: boolean) =>
+	flip(() => { store.dispatch(setRoleActive({ id, active })); }, () => { store.dispatch(setRoleActive({ id, active: !active })); }, async () => { await api.patch(`/role/${id}/update`, { is_active: active }); }, active ? "Role activated" : "Role deactivated. Its users can no longer sign in or use the app.");
+export const roleDeleteOnServer = (id: string) => runAndSync(async () => { await api.del(`/role/${id}/delete`); store.dispatch(deleteRole(id)); return true; }, "Role deleted");
+
+// A role's switches are read when it is opened (the sign-in only brings the signed-in person's own).
+export async function loadRolePermissions(roleId: string): Promise<void> {
+	try {
+		const r = (await api.get<any>("/permissions", { role_id: roleId })) as any;
+		const { perms, special } = mapRolePermissions(roleId, r?.data ?? {});
+		store.dispatch(rolePermsRestored({ role: roleId, perms: perms[roleId], special: special[roleId] }));
+	} catch { /* the switches already shown stay */ }
+}
+const sendPerms = async (roleId: string, ids: number[], value: boolean) => {
+	if (!ids.length) throw new Error("This permission is not available for this role on the server.");
+	await api.patch(`/permissions/${roleId}`, ids.map((id) => ({ permission_id: id, permission: value })));
+};
+// After a save, the role is read back: if the server really holds these permissions in the new state the screen is refreshed from it;
+// if it does not, the save did not take and the switch goes back with a clear reason (never a false "Saved").
+const confirmPerms = async (roleId: string, ids: number[], value: boolean) => {
+	let r: any;
+	try { r = (await api.get<any>("/permissions", { role_id: roleId })) as any; } catch { return; }
+	const all: any[] = Object.values(r?.data ?? {}).flatMap((l: any) => l ?? []);
+	const mine = all.filter((p) => ids.includes(Number(p.permission_id ?? p.permissions?.id ?? p.id)));
+	if (mine.length && mine.some((p) => !!p.permission !== value)) throw new Error("The server did not save this permission. Try again.");
+	const { perms, special } = mapRolePermissions(roleId, r?.data ?? {});
+	store.dispatch(rolePermsRestored({ role: roleId, perms: perms[roleId], special: special[roleId] }));
+};
+// The server ids behind one switch. They are learned when the role's permissions are read; if that read has not finished (or failed)
+// when a switch is used, the role is read now, so the switch works without reopening the role.
+const permissionIdsFor = async (roleId: string, find: () => number[]): Promise<number[]> => {
+	const known = find();
+	if (known.length) return known;
+	const r = (await api.get<any>("/permissions", { role_id: roleId })) as any;
+	const { perms, special } = mapRolePermissions(roleId, r?.data ?? {});
+	store.dispatch(rolePermsRestored({ role: roleId, perms: perms[roleId], special: special[roleId] }));
+	return find();
+};
+// A role's switches as they are now, so a refused change can put them back exactly.
+const snapshotPerms = (roleId: string) => {
+	const s = store.getState().staff;
+	return { role: roleId, perms: JSON.parse(JSON.stringify(s.perms[roleId] ?? {})), special: JSON.parse(JSON.stringify(s.special[roleId] ?? {})) };
+};
+const restorePerms = (snap: ReturnType<typeof snapshotPerms>) => { store.dispatch(rolePermsRestored(snap)); };
+export const permissionSetOnServer = (roleId: string, module: string, kind: "view" | "change", value: boolean) => {
+	const snap = snapshotPerms(roleId);
+	return flip(() => { store.dispatch(setPerm({ role: roleId, module, key: kind, value })); }, () => restorePerms(snap), async () => {
+		const ids = await permissionIdsFor(roleId, () => findModulePermissionIds(roleId, module, kind)); await sendPerms(roleId, ids, value); await confirmPerms(roleId, ids, value); store.dispatch(setPerm({ role: roleId, module, key: kind, value }));
+	});
+};
+export const specialSetOnServer = (roleId: string, key: SpecialKey, value: boolean) => {
+	const snap = snapshotPerms(roleId);
+	return flip(() => { store.dispatch(setSpecial({ role: roleId, key, value })); }, () => restorePerms(snap), async () => {
+		const ids = await permissionIdsFor(roleId, () => findSpecialPermissionIds(roleId, key)); await sendPerms(roleId, ids, value); await confirmPerms(roleId, ids, value); store.dispatch(setSpecial({ role: roleId, key, value }));
+	});
+};
+// Grant all / Revoke all covers every permission of the role, sensitive or not. The server's set-all is sent first; then the role is read
+// back and any permission it left in the other state (the sensitive ones, or any it does not know by name) is set explicitly by id.
+export const permissionsAllOnServer = (roleId: string, value: boolean) => {
+	const snap = snapshotPerms(roleId);
+	return flip(() => { store.dispatch(setAllPerms({ role: roleId, value })); }, () => restorePerms(snap), async () => {
+		await api.patch(`/permissions/${roleId}/set-all?permission=${value}`, {});
+		const r = (await api.get<any>("/permissions", { role_id: roleId })) as any;
+		const left: number[] = Object.values(r?.data ?? {}).flatMap((list: any) => (list ?? []).filter((p: any) => !!p.permission !== value).map((p: any) => Number(p.permission_id)));
+		if (left.length) await sendPerms(roleId, left, value);
+		await loadRolePermissions(roleId);
+	}, value ? "All permissions granted" : "All permissions revoked");
+};
+
+// ---- Branches and financial years ----
+export interface BranchPayload { name: string; code: string; city: string; phone: string; email: string; gst: string; deposit: boolean; depositPct: number; address: string; test: boolean }
+export const branchSaveOnServer = (b: BranchPayload, editId?: string) =>
+	runAndSync(async () => {
+		const body = { name: b.name, code: b.code, address: b.address, city: b.city, contact_number: b.phone, email: b.email, gst_id: b.gst, is_test: b.test, deposit_enabled: b.deposit, deposit_percent: b.deposit ? b.depositPct : 0 };
+		if (editId) await api.patch(`/branch/${editId}/update`, body);
+		else await api.post("/branch", body);
+		return true;
+	}, "Branch saved", ["branches"]);
+// The switch flips at once; the server is told afterwards and the change is undone (with the reason) only if it refuses it.
+export const branchActiveOnServer = (id: string, active: boolean) =>
+	flip(() => { store.dispatch(setBranchActive({ id, active })); }, () => { store.dispatch(setBranchActive({ id, active: !active })); }, async () => { await api.patch(`/branch/${id}/is_active`, { status: active }); });
+export const branchDeleteOnServer = (id: string) => runAndSync(async () => { await api.del(`/branch/${id}`); return true; }, "Branch deleted", ["branches"]);
+export const barcodeSaveOnServer = (id: string, prefix: string, digits: number) => runAndSync(async () => { await api.patch(`/branch/${id}/update`, { barcode_prefix: prefix, barcode_digits: digits }); return true; }, "Barcode settings saved", ["branches"]);
+
+// Only the list of years is read back after a change (one request) instead of the whole app's data, and the sheet is released as soon as
+// the server has accepted the change, so Create / Save / Lock respond without waiting for any refresh.
+const refreshYears = async () => {
+	try {
+		const r = (await api.get<any>("/financial-year")) as any;
+		const rows: any[] = Array.isArray(r?.message) ? r.message : r?.message?.data ?? r?.data ?? [];
+		store.dispatch(yearsLoaded(rows.map(mapYear)));
+	} catch { /* the list stays as it was; the next refresh fixes it */ }
+};
+export const yearSaveOnServer = async (y: { label: string; start: string; end: string }, editId?: string): Promise<boolean> => {
+	try {
+		await tracked(async () => {
+			const body = { label: y.label, start_date: y.start, end_date: y.end };
+			if (editId) await api.patch(`/financial-year/${editId}/update`, body);
+			else await api.post("/financial-year", body);
+		});
+		toast(editId ? "Financial year updated" : "Financial year created");
+		void refreshYears();
+		return true;
+	} catch (e) {
+		toast(msg(e));
+		return false;
+	}
+};
+export const yearLockOnServer = async (id: string, locked: boolean, reason?: string): Promise<boolean> => {
+	try {
+		await tracked(async () => { await api.patch(`/financial-year/${id}/lock`, reason ? { locked, reason } : { locked }); });
+		toast(locked ? "Financial year locked" : "Financial year unlocked");
+		void refreshYears();
+		return true;
+	} catch (e) {
+		toast(msg(e));
+		return false;
+	}
+};
+
+// ---- Settings and profile ----
+export const settingsSaveOnServer = (c: AppSettings) =>
+	runAndSync(async () => {
+		const body: Record<string, string> = {
+			...getRawSettings(),
+			company_name: c.company, tax_percent: String(c.tax), advance_percent: String(c.advance), enforce_advance: String(c.enforceAdvance),
+			deposit_enabled: String(c.deposit), deposit_percent: String(c.depositPct), late_fee_type: c.lateFeeType, late_fee_daily_amount: String(c.lateFee),
+			late_fee_grace_days: String(c.lateGraceDays), late_fee_cap: String(c.lateCap), late_fee_slabs: JSON.stringify(c.lateSlabs.map((s) => ({ from_day: s.from, to_day: s.to, amount: s.amount }))),
+			max_discount_percent: String(c.maxDiscountPct), buffer_days: String(c.bufferDays), bulk_threshold: String(c.bulkThreshold), bulk_assign_rule: c.bulkRule,
+			bulk_assign_staff_type: c.bulkStaffType, reminder_pickup_days_before: String(c.pickupReminderDays), reminder_return_days_before: String(c.returnReminderDays),
+			require_id_proof: String(c.requireId), whatsapp_country_code: c.countryCode, invoice_terms: c.terms
+		};
+		await api.patch("/setting", body);
+		return true;
+	}, "Settings saved");
+export const profileSaveOnServer = (name: string, phone: string) => runAndSync(async () => { await api.patch("/profile", { name, phone }); return true; }, "Profile updated");
+export const passwordChangeOnServer = (current: string, next: string) => runAndSync(async () => { await api.patch("/profile/password", { current_password: current, new_password: next }); return true; }, "Password changed");

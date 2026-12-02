@@ -10,8 +10,7 @@ import { useBookings, useCustomers, useGarments, useSalesStaff } from "@/common/
 import { useOnOpen } from "@/common/hooks/useOnOpen";
 import { dfmt } from "@/common/utils/format";
 import { toast } from "@/common/utils/toast";
-import { useAppDispatch, useAppSelector } from "@/store/hooks";
-import { alterationSaved } from "@/modules/bookings/store/bookingSlice";
+import { alterationCreateOnServer, alterationUpdateOnServer } from "@/common/api/writes";
 import { activeItems, itemAlts } from "@/modules/bookings/utils/bookingMath";
 
 export interface AlterationTarget {
@@ -41,8 +40,6 @@ const blankWork: Work = { loc: "", req: "", desc: "" };
 // required, the work must be finished on or before the booking's pickup date, a new alteration can list several pieces of
 // work on the garment, and changing the tailor of an alteration needs a reason.
 export function AlterationFormSheet({ visible, onClose, target, bookingId }: Props) {
-	const dispatch = useAppDispatch();
-	const user = useAppSelector((s) => s.settings.user);
 	const bookings = useBookings();
 	const customers = useCustomers();
 	const garments = useGarments();
@@ -98,10 +95,9 @@ export function AlterationFormSheet({ visible, onClose, target, bookingId }: Pro
 		if (tailorChanged && !reason.trim()) return toast("Enter the reason for changing the tailor");
 		const b = booking!;
 		const clean = (w: Work) => ({ loc: w.loc.trim(), req: w.req.trim(), desc: w.desc.trim(), tailor, due });
-		if (editing) dispatch(alterationSaved({ id: b.id, gid: target!.gid, index: target!.index, alt: clean(main), by: user, reason: reason.trim() }));
-		else [main, ...more].forEach((w) => dispatch(alterationSaved({ id: b.id, gid, index: -1, alt: clean(w), by: user })));
-		onClose();
-		toast(editing ? "Alteration updated" : more.length ? "Alterations created" : "Alteration created");
+		const done = (r: unknown) => { if (r !== undefined) onClose(); };
+		if (editing) void alterationUpdateOnServer(b.id, target!.gid, target!.index, clean(main), tailorChanged ? reason.trim() : undefined).then(done);
+		else void alterationCreateOnServer(b.id, gid, clean(main), more.map(clean)).then(done);
 	};
 
 	const block = (w: Work, set: (p: Partial<Work>) => void, label?: string) => (

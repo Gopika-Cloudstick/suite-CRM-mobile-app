@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import type { ReactNode } from "react";
+import type { ComponentRef, ReactNode } from "react";
 import { Keyboard, KeyboardAvoidingView, Modal, Pressable, View, useWindowDimensions } from "react-native";
 import { GestureDetector, GestureHandlerRootView, ScrollView, usePanGesture, type NativeGesture } from "react-native-gesture-handler";
 import Animated, { Easing, interpolate, useAnimatedStyle, useSharedValue, withSpring, withTiming } from "react-native-reanimated";
@@ -10,6 +10,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { AppText } from "./AppText";
 import { Icon } from "./Icon";
 import { Toast } from "./Toast";
+import { useKeyboardReveal, type ViewRef } from "@/common/hooks/useKeyboardReveal";
 import { useTheme } from "@/common/theme/ThemeProvider";
 import { radius, sizes, spacing } from "@/common/theme/tokens";
 
@@ -55,7 +56,11 @@ export function Sheet({ visible, title, onClose, children, footer }: Props) {
 	const { colors } = useTheme();
 	const insets = useSafeAreaInsets();
 	const { height: winH } = useWindowDimensions();
-	const maxHeight = winH - insets.top - 8;
+	// While the keyboard is open the panel shrinks to the room above it (the keyboard-avoiding view below), and the focused field is scrolled into view.
+	const bodyBox = useRef<ViewRef>(null);
+	const bodyScroll = useRef<ComponentRef<typeof ScrollView>>(null);
+	const bodyOffset = useRef(0);
+	useKeyboardReveal(bodyBox, (dy) => bodyScroll.current?.scrollTo({ y: Math.max(0, bodyOffset.current + dy), animated: true }));
 
 	const ty = useSharedValue(winH); // vertical offset of the panel; winH = fully below the screen
 
@@ -155,13 +160,13 @@ export function Sheet({ visible, title, onClose, children, footer }: Props) {
 	return (
 		<Modal visible transparent animationType="none" statusBarTranslucent onRequestClose={onClose}>
 			<GestureHandlerRootView style={{ flex: 1 }}>
-				<KeyboardAvoidingView behavior="padding" style={{ flex: 1, justifyContent: "flex-end" }}>
+				<KeyboardAvoidingView behavior="padding" style={{ flex: 1, justifyContent: "flex-end", paddingTop: insets.top + 8 }}>
 					<Animated.View pointerEvents="none" style={[{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0, backgroundColor: colors.scrim }, scrimStyle]} />
 					<Pressable accessibilityLabel="Close" onPress={onClose} style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0 }} />
 					<Animated.View
 						onLayout={(e) => panelH.set(e.nativeEvent.layout.height)}
 						style={[
-							{ maxHeight, backgroundColor: colors.surface, borderTopLeftRadius: radius.sheet, borderTopRightRadius: radius.sheet, paddingBottom: Math.max(insets.bottom, 18), overflow: "hidden" },
+							{ maxHeight: "100%", backgroundColor: colors.surface, borderTopLeftRadius: radius.sheet, borderTopRightRadius: radius.sheet, paddingBottom: Math.max(insets.bottom, 18), overflow: "hidden" },
 							panelStyle,
 						]}
 					>
@@ -176,28 +181,34 @@ export function Sheet({ visible, title, onClose, children, footer }: Props) {
 							</View>
 						</View>
 						</GestureDetector>
+						<View ref={bodyBox} style={{ flexShrink: 1 }}>
 						<GestureDetector gesture={bodyPan}>
 							<View style={{ flexShrink: 1 }}>
 								<ScrollView
+									ref={bodyScroll}
 									onGestureUpdate_CAN_CAUSE_INFINITE_RERENDER={setScrollGesture}
 									keyboardShouldPersistTaps="handled"
 									showsVerticalScrollIndicator
 									overScrollMode="never"
 									bounces={false}
 									scrollEventThrottle={16}
-									onScroll={(e) => scrollTop.set(e.nativeEvent.contentOffset.y <= 0 ? 1 : 0)}
+									onScroll={(e) => {
+											bodyOffset.current = e.nativeEvent.contentOffset.y;
+											scrollTop.set(e.nativeEvent.contentOffset.y <= 0 ? 1 : 0);
+										}}
 									contentContainerStyle={{ paddingHorizontal: spacing.screenX, paddingTop: spacing.s3, paddingBottom: spacing.s4, gap: spacing.s3 }}
 								>
 									{shown.children}
 								</ScrollView>
 							</View>
 						</GestureDetector>
+						</View>
 						{shown.footer ? (
 							// Outside the scroll view, so the buttons never move while the content above them scrolls.
 							<View style={{ paddingHorizontal: spacing.screenX, paddingTop: spacing.s3, paddingBottom: spacing.s1, gap: spacing.s2, borderTopWidth: 1, borderTopColor: colors.border }}>{shown.footer}</View>
 						) : null}
 					</Animated.View>
-					<Toast />
+					<Toast placement="top" />
 				</KeyboardAvoidingView>
 			</GestureHandlerRootView>
 		</Modal>

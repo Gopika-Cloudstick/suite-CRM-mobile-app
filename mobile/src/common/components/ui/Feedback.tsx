@@ -1,7 +1,8 @@
 import { Pressable, View } from "react-native";
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 
 import { AppText } from "./AppText";
+import { GradientFill } from "./Gradient";
 import { Icon, type IconName } from "./Icon";
 import { useTheme } from "@/common/theme/ThemeProvider";
 import { radius, spacing } from "@/common/theme/tokens";
@@ -21,6 +22,51 @@ export function Banner({ color, title, text, action }: BannerProps) {
 			<AppText weight="bold" style={{ color: colors[color] }}>{title}</AppText>
 			<AppText size="sm" style={{ marginTop: 2 }}>{text}</AppText>
 			{action}
+		</View>
+	);
+}
+
+export interface AlertItem {
+	title: string;
+	code: string;
+	route: string;
+	tag: string;
+	late: boolean;
+}
+
+// A compact warning: one tinted line (icon, summary, count) that opens to a short list of the items.
+export function AlertList({ title, subtitle, items }: { title: string; subtitle: string; items: AlertItem[] }) {
+	const { colors } = useTheme();
+	const [open, setOpen] = useState(false);
+	const lateCount = items.filter((i) => i.late).length;
+	const accent = lateCount ? colors.danger : colors.primary;
+	return (
+		<View style={{ borderRadius: radius.lg, backgroundColor: accent + "12", borderWidth: 1, borderColor: accent + "55", overflow: "hidden" }}>
+			<Pressable onPress={() => setOpen((v) => !v)} style={{ flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 12, paddingVertical: 10 }}>
+				<View style={{ width: 32, height: 32, borderRadius: 16, alignItems: "center", justifyContent: "center", backgroundColor: accent }}>
+					<Icon name="alert" size={17} color="#ffffff" />
+				</View>
+				<View style={{ flex: 1, minWidth: 0 }}>
+					<AppText weight="bold" numberOfLines={1} style={{ color: accent }}>{items.length} {title}</AppText>
+					<AppText size="xs" numberOfLines={1} style={{ color: colors.muted }}>{lateCount ? lateCount + " overdue" : "Due today"} · {subtitle}</AppText>
+				</View>
+				<View style={{ transform: [{ rotate: open ? "270deg" : "90deg" }] }}>
+					<Icon name="chevron" size={18} color={accent} />
+				</View>
+			</Pressable>
+			{open ? (
+				<View style={{ paddingHorizontal: 12, paddingBottom: 10, gap: 8, borderTopWidth: 1, borderTopColor: accent + "33", paddingTop: 10 }}>
+					{items.map((it) => (
+						<View key={it.code + it.route} style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+							<View style={{ flex: 1, minWidth: 0 }}>
+								<AppText size="md" weight="semibold" numberOfLines={1}>{it.title} <AppText size="sm" style={{ color: colors.muted }}>{it.code}</AppText></AppText>
+								<AppText size="xs" numberOfLines={1} style={{ color: colors.muted }}>{it.route}</AppText>
+							</View>
+							<AppText size="xs" weight="bold" style={{ color: it.late ? colors.danger : colors.primary }}>{it.tag}</AppText>
+						</View>
+					))}
+				</View>
+			) : null}
 		</View>
 	);
 }
@@ -64,7 +110,7 @@ export function Progress({ pct, color = "success" }: { pct: number; color?: Colo
 	);
 }
 
-// Bars are one blue, fading with rank, so a list reads as a single series.
+// Bars step down through the shades of the brand blue, so a list reads as one series.
 export function BarList({ rows, fmt }: { rows: [string, number][]; fmt: (n: number) => string }) {
 	const { colors } = useTheme();
 	const mx = Math.max(...rows.map((r) => r[1]), 1);
@@ -77,7 +123,7 @@ export function BarList({ rows, fmt }: { rows: [string, number][]; fmt: (n: numb
 						<AppText size="base" weight="bold">{fmt(v)}</AppText>
 					</View>
 					<View style={{ height: 10, backgroundColor: colors.tabIdle, borderRadius: 5, overflow: "hidden" }}>
-						<View style={{ width: `${(v / mx) * 100}%`, height: "100%", backgroundColor: colors.primary, opacity: Math.max(0.4, 1 - i * 0.15), borderRadius: 5 }} />
+						<View style={{ width: `${(v / mx) * 100}%`, height: "100%", backgroundColor: [colors.primary, colors.shade2, colors.shade1, colors.shade4][Math.min(i, 3)], borderRadius: 5 }}><GradientFill horizontal colors={[[colors.primary, colors.shade2, colors.shade1, colors.shade4][Math.min(i, 3)], [colors.shade2, colors.shade1, colors.shade4, colors.shade4][Math.min(i, 3)]]} radius={5} /></View>
 					</View>
 				</View>
 			))}

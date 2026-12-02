@@ -1,18 +1,17 @@
+import { discountAddOnServer } from "@/common/api/writes";
 import { useState } from "react";
 
 import { Button } from "@/common/components/ui/Button";
 import { SelectField, TextField } from "@/common/components/ui/Fields";
 import { Sheet } from "@/common/components/ui/Sheet";
 import { DISCOUNT_REASONS } from "@/common/config/appConfig";
-import { useCfg, useCustomers, useDiscountRights } from "@/common/hooks/useLookups";
+import { useCfg, useDiscountRights } from "@/common/hooks/useLookups";
 import { discountPct, resolveDiscount, round2 } from "@/common/utils/discount";
-import { money, nowStamp } from "@/common/utils/format";
+import { money } from "@/common/utils/format";
 import { toast } from "@/common/utils/toast";
-import { useAppDispatch, useAppSelector } from "@/store/hooks";
+import { useAppSelector } from "@/store/hooks";
 import { yearBlock } from "@/modules/branches/utils/financialYear";
-import { addRequest } from "@/modules/invoices/store/discountSlice";
 import { useOnOpen } from "@/common/hooks/useOnOpen";
-import { discountApplied } from "../store/bookingSlice";
 import type { Booking } from "../types/booking.types";
 import { balOf } from "../utils/bookingMath";
 
@@ -23,12 +22,10 @@ interface Props {
 }
 
 export function DiscountSheet({ booking: b, visible, onClose }: Props) {
-	const dispatch = useAppDispatch();
 	const years = useAppSelector((s) => s.branches.years);
 	const cfg = useCfg();
-	const { limit, role } = useDiscountRights();
+	const { limit } = useDiscountRights();
 	const pending = useAppSelector((s) => s.discounts.requests);
-	const cust = useCustomers().find((c) => c.id === b.cust)!;
 	const [mode, setMode] = useState<"percent" | "amount">("percent");
 	const [value, setValue] = useState("");
 	const [cat, setCat] = useState("");
@@ -62,14 +59,8 @@ export function DiscountSheet({ booking: b, visible, onClose }: Props) {
 		const pct = round2(discountPct(sub, amount));
 		// All discounts on an invoice together, applied and waiting, stay within the maximum set in Settings.
 		if (cfg.maxDiscountPct < 100 && given + pct > cfg.maxDiscountPct + 0.0001) return toast("Discounts on one invoice cannot be more than " + cfg.maxDiscountPct + "% (" + round2(given) + "% is already used or waiting)");
-		if (pct > free + 0.0001) {
-			dispatch(addRequest({ id: "d" + Date.now(), invoice: inv.no, cust: cust.name, pct, amount, type: mode, by: cfg.user, role, limit, category: cat, reason: reason.trim(), careOf: care.trim(), at: nowStamp(), status: "pending" }));
-			toast(`${pct}% is above what you can still give (${free}%): sent for approval`);
-		} else {
-			dispatch(discountApplied({ id: b.id, amount, taxPct: cfg.tax, advancePct: cfg.advance, by: cfg.user }));
-			toast("Discount applied");
-		}
-		onClose();
+		// The server decides: within the person's limit it is applied, above it, it waits for approval.
+		void discountAddOnServer(inv.no, { mode, entered: v, pct, amount, reason: reason.trim(), careOf: care.trim(), category: cat }).then((r) => { if (r !== undefined) onClose(); });
 	};
 
 	return (

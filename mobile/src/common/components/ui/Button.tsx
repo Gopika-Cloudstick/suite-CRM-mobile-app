@@ -1,6 +1,7 @@
 import { ActivityIndicator, Pressable, StyleSheet, View } from "react-native";
 
 import { AppText } from "./AppText";
+import { GradientFill } from "./Gradient";
 import { Icon, type IconName } from "./Icon";
 import { useTheme } from "@/common/theme/ThemeProvider";
 import { radius, sizes } from "@/common/theme/tokens";
@@ -23,7 +24,7 @@ interface Props {
 }
 
 export function Button({ label, onPress, variant = "solid", size = "md", icon, trailing, disabled, loading, block, flex, square, control, accessibilityLabel }: Props) {
-	const { colors } = useTheme();
+	const { colors, gradients } = useTheme();
 	const map = {
 		solid: { bg: colors.primary, fg: colors.onPrimary, border: "transparent" },
 		ghost: { bg: colors.surface, fg: colors.text, border: colors.border },
@@ -48,6 +49,7 @@ export function Button({ label, onPress, variant = "solid", size = "md", icon, t
 				flex !== undefined && { flex }
 			]}
 		>
+			{variant === "solid" ? <GradientFill colors={gradients.primary} radius={radius.lg} /> : null}
 			{loading ? <ActivityIndicator color={map.fg} /> : (
 				<View style={styles.row}>
 					{icon ? <Icon name={icon} size={size === "sm" ? 13 : 15} color={map.fg} /> : null}

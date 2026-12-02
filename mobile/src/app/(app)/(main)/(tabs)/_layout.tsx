@@ -14,8 +14,8 @@ export default function TabsLayout() {
 	return (
 		<TopTabs
 			tabBarPosition="bottom"
-			// Back returns to the page you came from (e.g. Your work after a card), not always to Overview.
-			backBehavior="history"
+			// Back is handled by PagerBridge, which keeps its own list of visited pages.
+			backBehavior="none"
 			tabBar={(props) => (
 				<>
 					<PagerBridge {...props} />
@@ -23,7 +23,8 @@ export default function TabsLayout() {
 					<CustomersTop position={props.position} />
 				</>
 			)}
-			screenOptions={{ swipeEnabled: true, animationEnabled: animated, lazy: false, sceneStyle: { backgroundColor: colors.bg } }}
+			screenOptions={{ swipeEnabled: true, animationEnabled: animated, // Pages mount on first visit (plus the neighbour, ready for a swipe) instead of all eight at launch: far less to build, hold and re-render on slower phones.
+				lazy: true, lazyPreloadDistance: 1, sceneStyle: { backgroundColor: colors.bg } }}
 			initialLayout={{ width: 0 }}
 		>
 			<TopTabs.Screen name="index" />
