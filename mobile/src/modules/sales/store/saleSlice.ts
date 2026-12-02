@@ -1,7 +1,6 @@
 import { createSlice, type PayloadAction } from "@reduxjs/toolkit";
 
 import { nowStamp } from "@/common/utils/format";
-import { demoProductEvents, demoProducts, demoSaleCategories, demoSales } from "../demo/demo-sales";
 import type { Product, ProductAction, ProductEvent, Sale, SaleCategory } from "../types/sale.types";
 
 interface SaleState {
@@ -11,7 +10,7 @@ interface SaleState {
 	events: ProductEvent[];
 }
 
-const initialState: SaleState = { products: demoProducts, sales: demoSales, categories: demoSaleCategories, events: demoProductEvents };
+const initialState: SaleState = { products: [], sales: [], categories: [], events: [] };
 
 function log(state: SaleState, pid: string, action: ProductAction, desc: string, by?: string) {
 	state.events.push({ id: "pe" + (state.events.length + 1), pid, at: nowStamp(), action, desc, by: by || "System" });
@@ -21,6 +20,15 @@ const saleSlice = createSlice({
 	name: "sales",
 	initialState,
 	reducers: {
+		// Products, sales and categories as the server has them. A product's history is read when it is opened.
+		salesLoaded(state, action: PayloadAction<{ products: Product[]; sales: Sale[]; categories: SaleCategory[] }>) {
+			state.products = action.payload.products;
+			state.sales = action.payload.sales;
+			state.categories = action.payload.categories;
+		},
+		productHistoryLoaded(state, action: PayloadAction<{ pid: string; events: ProductEvent[] }>) {
+			state.events = [...state.events.filter((e) => e.pid !== action.payload.pid), ...action.payload.events];
+		},
 		staffRenamed(state, action: PayloadAction<{ from: string; to: string }>) {
 			state.sales.forEach((x) => { if (x.staff === action.payload.from) x.staff = action.payload.to; });
 		},
@@ -66,6 +74,10 @@ const saleSlice = createSlice({
 			if (was && !p.active) log(state, p.id, "deactivated", "Switched off", action.payload.by);
 			if (!was && p.active) log(state, p.id, "activated", "Switched on", action.payload.by);
 		},
+		setProductActive(state, action: PayloadAction<{ id: string; active: boolean }>) {
+			const p = state.products.find((x) => x.id === action.payload.id);
+			if (p) p.active = action.payload.active;
+		},
 		// Adds to (or takes from) the stock of a product, with a note of why.
 		adjustStock(state, action: PayloadAction<{ id: string; delta: number; note?: string; by?: string }>) {
 			const p = state.products.find((x) => x.id === action.payload.id);
@@ -96,5 +108,5 @@ const saleSlice = createSlice({
 	}
 });
 
-export const { staffRenamed, saleCompleted, saleCancelled, addProducts, updateProduct, adjustStock, addSaleCategory, updateSaleCategory, setSaleCategoryActive, deleteSaleCategory } = saleSlice.actions;
+export const { salesLoaded, productHistoryLoaded, staffRenamed, saleCompleted, saleCancelled, addProducts, updateProduct, setProductActive, adjustStock, addSaleCategory, updateSaleCategory, setSaleCategoryActive, deleteSaleCategory } = saleSlice.actions;
 export default saleSlice.reducer;

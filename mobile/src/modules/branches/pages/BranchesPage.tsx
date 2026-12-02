@@ -1,5 +1,6 @@
+import { branchActiveOnServer } from "@/common/api/writes";
 import { useState } from "react";
-import { Switch, View } from "react-native";
+import { Pressable, Switch, View } from "react-native";
 import { router } from "expo-router";
 
 import { Screen } from "@/common/components/layout/Screen";
@@ -12,14 +13,12 @@ import { StatTiles } from "@/common/components/ui/Pipeline";
 import { useCan, useScope } from "@/common/hooks/useLookups";
 import { useTheme } from "@/common/theme/ThemeProvider";
 import { toast } from "@/common/utils/toast";
-import { useAppDispatch, useAppSelector } from "@/store/hooks";
+import { useAppSelector } from "@/store/hooks";
 import { BranchFormSheet } from "../components/BranchFormSheet";
-import { setBranchActive } from "../store/branchSlice";
 import { isActive } from "../types/branch.types";
 
 export default function BranchesPage() {
 	const { colors } = useTheme();
-	const dispatch = useAppDispatch();
 	const can = useCan();
 	const all = useAppSelector((s) => s.branches.branches);
 	const scope = useScope();
@@ -33,7 +32,7 @@ export default function BranchesPage() {
 
 	const toggle = (id: string, name: string, on: boolean) => {
 		if (!on && id === scope.branchId) return toast("You are working in " + name + ", switch to another branch first");
-		dispatch(setBranchActive({ id, active: on }));
+		void branchActiveOnServer(id, on);
 	};
 
 	return (
@@ -55,7 +54,12 @@ export default function BranchesPage() {
 								<>
 									{current === b.id ? <Pill label="Current" color="success" /> : null}
 									{b.test ? <Pill label="Test" color="warning" /> : null}
-									{mayChange ? <Switch value={isActive(b)} onValueChange={(v) => toggle(b.id, b.name, v)} accessibilityLabel={"Active: " + b.name} trackColor={{ false: colors.border, true: colors.primary }} thumbColor={colors.white} /> : <Pill label={isActive(b) ? "Active" : "Inactive"} color={isActive(b) ? "success" : "statusRetired"} />}
+									{mayChange ? (
+											// Its own touch target around the switch: a tap on or beside the switch toggles the branch and never reaches the row (which opens the detail page).
+											<Pressable onPress={() => toggle(b.id, b.name, !isActive(b))} hitSlop={10} accessibilityRole="switch" accessibilityState={{ checked: isActive(b) }} accessibilityLabel={"Active: " + b.name} style={{ paddingHorizontal: 4, paddingVertical: 2 }}>
+												<View pointerEvents="none"><Switch value={isActive(b)} trackColor={{ false: colors.border, true: colors.primary }} thumbColor={colors.white} /></View>
+											</Pressable>
+										) : <Pill label={isActive(b) ? "Active" : "Inactive"} color={isActive(b) ? "success" : "statusRetired"} />}
 								</>
 							}
 							onPress={() => router.push({ pathname: "/branch/[id]", params: { id: b.id } })}
@@ -71,7 +75,7 @@ export default function BranchesPage() {
 						{ label: "Inactive", value: branches.filter((b) => !isActive(b)).length, icon: "alert", color: "primary" }
 					]} />
 				</View>
-				<SearchFilter value={q} onChange={setQ} placeholder="Search by name, code or city" />
+				<SearchFilter value={q} onChange={setQ} placeholder="Name, code or city" />
 			</Screen>
 			<BranchFormSheet visible={form} onClose={() => setForm(false)} />
 		</>

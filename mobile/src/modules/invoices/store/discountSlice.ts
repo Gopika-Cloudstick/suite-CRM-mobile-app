@@ -1,18 +1,20 @@
 import { createSlice, type PayloadAction } from "@reduxjs/toolkit";
 
-import { demoDiscounts } from "../demo/demo-discounts";
 import type { DiscountRequest } from "../types/discount.types";
 
 interface DiscountState {
 	requests: DiscountRequest[];
 }
 
-const initialState: DiscountState = { requests: demoDiscounts };
+const initialState: DiscountState = { requests: [] };
 
 const discountSlice = createSlice({
 	name: "discounts",
 	initialState,
 	reducers: {
+		discountsLoaded(state, action: PayloadAction<DiscountRequest[]>) {
+			state.requests = action.payload;
+		},
 		addRequest(state, action: PayloadAction<DiscountRequest>) {
 			state.requests.unshift(action.payload);
 		},
@@ -28,5 +30,5 @@ const discountSlice = createSlice({
 	}
 });
 
-export const { addRequest, decide } = discountSlice.actions;
+export const { addRequest, decide, discountsLoaded } = discountSlice.actions;
 export default discountSlice.reducer;

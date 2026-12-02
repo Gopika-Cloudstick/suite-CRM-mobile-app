@@ -1,9 +1,11 @@
-import { useState } from "react";
-import { Image, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, TextInput, View } from "react-native";
+import { useRef, useState, type ComponentRef } from "react";
+import { Image, KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, TextInput, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { AppText } from "@/common/components/ui/AppText";
 import { Button } from "@/common/components/ui/Button";
+import { Icon } from "@/common/components/ui/Icon";
+import { revealFocusedInput, useKeyboardReveal, type ViewRef } from "@/common/hooks/useKeyboardReveal";
 import { useTheme } from "@/common/theme/ThemeProvider";
 import { radius, sizes, spacing } from "@/common/theme/tokens";
 import { loginWithServer } from "@/common/api/auth";
@@ -11,11 +13,17 @@ import { loginWithServer } from "@/common/api/auth";
 export default function LoginPage() {
 	const { colors, dark } = useTheme();
 	const insets = useSafeAreaInsets();
+	// Scroll the field being typed in above the keyboard.
+	const box = useRef<ViewRef>(null);
+	const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
+	const offset = useRef(0);
+	useKeyboardReveal(box, (dy) => scroll.current?.scrollTo({ y: Math.max(0, offset.current + dy), animated: true }));
 	// Demo build: the form always opens filled in as the Super Admin. To sign in as someone else, sign out and type their email and password.
 	const [email, setEmail] = useState("");
 	const [password, setPassword] = useState("");
 	const [error, setError] = useState("");
 	const [busy, setBusy] = useState(false);
+	const [showPassword, setShowPassword] = useState(false);
 
 	// The server checks the email and password, and answers with who you are and what you may do.
 	const submit = async () => {
@@ -35,26 +43,34 @@ export default function LoginPage() {
 	const input = { height: sizes.control + 4, borderWidth: 1, borderColor: error ? colors.danger : colors.border, paddingVertical: 0, textAlignVertical: "center" as const, backgroundColor: colors.surface, borderRadius: radius.lg, paddingHorizontal: spacing.s3, color: colors.text, fontSize: 15 };
 
 	return (
-		<KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={{ flex: 1, backgroundColor: colors.bg }}>
-			<ScrollView keyboardShouldPersistTaps="handled" bounces={false} contentContainerStyle={[styles.content, { paddingTop: insets.top + spacing.s6, paddingBottom: insets.bottom + spacing.s6 }]}>
+		<KeyboardAvoidingView behavior="padding" style={{ flex: 1, backgroundColor: colors.bg }}>
+			<View ref={box} style={{ flex: 1 }}>
+			<ScrollView ref={scroll} onScroll={(e) => { offset.current = e.nativeEvent.contentOffset.y; }} scrollEventThrottle={16} keyboardShouldPersistTaps="handled" bounces={false} contentContainerStyle={[styles.content, { paddingTop: insets.top + spacing.s6, paddingBottom: insets.bottom + spacing.s6 }]}>
 				<View style={styles.form}>
 					<Image source={require("../../../../assets/images/logo.png")} style={[styles.logo, { tintColor: dark ? colors.text : undefined }]} resizeMode="contain" accessibilityLabel="Urban Club" />
 					<AppText color="muted" align="center">Sign in to continue</AppText>
 					<View style={{ gap: 8 }}>
-						<TextInput value={email} onChangeText={(v) => { setEmail(v); setError(""); }} placeholder="Email" placeholderTextColor={colors.muted} keyboardType="email-address" autoCapitalize="none" autoCorrect={false} textContentType="username" accessibilityLabel="Email" style={input} />
-						<TextInput value={password} onChangeText={(v) => { setPassword(v); setError(""); }} placeholder="Password" placeholderTextColor={colors.muted} secureTextEntry textContentType="password" accessibilityLabel="Password" style={input} onSubmitEditing={submit} returnKeyType="go" />
+						<TextInput value={email} onChangeText={(v) => { setEmail(v); setError(""); }} placeholder="Email" onFocus={revealFocusedInput} placeholderTextColor={colors.muted} keyboardType="email-address" autoCapitalize="none" autoCorrect={false} textContentType="username" accessibilityLabel="Email" style={input} />
+						<View>
+							<TextInput value={password} onChangeText={(v) => { setPassword(v); setError(""); }} placeholder="Password" onFocus={revealFocusedInput} placeholderTextColor={colors.muted} secureTextEntry={!showPassword} autoCapitalize="none" autoCorrect={false} textContentType="password" accessibilityLabel="Password" style={[input, { paddingRight: 48 }]} onSubmitEditing={submit} returnKeyType="go" />
+							<Pressable onPress={() => setShowPassword((v) => !v)} hitSlop={8} accessibilityRole="button" accessibilityLabel={showPassword ? "Hide password" : "Show password"} style={styles.eye}>
+								<Icon name={showPassword ? "eyeOff" : "eye"} size={20} color={colors.muted} />
+							</Pressable>
+						</View>
 						{error ? <AppText size="sm" color="danger" accessibilityRole="alert">{error}</AppText> : null}
 					</View>
 					<Button label="Sign in" block control loading={busy} onPress={submit} />
 					<AppText size="sm" color="muted" align="center">Forgot your password? Ask your manager to reset it from Staff.</AppText>
 				</View>
 			</ScrollView>
+			</View>
 		</KeyboardAvoidingView>
 	);
 }
 
 const styles = StyleSheet.create({
 	content: { flexGrow: 1, justifyContent: "center", paddingHorizontal: spacing.s5 },
+	eye: { position: "absolute", right: 0, top: 0, bottom: 0, width: 48, alignItems: "center", justifyContent: "center" },
 	logo: { width: 180, height: 69, alignSelf: "center" },
 	form: { alignSelf: "center", width: "100%", maxWidth: 420, gap: spacing.s4 }
 });

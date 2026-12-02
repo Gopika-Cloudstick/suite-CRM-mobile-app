@@ -1,12 +1,11 @@
+import { loadRolePermissions, roleSaveOnServer } from "@/common/api/writes";
 import { useState } from "react";
 
 import { Button } from "@/common/components/ui/Button";
 import { TextField } from "@/common/components/ui/Fields";
 import { Sheet } from "@/common/components/ui/Sheet";
 import { useOnOpen } from "@/common/hooks/useOnOpen";
-import { toast } from "@/common/utils/toast";
-import { useAppDispatch, useAppSelector } from "@/store/hooks";
-import { addRole, updateRole } from "../store/staffSlice";
+import { useAppSelector } from "@/store/hooks";
 import type { Role } from "../types/staff.types";
 
 interface Props {
@@ -19,7 +18,6 @@ interface Props {
 }
 
 export function RoleFormSheet({ visible, role, onClose, onCreated }: Props) {
-	const dispatch = useAppDispatch();
 	const roles = useAppSelector((s) => s.staff.roles);
 	const [name, setName] = useState("");
 	const [description, setDescription] = useState("");
@@ -30,16 +28,11 @@ export function RoleFormSheet({ visible, role, onClose, onCreated }: Props) {
 		const n = name.trim();
 		if (!n) return setError("Role name is required");
 		if (roles.some((r) => r.id !== role?.id && r.name.toLowerCase() === n.toLowerCase())) return setError("A role with this name already exists");
-		if (role) {
-			dispatch(updateRole({ id: role.id, name: n, description: description.trim() }));
-			toast("Role updated");
-		} else {
-			const id = "ro" + Date.now();
-			dispatch(addRole({ id, name: n, description: description.trim() }));
-			onCreated?.(id);
-			toast("Role created with every permission switched on. Switch off what it should not have.");
-		}
-		onClose();
+		void roleSaveOnServer(n, description.trim(), role?.id).then((id) => {
+			if (!id) return;
+			if (!role) { onCreated?.(id); void loadRolePermissions(id); }
+			onClose();
+		});
 	};
 
 	return (

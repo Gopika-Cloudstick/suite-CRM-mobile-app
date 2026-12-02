@@ -9,13 +9,12 @@ import { Sheet } from "@/common/components/ui/Sheet";
 import { TODAY } from "@/common/config/appConfig";
 import { useBranch, useScope } from "@/common/hooks/useLookups";
 import { useOnOpen } from "@/common/hooks/useOnOpen";
-import { lightColors } from "@/common/theme/tokens";
 import { money, toTitleCase } from "@/common/utils/format";
 import { toast } from "@/common/utils/toast";
-import { useAppDispatch, useAppSelector } from "@/store/hooks";
-import { addGarments, setGarmentAccessories, updateGarment } from "../store/inventorySlice";
+import { useAppSelector } from "@/store/hooks";
+import { garmentCreateOnServer, garmentUpdateOnServer, type GarmentPayload } from "@/common/api/writes";
 import type { Garment, Grade, SizeRow } from "../types/inventory.types";
-import { GRADES, nextBarcodes, shadeOf } from "../utils/inventoryStats";
+import { GRADES } from "../utils/inventoryStats";
 import { AccessorySheet, CategorySheet } from "./InventorySheets";
 import { PhotoField } from "./GarmentVisuals";
 
@@ -53,14 +52,12 @@ interface Props {
 const blank = { name: "", cat: "", brand: "", color: "", size: "", grade: "A" as Grade, cost: "", rent: "", bought: "", desc: "", branch: "", active: "true", image: undefined as string | undefined };
 
 export function GarmentFormSheet({ visible, garment, onClose }: Props) {
-	const dispatch = useAppDispatch();
 	const scope = useScope();
 	const branch = useBranch();
 	const all = useAppSelector((s) => s.inventory.garments);
 	const categories = useAppSelector((s) => s.inventory.categories);
 	const catalogue = useAppSelector((s) => s.inventory.accessories);
 	const branches = useAppSelector((s) => s.branches.branches);
-	const user = useAppSelector((s) => s.settings.user);
 	const editing = !!garment;
 	const [f, setF] = useState(blank);
 	const [rows, setRows] = useState<SizeRow[]>([]);
@@ -107,28 +104,35 @@ export function GarmentFormSheet({ visible, garment, onClose }: Props) {
 		if (sizes) e.sizes = sizes;
 		if (Object.keys(e).length) return setErr(e);
 
-		const target = branches.find((b) => b.id === (garment?.branch ?? f.branch)) ?? branch;
-		const hex = shadeOf(f.color, garment?.hex ?? lightColors.accent);
-		const chosen = catalogue.filter((a) => acc.includes(a.id)).map((a) => ({ id: a.id, name: a.name, price: a.price }));
-		const base = { name: toTitleCase(f.name.trim()), cat: f.cat, brand: f.brand.trim(), color: f.color.trim(), grade: f.grade, cost: Number(f.cost), rent: Number(f.rent), bought: f.bought, desc: f.desc.trim(), image: f.image, hex };
-
-		// One new garment (its own barcode) for every piece the rows ask for.
-		const extra: { size: string }[] = rows.flatMap((r) => Array.from({ length: Math.max(Number(r.qty) - (r.current ?? 0), 0) }, () => ({ size: r.size.trim() })));
-		const codes = nextBarcodes(all, target.prefix, extra.length, target.barcodeDigits);
-		const id0 = all.reduce((m, g) => Math.max(m, Number(g.id.replace(/\D/g, "")) || 0), 0);
-		const pieces: Garment[] = extra.map((x, i) => ({ ...base, id: "g" + (id0 + 1 + i), bc: codes[i], size: x.size, branch: target.id, status: "available", rents: 0, acc: chosen, active: f.active === "true" }));
-
+		// What the server needs: the sizes with their full quantities (new pieces are the quantity above what is in stock).
+		const payload: GarmentPayload = {
+			name: toTitleCase(f.name.trim()),
+			cat: f.cat,
+			brand: f.brand.trim(),
+			color: f.color.trim(),
+			grade: f.grade,
+			cost: Number(f.cost),
+			rent: Number(f.rent),
+			bought: f.bought,
+			desc: f.desc.trim(),
+			active: garment?.status === "retired" ? garment.active : f.active === "true",
+			acc,
+			sizes: rows.map((r) => ({ size: r.size.trim(), quantity: Number(r.qty) })),
+			image: f.image
+		};
 		if (garment) {
-			dispatch(updateGarment({ id: garment.id, patch: { ...base, size: f.size.trim(), active: garment.status === "retired" ? garment.active : f.active === "true" }, by: user }));
-			dispatch(setGarmentAccessories({ id: garment.id, ids: acc }));
-			if (pieces.length) dispatch(addGarments({ list: pieces, by: user }));
+			void garmentUpdateOnServer(garment.id, f.size.trim(), payload).then((added) => {
+				if (added === undefined) return;
+				toast(added > 0 ? `Garment updated, ${added} more piece(s) added to stock` : "Garment updated");
+			});
 			onClose();
-			toast(pieces.length ? `Garment updated, ${pieces.length} more piece(s) added to stock` : "Garment updated");
 			return;
 		}
-		dispatch(addGarments({ list: pieces, by: user }));
-		toast(`${pieces.length} garment(s) added to stock`);
-		setCreated(pieces.map((p) => p.bc));
+		void garmentCreateOnServer(payload, scope.all ? f.branch : branch.id).then((codes) => {
+			if (!codes) return;
+			toast(`${codes.length} garment(s) added to stock`);
+			setCreated(codes);
+		});
 	};
 
 	if (created) {

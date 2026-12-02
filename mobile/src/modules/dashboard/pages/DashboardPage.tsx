@@ -4,9 +4,9 @@ import { router } from "expo-router";
 
 import { Screen } from "@/common/components/layout/Screen";
 import { AppText } from "@/common/components/ui/AppText";
-import { Banner, BarList } from "@/common/components/ui/Feedback";
+import { AlertList, BarList } from "@/common/components/ui/Feedback";
 import { Kv } from "@/common/components/ui/Kv";
-import { HeaderAction } from "@/common/components/ui/HeaderAction";
+import { GradientFill } from "@/common/components/ui/Gradient";
 import { Icon } from "@/common/components/ui/Icon";
 import { RANGES, RangeSelect } from "@/common/components/ui/RangeChips";
 import { Funnel, Panel, SectionHead, StatTiles, TaskRow } from "@/common/components/ui/Pipeline";
@@ -14,7 +14,9 @@ import { useBookings, useCan, useCustomers, useInScope, useScopedGarments } from
 import { inRange as inRangeOf, rangeFrom } from "@/common/utils/range";
 import { PAY_MODES, TODAY } from "@/common/config/appConfig";
 import { accountSummary } from "@/modules/accounts/utils/accounts";
-import { useAppSelector } from "@/store/hooks";
+import { useAppDispatch, useAppSelector } from "@/store/hooks";
+import { defaultFilters, setFilters } from "@/modules/bookings/store/bookingSlice";
+import { payStatus } from "@/modules/bookings/utils/bookingMath";
 import { openTab } from "@/common/utils/openTab";
 import { setRentalsQuery } from "@/modules/rentals/utils/rentalsUi";
 import { useTheme } from "@/common/theme/ThemeProvider";
@@ -29,6 +31,7 @@ const lakh = (n: number) => (n >= 100000 ? "₹" + (n / 100000).toFixed(2) + "L"
 
 export default function DashboardPage() {
 	const { colors } = useTheme();
+	const dispatch = useAppDispatch();
 	const bookings = useBookings();
 	const garments = useScopedGarments();
 	const [range, setRange] = useState("7d");
@@ -92,6 +95,16 @@ export default function DashboardPage() {
 	// "View all" / "Needs action" open the most urgent page that has records: overdue, then hand over, then collect return.
 	const openFirstQueue = () => openQueue(over.length ? "overdue" : dels.length ? "rentals" : "returns");
 
+	// Opens Bookings with exactly one status (and optional payment) filter; any filters left from an earlier visit are cleared first so the list matches the card's number.
+	const openBookings = (status: string, pay = "") => {
+		dispatch(setFilters({ ...defaultFilters, pay }));
+		openTab("bookings", { status, k: String(Date.now()) });
+	};
+	// Active = booked + ready to hand over + out with customers (late included): the Pipeline total.
+	const activeCount = fresh.length + dels.length + outAll.length;
+	// Unpaid = active bookings with an invoice but no payment received yet. Different from Ready, which is about where the garments are.
+	const unpaid = bookings.filter((b) => ["booked", "ready_to_deliver", "delivered"].includes(b.status) && payStatus(b) === "pending");
+
 
 	// Garments on loan to another branch that are due back today or are late (the website shows the same alert).
 	const idOfBranch = (name: string) => branchList.find((b) => b.name === name)?.id;
@@ -101,15 +114,15 @@ export default function DashboardPage() {
 		<>
 			{loansDue.length ? (
 				<View style={{ marginBottom: 12 }}>
-					<Banner color="warning" title={`Garment transfers to return (${loansDue.length})`} text={loansDue.map((t) => `${t.name} (${t.code}) on loan from ${t.from} to ${t.to} ${isDueToday(t) ? "is due back today" : "was due back on " + dshort(t.expected) + " and is overdue"}`).join("\n")} />
+					<AlertList title="garments to return" subtitle="tap to view" items={loansDue.map((t) => ({ title: t.name, code: t.code, route: `${t.from} → ${t.to}`, late: !isDueToday(t), tag: isDueToday(t) ? "Due today" : "Overdue " + dshort(t.expected) }))} />
 				</View>
 			) : null}
 			<Funnel
-				total={fresh.length + dels.length + outAll.length + " active"}
-				onTotal={openFirstQueue}
+				total={activeCount + " active"}
+				onTotal={() => openBookings("active")}
 				stages={[
 					// Booked has no queue page: it opens Bookings with the Booked status filter (k re-applies it on every tap).
-					{ label: "Booked", n: fresh.length, color: "statusBooked", icon: "calendar", onPress: () => openTab("bookings", { status: "booked", k: String(Date.now()) }) },
+					{ label: "Booked", n: fresh.length, color: "statusBooked", icon: "calendar", onPress: () => openBookings("booked") },
 					{ label: "Ready", n: dels.length, color: "statusReady", icon: "check", onPress: () => openQueue("rentals") },
 					{ label: "Out", n: outAll.length, color: "statusDelivered", icon: "clock", onPress: () => openQueue("returns") },
 					{ label: "Overdue", n: over.length, color: "danger", icon: "alert", onPress: () => openQueue("overdue") }
@@ -117,11 +130,10 @@ export default function DashboardPage() {
 			/>
 			<View style={{ marginTop: 12 }}>
 				<StatTiles items={[
-					{ label: "Needs Action", value: tasks.length, icon: "users", color: "primary", onPress: openFirstQueue },
-					{ label: "Billed", value: lakh(k[1]), icon: "wallet", badge: "₹", color: "success", onPress: can("Account") ? () => router.push("/accounts") : undefined },
-					{ label: "Collected", value: lakh(k[2]), icon: "check", color: "success", onPress: can("Account") ? () => router.push("/accounts") : undefined }
+					{ label: "Unpaid", value: unpaid.length, icon: "clock", color: "primary", onPress: () => openBookings("active", "pending") },
+					{ label: "Collected", value: lakh(k[2]), icon: "wallet", badge: "₹", color: "primary", onPress: can("Invoice") ? () => router.push("/invoices") : undefined }
 				]} />
-				<AppText size="xs" color="muted" style={{ marginTop: 8 }}>Billed and collected are for {rangeLabel}. Collected is payments received less refunds ({pct}% of billed).</AppText>
+				<AppText size="xs" color="muted" style={{ marginTop: 8 }}>Unpaid is active bookings with no payment received yet. Collected is payments received less refunds for {rangeLabel}.</AppText>
 			</View>
 			<SectionHead title="Today" right={tasks.length ? <Pressable onPress={openFirstQueue} accessibilityRole="button" hitSlop={8} style={{ flexDirection: "row", alignItems: "center", gap: 4, minHeight: 32 }}><AppText size="base" weight="semibold" color="link">View All</AppText><Icon name="chevron" size={14} color={colors.link} /></Pressable> : undefined} />
 			{tasks.length ? (
@@ -132,7 +144,7 @@ export default function DashboardPage() {
 			<Panel style={{ marginTop: 24 }}>
 				<View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
 					<View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-						<Icon name="chart" size={18} color={colors.primary} />
+						<View style={{ width: 34, height: 34, borderRadius: 11, backgroundColor: colors.accentSoft, alignItems: "center", justifyContent: "center" }}><Icon name="chart" size={18} color={colors.primary} /></View>
 						<AppText size="lg" weight="semibold">Money in</AppText>
 					</View>
 					<RangeSelect value={range} onChange={setRange} />
@@ -142,7 +154,7 @@ export default function DashboardPage() {
 					<AppText size="md" weight="semibold" color="muted">↑ {pct}% collected</AppText>
 				</View>
 				<AppText size="sm" color="muted" style={{ marginTop: 2 }}>collected of {lakh(k[1])} billed</AppText>
-				<View style={{ height: 8, borderRadius: 4, backgroundColor: colors.tabIdle, overflow: "hidden", marginTop: 12 }}><View style={{ width: pct + "%", height: "100%", borderRadius: 4, backgroundColor: colors.primary }} /></View>
+				<View style={{ height: 8, borderRadius: 4, backgroundColor: colors.tabIdle, overflow: "hidden", marginTop: 12 }}><View style={{ width: pct + "%", height: "100%", borderRadius: 4, backgroundColor: colors.primary }}><GradientFill horizontal colors={[colors.primary, colors.shade2]} radius={4} /></View></View>
 				<View style={{ height: 1, backgroundColor: colors.border, marginVertical: 16 }} />
 				<AppText size="lg" weight="semibold" style={{ marginBottom: 12 }}>Payment collection by mode</AppText>
 				<BarList rows={payRows} fmt={money} />
@@ -159,7 +171,7 @@ export default function DashboardPage() {
 
 	return (
 		<>
-			<Screen title="Dashboard" root right={<HeaderAction icon="plus" label="New booking" onPress={() => router.push("/booking/new")} />}>
+			<Screen title="Dashboard" root>
 				{overview}
 			</Screen>
 		</>

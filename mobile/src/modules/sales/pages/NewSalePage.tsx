@@ -1,3 +1,4 @@
+import { saleCreateOnServer } from "@/common/api/writes";
 import { useState } from "react";
 import { View } from "react-native";
 import { router } from "expo-router";
@@ -13,12 +14,11 @@ import { BANKS, PAY_MODES, TODAY } from "@/common/config/appConfig";
 import { useBranch, useCfg, useSalesStaff, useScope } from "@/common/hooks/useLookups";
 import { SearchBox } from "@/common/components/ui/SearchBox";
 import { CameraScanner } from "@/modules/bookings/components/wizard/CameraScanner";
-import { money, titleCase } from "@/common/utils/format";
+import { money } from "@/common/utils/format";
 import { toast } from "@/common/utils/toast";
-import { useAppDispatch, useAppSelector } from "@/store/hooks";
+import { useAppSelector } from "@/store/hooks";
 import { yearBlock } from "@/modules/branches/utils/financialYear";
-import { saleCompleted } from "../store/saleSlice";
-import type { CartLine, SalePayment } from "../types/sale.types";
+import type { CartLine } from "../types/sale.types";
 import { computeSale, round2 } from "../utils/saleMath";
 
 interface PayLine {
@@ -29,16 +29,13 @@ interface PayLine {
 }
 
 const newLine = (amt = ""): PayLine => ({ amt, mode: "cash", bank: "", ref: "" });
-const modeLabel = (mode: string) => PAY_MODES.find(([k]) => k === mode)?.[1] ?? titleCase(mode);
 
 export default function NewSalePage() {
-	const dispatch = useAppDispatch();
 	const cfg = useCfg();
 	const scope = useScope();
 	const home = useBranch();
 	const branches = useAppSelector((s) => s.branches.branches);
 	const years = useAppSelector((s) => s.branches.years);
-	const user = useAppSelector((s) => s.settings.user);
 	const customers = useAppSelector((s) => s.customers.customers);
 	// A super admin working across all branches chooses the branch the sale is made at; everyone else sells at their own.
 	const [branchId, setBranchId] = useState(scope.all ? "" : home.id);
@@ -46,7 +43,6 @@ export default function NewSalePage() {
 	const staff = useSalesStaff(undefined, branchId);
 	const all = useAppSelector((s) => s.sales.products);
 	const products = all.filter((p) => p.branch === branchId);
-	const sales = useAppSelector((s) => s.sales.sales);
 	const [find, setFind] = useState("");
 	const [scan, setScan] = useState(false);
 	const [picked, setPicked] = useState(false);
@@ -111,29 +107,17 @@ export default function NewSalePage() {
 		if (pays.some((p) => p.mode !== "cash" && !p.bank)) return toast("Select the bank for each non-cash payment");
 		// The payment lines must add up to the sale exactly: nothing is left owing and nothing is over-collected.
 		if (Math.abs(paid - t.total) > 0.005) return toast(`Payments add up to ${money(paid)}, the sale is ${money(t.total)}`);
-		const payments: SalePayment[] = pays.filter((p) => Number(lineAmt(p)) > 0).map((p) => ({ mode: modeLabel(p.mode), amt: Number(lineAmt(p)), bank: p.bank || undefined, ref: p.ref || undefined, at: TODAY }));
-		const nextNo = sales.reduce((m, s) => Math.max(m, parseInt(s.id.replace(/\D/g, ""), 10) || 0), 0) + 1;
-		dispatch(saleCompleted({
-			id: "SL-" + nextNo,
+		void saleCreateOnServer({
 			branch: branch.id,
-			date: TODAY,
-			cust: name.trim() || "Walk-in",
-			phone,
 			staff: who,
-			items: cart.map((c) => [c.name, c.qty, c.price, c.id]),
-			mode: payments.length > 1 ? "Split" : payments[0]?.mode ?? "Cash",
-			status: "completed",
+			cust: name.trim(),
+			phone,
 			notes,
 			discount: t.discount,
-			taxPct: cfg.tax,
-			tax: t.tax,
-			total: t.total,
-			payments,
-			lines: cart.map((c) => ({ id: c.id, qty: c.qty })),
-			by: user
-		}));
-		router.back();
-		toast("Sale completed");
+			date: TODAY,
+			items: cart.map((c) => ({ pid: c.id, qty: c.qty })),
+			payments: pays.filter((p) => Number(lineAmt(p)) > 0).map((p) => ({ mode: p.mode, amt: Number(lineAmt(p)), bank: p.bank, ref: p.ref }))
+		}).then((id) => { if (id) router.back(); });
 	};
 
 	return (

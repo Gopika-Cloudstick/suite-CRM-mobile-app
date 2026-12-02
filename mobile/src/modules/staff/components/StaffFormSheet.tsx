@@ -1,3 +1,4 @@
+import { staffSaveOnServer } from "@/common/api/writes";
 import { useState } from "react";
 
 import { Button } from "@/common/components/ui/Button";
@@ -7,11 +8,9 @@ import { TODAY } from "@/common/config/appConfig";
 import { useOnOpen } from "@/common/hooks/useOnOpen";
 import { toast } from "@/common/utils/toast";
 import { useScope } from "@/common/hooks/useLookups";
-import { useAppDispatch, useAppSelector } from "@/store/hooks";
-import { addStaff } from "../store/staffSlice";
-import { saveStaff } from "../store/staffThunks";
+import { useAppSelector } from "@/store/hooks";
 import type { Staff, StaffInput, StaffType } from "../types/staff.types";
-import { generatePassword, passwordError } from "../utils/password";
+import { passwordError } from "../utils/password";
 import { DEFAULT_ROLE, STAFF_TYPES, staffTypeOf } from "../utils/staffTypes";
 import type { Credentials } from "./CredentialsSheet";
 
@@ -28,7 +27,6 @@ type Errors = Partial<Record<"name" | "email" | "password" | "phone" | "type" | 
 // joining date, what the person does (the role: sales, tailor, manager, accountant), the permission role (the default for that
 // role unless another is chosen), the branch, the discount limit and whether bulk bookings can be assigned to them automatically.
 export function StaffFormSheet({ visible, staff, onClose, onCreated }: Props) {
-	const dispatch = useAppDispatch();
 	const all = useAppSelector((s) => s.staff.staff);
 	const roles = useAppSelector((s) => s.staff.roles);
 	const branches = useAppSelector((s) => s.branches.branches);
@@ -82,17 +80,12 @@ export function StaffFormSheet({ visible, staff, onClose, onCreated }: Props) {
 			return toast(found.type && Object.keys(found).length === 1 ? found.type : "Fix the highlighted fields");
 		}
 		const input = { ...f, role, name: f.name.trim(), maxDiscount: pct };
-		if (staff) {
-			dispatch(saveStaff({ id: staff.id, ...input, email: staff.email }));
+		void staffSaveOnServer({ name: input.name, email: staff ? staff.email : email, phone: input.phone, role: input.role, branch: input.branch, joined: input.joined, maxDiscount: input.maxDiscount, type: input.type, autoAssign: input.autoAssign }, staff?.id, password).then((r) => {
+			if (!r) return;
 			onClose();
-			return toast("Staff updated");
-		}
-		const next = password || generatePassword();
-		const n = all.length + 1;
-		dispatch(addStaff({ id: "s" + n, code: "UC-S" + String(n).padStart(3, "0"), active: true, password: next, ...input, email }));
-		onClose();
-		toast("Staff created");
-		if (!password) onCreated({ name: input.name, email, password: next });
+			// The server makes a password when none was typed; it is shown once.
+			if (!staff && !password && r.generated) onCreated({ name: input.name, email, password: r.generated });
+		});
 	};
 
 	return (

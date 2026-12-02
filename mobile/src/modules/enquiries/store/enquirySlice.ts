@@ -1,18 +1,21 @@
 import { createSlice, type PayloadAction } from "@reduxjs/toolkit";
 
-import { demoEnquiries } from "../demo/demo-enquiries";
 import type { Enquiry, EnquiryInput, EnquiryStatus } from "../types/enquiry.types";
 
 interface EnquiryState {
 	enquiries: Enquiry[];
 }
 
-const initialState: EnquiryState = { enquiries: demoEnquiries };
+const initialState: EnquiryState = { enquiries: [] };
 
 const enquirySlice = createSlice({
 	name: "enquiries",
 	initialState,
 	reducers: {
+		// The enquiries the server has, replacing what the phone held.
+		enquiriesLoaded(state, action: PayloadAction<Enquiry[]>) {
+			state.enquiries = action.payload;
+		},
 		addEnquiry(state, action: PayloadAction<Enquiry>) {
 			state.enquiries.unshift(action.payload);
 		},
@@ -48,5 +51,5 @@ const enquirySlice = createSlice({
 	}
 });
 
-export const { addEnquiry, updateEnquiry, deleteEnquiry, setEnquiryStatus, addFollowUp, enquiryConverted } = enquirySlice.actions;
+export const { enquiriesLoaded, addEnquiry, updateEnquiry, deleteEnquiry, setEnquiryStatus, addFollowUp, enquiryConverted } = enquirySlice.actions;
 export default enquirySlice.reducer;

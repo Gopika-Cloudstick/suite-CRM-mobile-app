@@ -9,16 +9,16 @@ import { Icon } from "@/common/components/ui/Icon";
 import { FindRow, SearchFilter } from "@/common/components/ui/FindList";
 import { useTheme } from "@/common/theme/ThemeProvider";
 import { Empty } from "@/common/components/ui/Empty";
-import { useBookings, useCfg, useCustomers, useScopedReminders } from "@/common/hooks/useLookups";
+import { useBookings, useCan, useCfg, useCustomers, useScopedReminders } from "@/common/hooks/useLookups";
 import { dfmt, titleCase } from "@/common/utils/format";
 import { toast } from "@/common/utils/toast";
-import { useAppDispatch } from "@/store/hooks";
-import { setReminderStatus } from "../store/reminderSlice";
+import { Button } from "@/common/components/ui/Button";
+import { reminderLink, reminderStatusOnServer, remindersRunOnServer } from "@/common/api/writes";
 import { ReminderFilterSheet, reminderFilterCount, type ReminderFilters } from "../components/ReminderFilterSheet";
 
 export default function RemindersPage() {
 	const { colors } = useTheme();
-	const dispatch = useAppDispatch();
+	const can = useCan();
 	const cfg = useCfg();
 	const bookings = useBookings();
 	const customers = useCustomers();
@@ -34,9 +34,10 @@ export default function RemindersPage() {
 	const send = (id: string, booking: string, msg: string) => {
 		const b = bookings.find((x) => x.id === booking);
 		const phone = customers.find((c) => c.id === b?.cust)?.phone;
-		dispatch(setReminderStatus({ id, status: "sent" }));
-		if (phone) Linking.openURL(`https://wa.me/${cfg.countryCode}${phone}?text=${encodeURIComponent(msg)}`).catch(() => toast("WhatsApp is not available"));
-		toast("Marked as sent");
+		// The server makes the WhatsApp link; without it the message is addressed from the customer's number.
+		const url = reminderLink(id) ?? (phone ? `https://wa.me/${cfg.countryCode}${phone}?text=${encodeURIComponent(msg)}` : "");
+		if (!url) return toast("There is no phone number to send this to");
+		Linking.openURL(url).then(() => reminderStatusOnServer(id, "sent")).catch(() => toast("WhatsApp is not available"));
 	};
 
 	return (
@@ -57,7 +58,7 @@ export default function RemindersPage() {
 						right={r.status === "pending" || r.status === "failed" ? (
 							<View style={{ flexDirection: "row", gap: 2 }}>
 								<Pressable accessibilityRole="button" accessibilityLabel="Send on WhatsApp" hitSlop={6} onPress={() => send(r.id, r.booking, r.msg)} style={{ width: 32, height: 32, alignItems: "center", justifyContent: "center" }}><Icon name="chat" size={16} color={colors.text} /></Pressable>
-								<Pressable accessibilityRole="button" accessibilityLabel="Skip" hitSlop={6} onPress={() => dispatch(setReminderStatus({ id: r.id, status: "skipped" }))} style={{ width: 32, height: 32, alignItems: "center", justifyContent: "center" }}><Icon name="x" size={16} color={colors.muted} /></Pressable>
+								<Pressable accessibilityRole="button" accessibilityLabel="Skip" hitSlop={6} onPress={() => void reminderStatusOnServer(r.id, "skipped")} style={{ width: 32, height: 32, alignItems: "center", justifyContent: "center" }}><Icon name="x" size={16} color={colors.muted} /></Pressable>
 							</View>
 						) : undefined}
 						chevron={false}
@@ -66,7 +67,8 @@ export default function RemindersPage() {
 				empty: <Empty text="No reminders found" />
 			}}
 		>
-			<SearchFilter value={q} onChange={setQ} placeholder="Search booking, name or message" onFilter={() => setSheet(true)} active={n > 0} />
+			<SearchFilter value={q} onChange={setQ} placeholder="Booking, name or message" onFilter={() => setSheet(true)} active={n > 0} />
+			{can("Rental", "change") ? <Button label="Generate reminders" icon="bell" variant="ghost" size="sm" block onPress={() => void remindersRunOnServer()} /> : null}
 		</Screen>
 		<ReminderFilterSheet visible={sheet} value={filters} onClose={() => setSheet(false)} onApply={setFilters} />
 		</>

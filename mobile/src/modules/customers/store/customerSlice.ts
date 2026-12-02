@@ -1,13 +1,12 @@
 import { createSlice, type PayloadAction } from "@reduxjs/toolkit";
 
-import { demoCustomers } from "../demo/demo-customers";
 import type { Customer } from "../types/customer.types";
 
 interface CustomerState {
 	customers: Customer[];
 }
 
-const initialState: CustomerState = { customers: demoCustomers };
+const initialState: CustomerState = { customers: [] };
 
 const customerSlice = createSlice({
 	name: "customers",
@@ -15,7 +14,13 @@ const customerSlice = createSlice({
 	reducers: {
 		// The customers as the server has them.
 		customersLoaded(state, action: PayloadAction<Customer[]>) {
-			state.customers = action.payload;
+			// The list does not carry the notes: a customer already loaded keeps the notes read from its own record.
+			const had = new Map(state.customers.map((c) => [c.id, c.notes]));
+			state.customers = action.payload.map((c) => (c.notes.length ? c : { ...c, notes: had.get(c.id) ?? [] }));
+		},
+		customerNotesLoaded(state, action: PayloadAction<{ id: string; notes: Customer["notes"] }>) {
+			const c = state.customers.find((x) => x.id === action.payload.id);
+			if (c) c.notes = action.payload.notes;
 		},
 		addCustomer(state, action: PayloadAction<Customer>) {
 			state.customers.push(action.payload);
@@ -36,5 +41,5 @@ const customerSlice = createSlice({
 	}
 });
 
-export const { addCustomer, updateCustomer, removeCustomer, addNote, removeNote , customersLoaded } = customerSlice.actions;
+export const { addCustomer, updateCustomer, removeCustomer, addNote, removeNote, customersLoaded, customerNotesLoaded } = customerSlice.actions;
 export default customerSlice.reducer;

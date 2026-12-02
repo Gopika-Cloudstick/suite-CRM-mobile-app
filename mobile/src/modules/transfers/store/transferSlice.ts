@@ -1,13 +1,12 @@
 import { createSlice, type PayloadAction } from "@reduxjs/toolkit";
 
-import { demoTransfers } from "../demo/demo-transfers";
 import type { Transfer } from "../types/transfer.types";
 
 interface TransferState {
 	transfers: Transfer[];
 }
 
-const initialState: TransferState = { transfers: demoTransfers };
+const initialState: TransferState = { transfers: [] };
 
 const find = (state: TransferState, id: string) => state.transfers.find((x) => x.id === id);
 
@@ -15,6 +14,10 @@ const transferSlice = createSlice({
 	name: "transfers",
 	initialState,
 	reducers: {
+		// The transfers as the server has them.
+		transfersLoaded(state, action: PayloadAction<Transfer[]>) {
+			state.transfers = action.payload;
+		},
 		// A transfer of several garments or products is one entry for each of them.
 		addTransfers(state, action: PayloadAction<Transfer[]>) {
 			state.transfers.unshift(...action.payload);
@@ -58,5 +61,5 @@ const transferSlice = createSlice({
 	}
 });
 
-export const { addTransfers, branchRenamed, transferStarted, transferReturned, unitsReturned, transferCancelled } = transferSlice.actions;
+export const { transfersLoaded, addTransfers, branchRenamed, transferStarted, transferReturned, unitsReturned, transferCancelled } = transferSlice.actions;
 export default transferSlice.reducer;

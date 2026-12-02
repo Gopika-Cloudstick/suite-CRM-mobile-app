@@ -14,7 +14,9 @@ import staff from "@/modules/staff/store/staffSlice";
 import transfers from "@/modules/transfers/store/transferSlice";
 
 export const store = configureStore({
-	reducer: { settings, branches, staff, customers, inventory, bookings, enquiries, reminders, transfers, discounts, sales, expenses }
+	reducer: { settings, branches, staff, customers, inventory, bookings, enquiries, reminders, transfers, discounts, sales, expenses },
+	// The dev-only state walkers re-scan the whole store after every action; on a modest phone that alone is a visible stall.
+	middleware: (getDefault) => getDefault({ immutableCheck: false, serializableCheck: false })
 });
 
 export type RootState = ReturnType<typeof store.getState>;

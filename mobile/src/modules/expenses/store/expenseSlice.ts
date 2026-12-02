@@ -1,6 +1,5 @@
 import { createSlice, type PayloadAction } from "@reduxjs/toolkit";
 
-import { demoExpenseCategories, demoExpenses } from "../demo/demo-expenses";
 import type { Expense, ExpenseCategory, Voucher } from "../types/expense.types";
 
 interface ExpenseState {
@@ -8,7 +7,7 @@ interface ExpenseState {
 	categories: ExpenseCategory[];
 }
 
-const initialState: ExpenseState = { expenses: demoExpenses, categories: demoExpenseCategories };
+const initialState: ExpenseState = { expenses: [], categories: [] };
 
 const number = (s: string) => parseInt(s.replace(/\D/g, ""), 10) || 0;
 
@@ -22,6 +21,11 @@ const expenseSlice = createSlice({
 	name: "expenses",
 	initialState,
 	reducers: {
+		// The expenses and categories as the server has them.
+		expensesLoaded(state, action: PayloadAction<{ expenses: Expense[]; categories: ExpenseCategory[] }>) {
+			state.expenses = action.payload.expenses;
+			state.categories = action.payload.categories;
+		},
 		addExpense(state, action: PayloadAction<Expense>) {
 			state.expenses.unshift(action.payload);
 		},
@@ -66,5 +70,5 @@ const expenseSlice = createSlice({
 	}
 });
 
-export const { addExpense, updateExpense, deleteExpense, voucherCreated, voucherUpdated, voucherDeleted, categoryAdded, categoryRenamed, categoryActiveSet, categoryDeleted } = expenseSlice.actions;
+export const { expensesLoaded, addExpense, updateExpense, deleteExpense, voucherCreated, voucherUpdated, voucherDeleted, categoryAdded, categoryRenamed, categoryActiveSet, categoryDeleted } = expenseSlice.actions;
 export default expenseSlice.reducer;

@@ -1,3 +1,4 @@
+import { transfersCreateOnServer , accessorySaveOnServer, categorySaveOnServer, garmentDamageOnServer } from "@/common/api/writes";
 import { useState } from "react";
 import { STATUS } from "@/common/utils/status";
 
@@ -10,9 +11,8 @@ import { useScope } from "@/common/hooks/useLookups";
 import { useOnOpen } from "@/common/hooks/useOnOpen";
 import { toTitleCase } from "@/common/utils/format";
 import { toast } from "@/common/utils/toast";
-import { createTransfers } from "@/modules/transfers/store/transferThunks";
 import { useAppDispatch, useAppSelector } from "@/store/hooks";
-import { addAccessory, addCategory, markDamaged, setFilters, startRepair, updateAccessory, updateCategory } from "../store/inventorySlice";
+import { setFilters } from "../store/inventorySlice";
 import type { AccessoryItem, Category, Garment, GarmentFilters } from "../types/inventory.types";
 import { GSTAT, MOVEMENT_TYPES, movementLabel } from "../utils/inventoryStats";
 import { PhotoField } from "./GarmentVisuals";
@@ -23,10 +23,10 @@ interface SheetProps {
 }
 
 export function GarmentFiltersSheet({ visible, onClose, status = "all", onStatus }: SheetProps & { status?: string; onStatus?: (s: string) => void }) {
-	const dispatch = useAppDispatch();
 	const scope = useScope();
 	const categories = useAppSelector((s) => s.inventory.categories);
 	const branches = useAppSelector((s) => s.branches.branches);
+	const dispatch = useAppDispatch();
 	const value = useAppSelector((s) => s.inventory.filters);
 	const [f, setF] = useState<GarmentFilters>(value);
 	const [st, setSt] = useState(status);
@@ -88,7 +88,6 @@ export function MovementFiltersSheet({ visible, onClose, value, onApply }: Sheet
 
 /** Adds a category, or (with `category`) changes one: its name and photo. */
 export function CategorySheet({ visible, onClose, onAdded, category }: SheetProps & { onAdded?: (name: string) => void; category?: Category | null }) {
-	const dispatch = useAppDispatch();
 	const categories = useAppSelector((s) => s.inventory.categories);
 	const [name, setName] = useState("");
 	const [image, setImage] = useState<string | undefined>();
@@ -97,14 +96,8 @@ export function CategorySheet({ visible, onClose, onAdded, category }: SheetProp
 		const n = toTitleCase(name.trim());
 		if (!n) return toast("Enter a name");
 		if (categories.some((c) => c.name.toLowerCase() === n.toLowerCase() && c.name !== category?.name)) return toast("This category already exists, pick it from the list");
-		if (category) {
-			dispatch(updateCategory({ name: category.name, to: n, image: image ?? "" }));
-			toast("Category updated");
-		} else {
-			dispatch(addCategory({ name: n, image }));
-			onAdded?.(n);
-			toast("Category added");
-		}
+		// Saved on the server first; the list reloads from it.
+		void categorySaveOnServer(n, image, category?.name).then((id) => { if (id && !category) onAdded?.(n); });
 		onClose();
 	};
 	return (
@@ -117,7 +110,6 @@ export function CategorySheet({ visible, onClose, onAdded, category }: SheetProp
 
 /** Adds an accessory to the shop's catalogue, or (with `accessory`) changes one: its name and rental price. */
 export function AccessorySheet({ visible, onClose, accessory, onSaved }: SheetProps & { accessory: AccessoryItem | null; onSaved?: (a: AccessoryItem) => void }) {
-	const dispatch = useAppDispatch();
 	const list = useAppSelector((s) => s.inventory.accessories);
 	const [name, setName] = useState("");
 	const [price, setPrice] = useState("");
@@ -127,16 +119,7 @@ export function AccessorySheet({ visible, onClose, accessory, onSaved }: SheetPr
 		if (!n) return toast("Enter a name");
 		if (price.trim() === "" || !(Number(price) >= 0)) return toast("Enter the rental price");
 		if (list.some((a) => a.name.toLowerCase() === n.toLowerCase() && a.id !== accessory?.id)) return toast("This accessory already exists");
-		if (accessory) {
-			dispatch(updateAccessory({ id: accessory.id, name: n, price: Number(price) }));
-			onSaved?.({ ...accessory, name: n, price: Number(price) });
-			toast("Accessory updated");
-		} else {
-			const id = "ac" + (list.reduce((m, a) => Math.max(m, Number(a.id.replace(/\D/g, "")) || 0), 0) + 1);
-			dispatch(addAccessory({ id, name: n, price: Number(price) }));
-			onSaved?.({ id, name: n, price: Number(price), active: true });
-			toast("Accessory added");
-		}
+		void accessorySaveOnServer(n, Number(price), accessory?.id).then((a) => { if (a) onSaved?.(a); });
 		onClose();
 	};
 	return (
@@ -149,16 +132,13 @@ export function AccessorySheet({ visible, onClose, accessory, onSaved }: SheetPr
 
 /** Marks a garment damaged and starts its damage record. */
 export function DamageSheet({ visible, onClose, garment }: SheetProps & { garment: Garment }) {
-	const dispatch = useAppDispatch();
-	const user = useAppSelector((s) => s.settings.user);
 	const [description, setDescription] = useState("");
 	const [missing, setMissing] = useState("");
 	useOnOpen(visible, () => { setDescription(""); setMissing(""); });
 	const save = () => {
 		if (!description.trim()) return toast("Describe the damage");
-		dispatch(markDamaged({ id: garment.id, description: description.trim(), missing: missing.trim(), by: user }));
+		void garmentDamageOnServer(garment.id, "mark_damaged", { damage: { description: description.trim(), missing: missing.trim(), repair: 0, replace: 0 } }, "Garment moved to damaged stock");
 		onClose();
-		toast("Marked damaged");
 	};
 	return (
 		<Sheet footer={<Button label="Mark damaged" variant="danger" block onPress={save} />} visible={visible} title="Mark damaged" onClose={onClose}>
@@ -170,16 +150,13 @@ export function DamageSheet({ visible, onClose, garment }: SheetProps & { garmen
 
 /** Starts the repair of a damaged garment, with what it will cost. */
 export function RepairSheet({ visible, onClose, garment, cost }: SheetProps & { garment: Garment; cost?: number }) {
-	const dispatch = useAppDispatch();
-	const user = useAppSelector((s) => s.settings.user);
 	const [amount, setAmount] = useState("");
 	const [note, setNote] = useState("");
 	useOnOpen(visible, () => { setAmount(cost ? String(cost) : ""); setNote(""); });
 	const save = () => {
 		if (amount.trim() === "" || !(Number(amount) >= 0)) return toast("Enter the repair cost");
-		dispatch(startRepair({ id: garment.id, cost: Number(amount), note: note.trim(), by: user }));
+		void garmentDamageOnServer(garment.id, "repair", { note: note.trim(), repairCost: Number(amount) }, "Repair started");
 		onClose();
-		toast("Repair started");
 	};
 	return (
 		<Sheet footer={<Button label="Start repair" block onPress={save} />} visible={visible} title="Repair" onClose={onClose}>
@@ -191,7 +168,6 @@ export function RepairSheet({ visible, onClose, garment, cost }: SheetProps & { 
 
 /** Moves one garment to another branch, for good or for a while (the same transfer the Transfers screen makes). */
 export function GarmentTransferSheet({ visible, onClose, garment }: SheetProps & { garment: Garment }) {
-	const dispatch = useAppDispatch();
 	const branches = useAppSelector((s) => s.branches.branches);
 	const blank = { to: "", type: "temporary", date: TODAY, expected: "", note: "" };
 	const [f, setF] = useState(blank);
@@ -199,10 +175,9 @@ export function GarmentTransferSheet({ visible, onClose, garment }: SheetProps &
 	const p = (k: keyof typeof blank) => (v: string) => setF((x) => ({ ...x, [k]: v }));
 	const from = branches.find((b) => b.id === garment.branch);
 	const save = () => {
-		const problem = dispatch(createTransfers({ kind: "garment", fromId: garment.branch, toId: f.to, items: [{ id: garment.id }], type: f.type as "temporary" | "permanent", date: f.date, expected: f.expected, note: f.note }));
-		if (problem) return toast(problem);
-		onClose();
-		toast("Transfer recorded");
+		if (!f.to) return toast("Choose the destination branch");
+		if (f.type === "temporary" && !f.expected) return toast("Expected return date is required for a temporary transfer");
+		void transfersCreateOnServer({ kind: "garment", toId: f.to, items: [{ id: garment.id }], type: f.type as "temporary" | "permanent", date: f.date, expected: f.expected, note: f.note }).then((r) => { if (r) onClose(); });
 	};
 	return (
 		<Sheet footer={<Button label="Transfer" block onPress={save} />} visible={visible} title="New stock transfer" onClose={onClose}>

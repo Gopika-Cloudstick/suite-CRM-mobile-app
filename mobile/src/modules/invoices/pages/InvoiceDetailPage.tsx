@@ -1,3 +1,4 @@
+import { invoiceDeleteOnServer } from "@/common/api/writes";
 import { useState } from "react";
 import { View } from "react-native";
 import { router, useLocalSearchParams } from "expo-router";
@@ -12,14 +13,12 @@ import { Kv, KvList } from "@/common/components/ui/Kv";
 import { ConfirmSheet } from "@/common/components/ui/ReasonSheet";
 import { LinkText } from "@/common/components/ui/Section";
 import { Row } from "@/common/components/ui/Rows";
-import { useBooking, useCan, useSpecial, useCfg, useCustomers, useGarments, useUser } from "@/common/hooks/useLookups";
+import { useBooking, useCan, useSpecial, useCfg, useCustomers, useGarments } from "@/common/hooks/useLookups";
 import { dfmt, money, tfmt, titleCase } from "@/common/utils/format";
-import { toast } from "@/common/utils/toast";
-import { useAppDispatch, useAppSelector } from "@/store/hooks";
+import { useAppSelector } from "@/store/hooks";
 import { DiscountSheet } from "@/modules/bookings/components/DiscountSheet";
 import { InvoiceSheet } from "@/modules/bookings/components/InvoiceSheet";
 import { PaymentSheet } from "@/modules/bookings/components/PaymentSheet";
-import { invoiceDeleted } from "@/modules/bookings/store/bookingSlice";
 import { balOf, invTotal, paidOf } from "@/modules/bookings/utils/bookingMath";
 import { InvoiceEditSheet } from "../components/InvoiceEditSheet";
 import { InvoiceStatusSheet } from "../components/InvoiceStatusSheet";
@@ -31,10 +30,8 @@ const stamp = (at?: string) => (at ? dfmt(at.slice(0, 10)) + (at.length > 10 ? "
 export default function InvoiceDetailPage() {
 	const { id } = useLocalSearchParams<{ id: string }>();
 	const cfg = useCfg();
-	const user = useUser();
 	const can = useCan();
 	const special = useSpecial();
-	const dispatch = useAppDispatch();
 	const garments = useGarments();
 	const requests = useAppSelector((s) => s.discounts.requests);
 	const b = useBooking(id);
@@ -135,7 +132,7 @@ export default function InvoiceDetailPage() {
 				text={`This permanently deletes the invoice ${inv.no}, its items, discounts and payments.`}
 				label="Delete"
 				onClose={close}
-				onConfirm={() => { dispatch(invoiceDeleted({ id: b.id, by: user })); close(); toast("Invoice deleted"); router.back(); }}
+				onConfirm={() => { close(); void invoiceDeleteOnServer(inv.no).then((r) => { if (r !== undefined) router.back(); }); }}
 			/>
 		</>
 	);

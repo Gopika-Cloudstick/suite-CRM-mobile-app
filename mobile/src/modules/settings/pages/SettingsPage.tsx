@@ -1,3 +1,4 @@
+import { settingsSaveOnServer } from "@/common/api/writes";
 import { useState } from "react";
 import { View } from "react-native";
 
@@ -10,8 +11,6 @@ import { ConfirmSheet } from "@/common/components/ui/ReasonSheet";
 import { Row, Stack } from "@/common/components/ui/Rows";
 import { useCan, useCfg } from "@/common/hooks/useLookups";
 import { toast } from "@/common/utils/toast";
-import { useAppDispatch } from "@/store/hooks";
-import { saveSettings } from "../store/settingsSlice";
 import type { AppSettings, BulkRule, BulkStaffType, LateSlab } from "../types/settings.types";
 
 // Same limits and names as the website's Settings page.
@@ -43,7 +42,6 @@ const slabText = (slabs: LateSlab[]) => (slabs.length ? slabs.map((s) => "day " 
 const BILLING: (keyof AppSettings)[] = ["tax", "advance", "lateFeeType", "lateFee", "lateGraceDays", "lateCap", "lateSlabs", "maxDiscountPct"];
 
 export default function SettingsPage() {
-	const dispatch = useAppDispatch();
 	const cfg = useCfg();
 	const can = useCan();
 	const ro = !can("Setting", "change");
@@ -71,10 +69,8 @@ export default function SettingsPage() {
 	});
 
 	const apply = (next: AppSettings) => {
-		const { company, tax, advance, enforceAdvance, deposit, depositPct, requireId, lateFeeType, lateFee, lateGraceDays, lateCap, lateSlabs, maxDiscountPct, bufferDays, bulkThreshold, bulkRule, bulkStaffType, pickupReminderDays, returnReminderDays, countryCode, terms } = next;
-		dispatch(saveSettings({ company, tax, advance, enforceAdvance, deposit, depositPct, requireId, lateFeeType, lateFee, lateGraceDays, lateCap, lateSlabs, maxDiscountPct, bufferDays, bulkThreshold, bulkRule, bulkStaffType, pickupReminderDays, returnReminderDays, countryCode, terms }));
 		setChanges(null);
-		toast("Settings saved");
+		void settingsSaveOnServer(next);
 	};
 
 	const save = () => {

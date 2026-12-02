@@ -1,3 +1,4 @@
+import { useAppDispatch } from "@/store/hooks";
 import { useMemo, useState } from "react";
 import { Pressable, View } from "react-native";
 import { router, useLocalSearchParams } from "expo-router";
@@ -18,8 +19,7 @@ import { useCustomers, useGarments } from "@/common/hooks/useLookups";
 import { useTheme } from "@/common/theme/ThemeProvider";
 import { dfmt } from "@/common/utils/format";
 import { toast } from "@/common/utils/toast";
-import { useAppDispatch, useAppSelector } from "@/store/hooks";
-import { alterationDeleted } from "@/modules/bookings/store/bookingSlice";
+import { alterationDeleteOnServer } from "@/common/api/writes";
 import { setAlterationStatus } from "@/modules/bookings/store/bookingThunks";
 import { altOverdue } from "@/modules/bookings/utils/bookingMath";
 import { AlterationFilterSheet, alterationFilterCount, noAlterationFilters, type AlterationFilters } from "../components/AlterationFilterSheet";
@@ -32,7 +32,6 @@ export { useAlterationGroups } from "../utils/alterationGroups";
 export default function AlterationsPage() {
 	const { colors } = useTheme();
 	const dispatch = useAppDispatch();
-	const user = useAppSelector((s) => s.settings.user);
 	const garments = useGarments();
 	const customers = useCustomers();
 	const groups = useAlterationGroups();
@@ -44,7 +43,7 @@ export default function AlterationsPage() {
 	const [filterSheet, setFilterSheet] = useState(false);
 	const [form, setForm] = useState<{ target?: AlterationTarget } | null>(null);
 	const [menu, setMenu] = useState<AlterationGroup | null>(null);
-	const [pick, setPick] = useState<{ mode: "edit" | "delete"; key: string } | null>(null);
+	const [pick, setPick] = useState<{ mode: "edit" | "delete" | "start"; key: string } | null>(null);
 	const [del, setDel] = useState<AlterationTarget | null>(null);
 
 	const gName = (id: string) => garments.find((g) => g.id === id)?.name ?? "";
@@ -83,9 +82,8 @@ export default function AlterationsPage() {
 	const openDetail = (g: AlterationGroup) => router.push({ pathname: "/alteration/[id]", params: { id: g.key } });
 	const confirmDelete = () => {
 		if (!del) return;
-		dispatch(alterationDeleted({ id: del.bid, gid: del.gid, index: del.index, by: user }));
+		void alterationDeleteOnServer(del.bid, del.gid, del.index);
 		setDel(null);
-		toast("Alteration deleted");
 	};
 	const delGroup = del ? groups.find((g) => g.key === `${del.bid}:${del.gid}`) : undefined;
 	const delLabel = delGroup && del ? altLabel(delGroup.list[del.index] ?? delGroup.list[0]) : "";
@@ -127,7 +125,7 @@ export default function AlterationsPage() {
 				}}
 			>
 				<Segmented value={tab} onChange={setTab} options={[["all", "All", all.length], ["pending", "Pending", count("pending")], ["in_progress", "In progress", count("in_progress")], ["completed", "Completed", count("completed")]]} />
-				<SearchFilter value={q} onChange={setQ} placeholder="Search work, garment or tailor" onFilter={() => setFilterSheet(true)} active={nFilters > 0} />
+				<SearchFilter value={q} onChange={setQ} placeholder="Work, garment or tailor" onFilter={() => setFilterSheet(true)} active={nFilters > 0} />
 			</Screen>
 
 			<AlterationFilterSheet visible={filterSheet} value={filters} onClose={() => setFilterSheet(false)} onApply={setFilters} />
@@ -136,7 +134,7 @@ export default function AlterationsPage() {
 			<Sheet visible={!!menu && !pick} title={menu ? gName(menu.it.gid) : ""} onClose={() => setMenu(null)}>
 				{menu ? (
 					<>
-						{menu.list.some((a) => a.status === "pending") ? <PickRow title="Start work" leading={<Icon name="scissors" size={16} color={colors.text} />} onPress={() => { const g = menu; setMenu(null); run(g, 0, "in_progress"); }} /> : null}
+						{menu.list.some((a) => a.status === "pending") ? <PickRow title="Start work" leading={<Icon name="scissors" size={16} color={colors.text} />} onPress={() => { const g = menu; setMenu(null); const open = g.list.map((a, i) => (a.status === "pending" ? i : -1)).filter((i) => i >= 0); if (open.length === 1) run(g, open[0], "in_progress"); else setPick({ mode: "start", key: g.key }); }} /> : null}
 						{menu.list.filter((a) => a.status !== "completed").length === 1 ? <PickRow title="Mark completed" leading={<Icon name="check" size={16} color={colors.success} />} onPress={() => { const g = menu; setMenu(null); run(g, g.list.findIndex((a) => a.status !== "completed"), "completed"); }} /> : null}
 						<PickRow title="Open" leading={<Icon name="chevron" size={16} color={colors.text} />} onPress={() => { const g = menu; setMenu(null); openDetail(g); }} />
 						<PickRow title="Print" leading={<Icon name="receipt" size={16} color={colors.text} />} onPress={() => { setMenu(null); toast("Printing is not available in the demo build"); }} />
@@ -155,6 +153,7 @@ export default function AlterationsPage() {
 					const t = { bid: picked.b.id, gid: picked.it.gid, index: i };
 					setPick(null);
 					if (pick.mode === "edit") setForm({ target: t });
+					else if (pick.mode === "start") run(picked, i, "in_progress");
 					else setDel(t);
 				}}
 			/>

@@ -1,3 +1,4 @@
+import { staffActiveOnServer } from "@/common/api/writes";
 import { useMemo, useState } from "react";
 import { Pressable, Switch, View } from "react-native";
 import { router } from "expo-router";
@@ -17,11 +18,10 @@ import { useCan, useInScope, useScope } from "@/common/hooks/useLookups";
 import { useOnOpen } from "@/common/hooks/useOnOpen";
 import { spacing } from "@/common/theme/tokens";
 import { toast } from "@/common/utils/toast";
-import { useAppDispatch, useAppSelector } from "@/store/hooks";
+import { useAppSelector } from "@/store/hooks";
 import { CredentialsSheet, type Credentials } from "../components/CredentialsSheet";
 import { ResetPasswordSheet } from "../components/ResetPasswordSheet";
 import { StaffFormSheet } from "../components/StaffFormSheet";
-import { setStaffActive } from "../store/staffSlice";
 import type { Staff } from "../types/staff.types";
 import { STAFF_TYPES, staffTypeOf } from "../utils/staffTypes";
 
@@ -33,7 +33,6 @@ const noFilters: Filters = { branch: "", type: "" };
 
 export default function StaffPage() {
 	const { colors } = useTheme();
-	const dispatch = useAppDispatch();
 	const can = useCan();
 	const scope = useScope();
 	const allStaff = useAppSelector((s) => s.staff.staff);
@@ -62,8 +61,7 @@ export default function StaffPage() {
 	}, [staff, q, filters]);
 	const nFilters = [filters.branch, filters.type].filter(Boolean).length;
 	const toggle = (s: Staff, active: boolean) => {
-		dispatch(setStaffActive({ id: s.id, active }));
-		toast(active ? "Staff activated" : "Staff deactivated");
+		void staffActiveOnServer(s.id, active);
 	};
 
 	return (
@@ -88,7 +86,10 @@ export default function StaffPage() {
 								right={
 									<View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
 										{change ? (
-											<Switch value={s.active} onValueChange={(v) => (locked || s.id === myId ? toast(locked ? "The Super Admin cannot be deactivated" : "You cannot deactivate your own account") : toggle(s, v))} accessibilityLabel={"Active: " + s.name} trackColor={{ false: colors.border, true: colors.primary }} />
+											// Its own touch target around the switch, so a tap on or beside it toggles and never reaches the row (which opens the detail page).
+											<Pressable onPress={() => (locked || s.id === myId ? toast(locked ? "The Super Admin cannot be deactivated" : "You cannot deactivate your own account") : toggle(s, !s.active))} hitSlop={10} accessibilityRole="switch" accessibilityState={{ checked: s.active }} accessibilityLabel={"Active: " + s.name} style={{ paddingHorizontal: 4, paddingVertical: 2 }}>
+												<View pointerEvents="none"><Switch value={s.active} trackColor={{ false: colors.border, true: colors.primary }} /></View>
+											</Pressable>
 										) : <AppText size="sm" color={s.active ? "success" : "muted"}>{s.active ? "Active" : "Inactive"}</AppText>}
 										{change && !locked ? (
 											<Pressable accessibilityRole="button" accessibilityLabel="More actions" hitSlop={8} onPress={() => setMenu(s)} style={{ width: 32, height: 32, alignItems: "center", justifyContent: "center" }}>
@@ -109,7 +110,7 @@ export default function StaffPage() {
 						{ label: "Inactive", value: rows.filter((s) => !s.active).length, icon: "alert", color: "primary" }
 					]} />
 				</View>
-				<SearchFilter value={q} onChange={setQ} placeholder="Search name, email or phone" onFilter={() => setFilterSheet(true)} active={nFilters > 0} />
+				<SearchFilter value={q} onChange={setQ} placeholder="Name, email or phone" onFilter={() => setFilterSheet(true)} active={nFilters > 0} />
 			</Screen>
 
 			<StaffFilterSheet visible={filterSheet} value={filters} showBranch={!scope.isBound} onClose={() => setFilterSheet(false)} onApply={setFilters} />

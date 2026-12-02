@@ -8,7 +8,7 @@
     "icon": "./assets/images/icon.png",
     "scheme": "urbanclub",
     "userInterfaceStyle": "light",
-    "backgroundColor": "#14213d",
+    "backgroundColor": "#0a0a45",
     "ios": {
       "bundleIdentifier": "com.urbanclub.mobile",
       "supportsTablet": false,
@@ -20,7 +20,7 @@
     "android": {
       "package": "com.urbanclub.mobile",
       "adaptiveIcon": {
-        "backgroundColor": "#14213d",
+        "backgroundColor": "#0a0a45",
         "foregroundImage": "./assets/images/android-icon-foreground.png",
         "backgroundImage": "./assets/images/android-icon-background.png",
         "monochromeImage": "./assets/images/android-icon-monochrome.png"
@@ -42,7 +42,7 @@
       [
         "expo-splash-screen",
         {
-          "backgroundColor": "#14213d",
+          "backgroundColor": "#0a0a45",
           "image": "./assets/images/splash-icon.png",
           "imageWidth": 76
         }
@@ -58,7 +58,16 @@
         {
           "photosPermission": "Urban Club lets you pick a photo of a customer's ID proof from your library to attach to their record."
         }
-      ]
+      ],
+      [
+        "expo-media-library",
+        {
+          "savePhotosPermission": "Urban Club saves garment barcode images to your photo library when you download them.",
+          "isAccessMediaLocationEnabled": false,
+          "granularPermissions": ["photo"]
+        }
+      ],
+      "expo-sharing"
     ],
     "experiments": {
       "typedRoutes": true

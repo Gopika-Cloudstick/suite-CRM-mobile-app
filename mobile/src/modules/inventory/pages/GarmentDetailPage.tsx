@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type ReactElement } from "react";
 import { View } from "react-native";
 import { router, useLocalSearchParams } from "expo-router";
 
@@ -16,11 +16,10 @@ import { useAllBookings, useBookings, useCan, useGarment } from "@/common/hooks/
 import { useTheme } from "@/common/theme/ThemeProvider";
 import { dfmt, money, titleCase } from "@/common/utils/format";
 import { STATUS } from "@/common/utils/status";
-import { toast } from "@/common/utils/toast";
-import { useAppDispatch, useAppSelector } from "@/store/hooks";
+import { useAppSelector } from "@/store/hooks";
 import { BookingCard } from "@/modules/bookings/components/BookingCard";
 import { itemAlts, rentable } from "@/modules/bookings/utils/bookingMath";
-import { finishRepair, removeGarment, setGarmentStatus, writeOff } from "../store/inventorySlice";
+import { garmentDamageOnServer, garmentRemoveOnServer, garmentRetireOnServer } from "@/common/api/writes";
 import { DamageSheet, GarmentTransferSheet, RepairSheet } from "../components/InventorySheets";
 import { GarmentFormSheet } from "../components/GarmentFormSheet";
 import { BarcodeView, GarmentThumb } from "../components/GarmentVisuals";
@@ -32,9 +31,7 @@ type Dialog = "" | "edit" | "transfer" | "damage" | "repair" | "return" | "write
 export default function GarmentDetailPage() {
 	const { id } = useLocalSearchParams<{ id: string }>();
 	const { colors } = useTheme();
-	const dispatch = useAppDispatch();
 	const can = useCan();
-	const user = useAppSelector((s) => s.settings.user);
 	const g = useGarment(id);
 	const bookings = useBookings();
 	const allBookings = useAllBookings();
@@ -66,7 +63,6 @@ export default function GarmentDetailPage() {
 	const damaged = g.active && g.status === "damaged";
 	const canRetire = g.active && g.status !== "retired" && !damaged;
 	const canRemove = g.active && ["available", "retired"].includes(g.status);
-	const act = (a: Parameters<typeof dispatch>[0], message: string) => { dispatch(a); toast(message); };
 
 	return (
 		<>
@@ -77,7 +73,7 @@ export default function GarmentDetailPage() {
 						<View style={{ flex: 1, gap: 6 }}>
 							<AppText size="lg" weight="bold">{g.name}</AppText>
 							<AppText size="sm" color="muted" mono>{g.bc}</AppText>
-							<Row>
+							<Row wrap>
 								{g.active ? <Badge status={g.status} /> : <Pill label="Removed" color="statusRetired" />}
 								{onLoan ? <Pill label={"On loan to " + nameOf(g.branch)} color="warning" /> : null}
 							</Row>
@@ -99,23 +95,24 @@ export default function GarmentDetailPage() {
 							<Button label="Book this" flex={1} disabled={!rentable(g)} onPress={() => router.push({ pathname: "/booking/new", params: { garment: g.id } })} />
 							{mayChange ? <Button label="Edit" icon="edit" variant="ghost" flex={1} onPress={() => setDialog("edit")} /> : null}
 						</Row>
-						{mayChange || mayTransfer ? (
-							<Row wrap>
-								{mayTransfer ? <Button label="Transfer" icon="swap" variant="ghost" size="sm" onPress={() => setDialog("transfer")} /> : null}
-								{mayChange && g.active && g.status === "available" ? <Button label="Send to inspection" variant="ghost" size="sm" onPress={() => act(setGarmentStatus({ id: g.id, status: "inspection", by: user }), "Sent to inspection")} /> : null}
-								{mayChange && g.active && g.status === "inspection" ? <Button label="Return to stock" variant="ghost" size="sm" onPress={() => act(setGarmentStatus({ id: g.id, status: "available", by: user }), "Back in stock")} /> : null}
-								{mayChange && g.active && g.status === "available" ? <Button label="Mark damaged" variant="ghost" size="sm" onPress={() => setDialog("damage")} /> : null}
-								{mayChange && damaged && !inRepair ? <Button label="Repair" variant="ghost" size="sm" onPress={() => setDialog("repair")} /> : null}
-								{mayChange && damaged && inRepair ? <Button label="Return to available stock" variant="ghost" size="sm" onPress={() => setDialog("return")} /> : null}
-							</Row>
-						) : null}
-						{mayChange ? (
-							<Row wrap>
-								{damaged ? <Button label="Write off" variant="danger" size="sm" onPress={() => setDialog("writeoff")} /> : null}
-								{canRetire ? <Button label="Retire" variant="danger" size="sm" onPress={() => setDialog("retire")} /> : null}
-								{canRemove ? <Button label="Remove from stock" variant="danger" size="sm" onPress={() => setDialog("remove")} /> : null}
-							</Row>
-						) : null}
+						{(() => {
+							const actions: ReactElement[] = [];
+							if (mayTransfer) actions.push(<Button key="transfer" label="Transfer" icon="swap" variant="ghost" flex={1} onPress={() => setDialog("transfer")} />);
+							if (mayChange && g.active && g.status === "available") actions.push(<Button key="damage" label="Mark damaged" variant="ghost" flex={1} onPress={() => setDialog("damage")} />);
+							if (mayChange && damaged && !inRepair) actions.push(<Button key="repair" label="Repair" variant="ghost" flex={1} onPress={() => setDialog("repair")} />);
+							if (mayChange && damaged && inRepair) actions.push(<Button key="return" label="Return to stock" variant="ghost" flex={1} onPress={() => setDialog("return")} />);
+							if (mayChange && damaged) actions.push(<Button key="writeoff" label="Write off" variant="danger" flex={1} onPress={() => setDialog("writeoff")} />);
+							if (mayChange && canRetire) actions.push(<Button key="retire" label="Retire" variant="danger" flex={1} onPress={() => setDialog("retire")} />);
+							if (mayChange && canRemove) actions.push(<Button key="remove" label="Remove" variant="danger" flex={1} onPress={() => setDialog("remove")} />);
+							const rows: ReactElement[][] = [];
+							for (let i = 0; i < actions.length; i += 2) rows.push(actions.slice(i, i + 2));
+							return rows.map((pair, i) => (
+								<Row key={i}>
+									{pair}
+									{pair.length === 1 ? <View style={{ flex: 1 }} /> : null}
+								</Row>
+							));
+						})()}
 					</View>
 				) : (
 					<View style={{ marginTop: 16 }}><Button label="Book this" block disabled={!rentable(g)} onPress={() => router.push({ pathname: "/booking/new", params: { garment: g.id } })} /></View>
@@ -202,10 +199,10 @@ export default function GarmentDetailPage() {
 			<GarmentTransferSheet visible={dialog === "transfer"} garment={g} onClose={close} />
 			<DamageSheet visible={dialog === "damage"} garment={g} onClose={close} />
 			<RepairSheet visible={dialog === "repair"} garment={g} cost={open?.repairCost} onClose={close} />
-			<ReasonSheet visible={dialog === "return"} title="Return to available stock" text="The repair is done and the garment goes back to available stock." label="Return to stock" onClose={close} onConfirm={(note) => { dispatch(finishRepair({ id: g.id, note, by: user })); close(); toast("Back in stock"); }} />
-			<ReasonSheet visible={dialog === "writeoff"} title="Write off" text="The garment cannot be repaired and leaves the rentable stock." label="Write off" onClose={close} onConfirm={(reason) => { dispatch(writeOff({ id: g.id, reason, by: user })); close(); toast("Garment written off"); }} />
-			<ReasonSheet visible={dialog === "retire"} title="Retire garment" text="Retired garments cannot be booked." label="Retire" onClose={close} onConfirm={(reason) => { dispatch(setGarmentStatus({ id: g.id, status: "retired", reason, by: user })); close(); toast("Garment retired"); }} />
-			<ReasonSheet visible={dialog === "remove"} title="Remove from stock" text="The garment leaves stock but its history is kept." label="Remove" onClose={close} onConfirm={(reason) => { dispatch(removeGarment({ id: g.id, reason, by: user })); close(); toast("Garment removed from stock"); }} />
+			<ReasonSheet visible={dialog === "return"} title="Return to available stock" text="The repair is done and the garment goes back to available stock." label="Return to stock" onClose={close} onConfirm={(note) => { void garmentDamageOnServer(g.id, "return_to_stock", { note }, "Garment returned to available stock"); close(); }} />
+			<ReasonSheet visible={dialog === "writeoff"} title="Write off" text="The garment cannot be repaired and leaves the rentable stock." label="Write off" onClose={close} onConfirm={(reason) => { void garmentDamageOnServer(g.id, "write_off", { note: reason }, "Garment written off"); close(); }} />
+			<ReasonSheet visible={dialog === "retire"} title="Retire garment" text="Retired garments cannot be booked." label="Retire" onClose={close} onConfirm={(reason) => { void garmentRetireOnServer(g.id, reason); close(); }} />
+			<ReasonSheet visible={dialog === "remove"} title="Remove from stock" text="The garment leaves stock but its history is kept." label="Remove" onClose={close} onConfirm={(reason) => { void garmentRemoveOnServer(g.id, reason).then((r) => { if (r !== undefined) router.back(); }); close(); }} />
 		</>
 	);
 }

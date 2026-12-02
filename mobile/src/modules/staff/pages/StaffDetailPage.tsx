@@ -1,3 +1,4 @@
+import { staffActiveOnServer } from "@/common/api/writes";
 import { useState, type ReactNode } from "react";
 import { Pressable, View } from "react-native";
 import { router, useLocalSearchParams } from "expo-router";
@@ -20,13 +21,11 @@ import { useBookings, useCan, useCustomers, useGarments } from "@/common/hooks/u
 import { useTheme } from "@/common/theme/ThemeProvider";
 import { dfmt, money } from "@/common/utils/format";
 import { ConfirmSheet } from "@/common/components/ui/ReasonSheet";
-import { toast } from "@/common/utils/toast";
-import { useAppDispatch, useAppSelector } from "@/store/hooks";
+import { useAppSelector } from "@/store/hooks";
 import { balOf, invTotal } from "@/modules/bookings/utils/bookingMath";
 import { CredentialsSheet, type Credentials } from "../components/CredentialsSheet";
 import { ResetPasswordSheet } from "../components/ResetPasswordSheet";
 import { StaffFormSheet } from "../components/StaffFormSheet";
-import { setStaffActive } from "../store/staffSlice";
 import { staffActivity } from "../utils/staffActivity";
 import { staffTypeOf, typeLabel } from "../utils/staffTypes";
 
@@ -41,7 +40,6 @@ export default function StaffDetailPage() {
 	const customers = useCustomers();
 	const garments = useGarments();
 	const requests = useAppSelector((st) => st.discounts.requests);
-	const dispatch = useAppDispatch();
 	const can = useCan();
 	const myId = useAppSelector((st) => st.settings.userId);
 	const [tab, setTab] = useState<Tab>("bookings");
@@ -61,9 +59,8 @@ export default function StaffDetailPage() {
 	const gName = (gid: string) => garments.find((g) => g.id === gid)?.name ?? "";
 	const gCode = (gid: string) => garments.find((g) => g.id === gid)?.bc ?? "";
 	const toggle = () => {
-		dispatch(setStaffActive({ id: s.id, active: !s.active }));
 		close();
-		toast(s.active ? "Staff deactivated" : "Staff activated");
+		void staffActiveOnServer(s.id, !s.active);
 	};
 
 	const tabs: [string, string, number][] = [

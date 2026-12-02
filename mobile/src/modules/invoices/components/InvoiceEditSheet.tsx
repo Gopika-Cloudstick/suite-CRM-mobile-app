@@ -1,15 +1,15 @@
+import { useAppDispatch } from "@/store/hooks";
+import { invoiceNotesOnServer } from "@/common/api/writes";
 import { useState } from "react";
 
 import { AppText } from "@/common/components/ui/AppText";
 import { Button } from "@/common/components/ui/Button";
 import { TextField } from "@/common/components/ui/Fields";
 import { Sheet } from "@/common/components/ui/Sheet";
-import { useGarments, useUser } from "@/common/hooks/useLookups";
+import { useGarments } from "@/common/hooks/useLookups";
 import { useOnOpen } from "@/common/hooks/useOnOpen";
 import { money } from "@/common/utils/format";
 import { toast } from "@/common/utils/toast";
-import { useAppDispatch } from "@/store/hooks";
-import { invoiceNotesSet } from "@/modules/bookings/store/bookingSlice";
 import { setItemPrice } from "@/modules/bookings/store/bookingThunks";
 import type { Booking } from "@/modules/bookings/types/booking.types";
 import { activeItems, baseRent } from "@/modules/bookings/utils/bookingMath";
@@ -24,7 +24,6 @@ interface Props {
 // and the notes. The invoice number stays the same.
 export function InvoiceEditSheet({ booking: b, visible, onClose }: Props) {
 	const dispatch = useAppDispatch();
-	const user = useUser();
 	const garments = useGarments();
 	const [rents, setRents] = useState<Record<string, string>>({});
 	const [reason, setReason] = useState("");
@@ -49,7 +48,7 @@ export function InvoiceEditSheet({ booking: b, visible, onClose }: Props) {
 			const why = dispatch(setItemPrice(b.id, i.gid, Number(rents[i.gid]), reason));
 			if (why) return setErr(why);
 		}
-		if (notes.trim() !== (b.invoice?.notes ?? "").trim()) dispatch(invoiceNotesSet({ id: b.id, notes: notes.trim(), by: user }));
+		if (notes.trim() !== (b.invoice?.notes ?? "").trim()) void invoiceNotesOnServer(b.invoice!.no, notes.trim());
 		onClose();
 		toast("Invoice updated, the invoice number is unchanged");
 	};

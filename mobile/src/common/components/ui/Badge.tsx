@@ -25,5 +25,5 @@ export function Badge({ status, label }: { status: string; label?: string }) {
 }
 
 const styles = StyleSheet.create({
-	pill: { paddingHorizontal: 9, paddingVertical: 2, borderRadius: radius.pill, alignSelf: "flex-start" }
+	pill: { paddingHorizontal: 9, paddingVertical: 2, borderRadius: radius.pill, alignSelf: "flex-start", maxWidth: "100%" }
 });

@@ -13,10 +13,9 @@ import { useAllBookings, useGarments, useScope } from "@/common/hooks/useLookups
 import { useTheme } from "@/common/theme/ThemeProvider";
 import { radius, spacing } from "@/common/theme/tokens";
 import { dfmt, titleCase } from "@/common/utils/format";
-import { toast } from "@/common/utils/toast";
-import { useAppDispatch, useAppSelector } from "@/store/hooks";
+import { useAppSelector } from "@/store/hooks";
 import { availabilityOf } from "../utils/availability";
-import { setEnquiryStatus } from "../store/enquirySlice";
+import { enquiryStatusOnServer } from "@/common/api/writes";
 import type { Enquiry, EnquiryStatus } from "../types/enquiry.types";
 
 // Statuses that are set by hand. New is where every enquiry starts and Converted is reached only by creating the
@@ -36,7 +35,6 @@ interface Props {
 
 export function EnquirySheet({ id, onClose, canChange, canConvert, onConvert, onFollowUp, onEdit, onDelete }: Props) {
 	const { colors } = useTheme();
-	const dispatch = useAppDispatch();
 	const e = useAppSelector((s) => s.enquiries.enquiries.find((x) => x.id === id));
 	const garments = useGarments();
 	const scope = useScope();
@@ -117,7 +115,7 @@ export function EnquirySheet({ id, onClose, canChange, canConvert, onConvert, on
 					{open ? (
 						<View style={{ gap: spacing.s1 }}>
 							<AppText size="sm" weight="bold" color="muted">MARK AS</AppText>
-							<ChipRow wrap value="" onChange={(s) => { dispatch(setEnquiryStatus({ id: e.id, status: s as EnquiryStatus })); toast("Enquiry marked " + titleCase(s).toLowerCase()); }} options={SETTABLE.filter(([s]) => s !== e.status)} />
+							<ChipRow wrap value="" onChange={(s) => enquiryStatusOnServer(e.id, s, undefined, "Enquiry marked " + titleCase(s).toLowerCase())} options={SETTABLE.filter(([s]) => s !== e.status)} />
 						</View>
 					) : (
 						<AppText size="sm" color="muted">{e.booking ? "Converted to booking " + e.booking + ". A converted enquiry is closed." : "Converted. A converted enquiry is closed."}</AppText>

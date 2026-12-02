@@ -69,7 +69,8 @@ function Month({ value, min, max, onPick }: { value: string; min?: string; max?:
 	const first = new Date(Date.UTC(view.y, view.m, 1)).getUTCDay();
 	const days = new Date(Date.UTC(view.y, view.m + 1, 0)).getUTCDate();
 	const cells: (number | null)[] = [...Array(first).fill(null), ...Array.from({ length: days }, (_, i) => i + 1)];
-	while (cells.length % 7) cells.push(null);
+	// Always six week rows (the most any month needs) so the grid keeps one height whatever month is shown.
+	while (cells.length < 42) cells.push(null);
 
 	const here = monthKey(view.y, view.m);
 	const canPrev = !min || monthKey(parse(min).y, parse(min).m) < here;

@@ -1,5 +1,5 @@
 import { createContext, useContext, type ReactNode } from "react";
-import { Platform, Pressable, TextInput, View } from "react-native";
+import { Keyboard, Platform, Pressable, TextInput, View } from "react-native";
 
 import { AppText } from "./AppText";
 import { Icon, type IconName } from "./Icon";
@@ -7,6 +7,9 @@ import { useTheme } from "@/common/theme/ThemeProvider";
 import { shadow } from "@/common/theme/shadows";
 import { radius } from "@/common/theme/tokens";
 import type { ColorName } from "@/common/theme/tokens";
+import { soft, toneOf } from "@/common/theme/tones";
+import { GradientFill } from "./Gradient";
+import { SearchCancel } from "./SearchBox";
 import { initials } from "@/common/utils/format";
 
 // The list language of the "Find" design: rows sit in one rounded, bordered group split by hairlines,
@@ -54,37 +57,40 @@ interface RowProps {
 	right?: ReactNode;
 	// A ready-made leading element (replaces name / swatch / icon).
 	lead?: ReactNode;
+	// A tighter row (smaller avatar, title and padding) for long lists such as Bookings.
+	compact?: boolean;
 }
 
 export function useJoined() {
 	return useContext(JoinedContext);
 }
 
-export function FindRow({ title, sub, value, valueSub, name, swatch, icon, onPress, chevron, last, right, lead: leadNode }: RowProps) {
-	const { colors } = useTheme();
+export function FindRow({ title, sub, value, valueSub, name, swatch, icon, onPress, chevron, last, right, lead: leadNode, compact }: RowProps) {
+	const { colors, dark } = useTheme();
 	const joined = useContext(JoinedContext);
-	const box = { width: 44, height: 44, alignItems: "center", justifyContent: "center", backgroundColor: colors.accentSoft } as const;
+	const dim = compact ? 36 : 44;
+	const box = { width: dim, height: dim, alignItems: "center", justifyContent: "center", backgroundColor: colors.accentSoft } as const;
 	const lead = leadNode ? leadNode : swatch ? (
 		<View style={{ ...box, borderRadius: 12, backgroundColor: colors.surface2 }}><View style={{ width: 20, height: 20, borderRadius: 5, backgroundColor: swatch, borderWidth: 1, borderColor: "rgba(0,0,0,0.12)" }} /></View>
 	) : name ? (
-		<View style={{ ...box, borderRadius: 22 }}><AppText weight="bold" style={{ color: colors.primary, fontSize: 15 }}>{initials(name)}</AppText></View>
+		<View style={{ ...box, borderRadius: dim / 2, backgroundColor: toneOf(name, dark).bg }}><GradientFill colors={soft(toneOf(name, dark).bg, dark)} radius={dim / 2} /><AppText weight="bold" style={{ color: toneOf(name, dark).fg, fontSize: compact ? 13 : 15 }}>{initials(name)}</AppText></View>
 	) : icon ? (
-		<View style={{ ...box, borderRadius: 12 }}><Icon name={icon} size={18} color={colors.primary} /></View>
+		<View style={{ ...box, borderRadius: 12 }}><GradientFill colors={soft(colors.accentSoft, dark)} radius={12} /><Icon name={icon} size={18} color={colors.primary} /></View>
 	) : null;
 	return (
 		<Pressable
 			onPress={onPress}
 			disabled={!onPress}
 			accessibilityRole={onPress ? "button" : undefined}
-			style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: 12, minHeight: 68, paddingVertical: 10, paddingHorizontal: joined ? 14 : 0, borderBottomWidth: joined || last ? 0 : 1, borderBottomColor: colors.border, backgroundColor: pressed ? colors.surface2 : "transparent" })}
+			style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: compact ? 10 : 12, minHeight: compact ? 54 : 68, paddingVertical: compact ? 6 : 10, paddingHorizontal: joined ? 14 : 0, borderBottomWidth: joined || last ? 0 : 1, borderBottomColor: colors.border, backgroundColor: pressed ? colors.surface2 : "transparent" })}
 		>
 			{lead}
-			<View style={{ flex: 1, minWidth: 0, gap: 2 }}>
-				<AppText size="lg" weight="semibold" numberOfLines={1}>{title}</AppText>
+			<View style={{ flex: 1, minWidth: 0, gap: compact ? 0 : 2 }}>
+				<AppText size={compact ? "base" : "lg"} weight="semibold" numberOfLines={1}>{title}</AppText>
 				{sub ? (typeof sub === "string" ? <AppText size="sm" color="muted" numberOfLines={1}>{sub}</AppText> : sub) : null}
 			</View>
 			{value !== undefined || valueSub ? (
-				<View style={{ alignItems: "flex-end", gap: 2, maxWidth: "42%" }}>
+				<View style={{ alignItems: "flex-end", gap: 2, minWidth: 84, maxWidth: "42%", flexShrink: 0 }}>
 					{value !== undefined ? (typeof value === "string" ? <AppText weight="semibold" numberOfLines={1} mono>{value}</AppText> : value) : null}
 					{valueSub ? (typeof valueSub === "string" ? <AppText size="sm" color="muted" numberOfLines={1}>{valueSub}</AppText> : valueSub) : null}
 				</View>
@@ -100,12 +106,13 @@ export function SearchFilter({ value, onChange, placeholder, onFilter, active, t
 	const { colors } = useTheme();
 	return (
 		<View style={{ flexDirection: "row", gap: 8, marginBottom: 10 }}>
-			<View style={{ flex: 1, flexDirection: "row", alignItems: "center", gap: 10, minHeight: 46, paddingHorizontal: 14, borderRadius: radius.lg, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface, ...shadow("sm") }}>
+			<View style={{ flex: 1, flexDirection: "row", alignItems: "center", gap: 8, minHeight: 46, paddingHorizontal: 12, borderRadius: radius.lg, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface, ...shadow("sm") }}>
 				<Icon name="search" size={16} color={colors.muted} />
-				<TextInput value={value} onChangeText={onChange} placeholder={placeholder} placeholderTextColor={colors.muted} autoCorrect={false} returnKeyType="search" clearButtonMode="while-editing" style={{ flex: 1, minWidth: 0, height: 42, color: colors.text, fontSize: 14 }} />
+				<TextInput value={value} onChangeText={onChange} placeholder={placeholder} placeholderTextColor={colors.muted} numberOfLines={1} multiline={false} allowFontScaling={false} autoCorrect={false} returnKeyType="search" style={{ flex: 1, minWidth: 0, minHeight: 42, paddingVertical: 0, color: colors.text, fontSize: 13, textAlignVertical: "center" }} />
+					<SearchCancel value={value} onClear={() => { onChange(""); Keyboard.dismiss(); }} />
 			</View>
 			{onFilter ? (
-				<Pressable onPress={onFilter} accessibilityRole="button" accessibilityLabel="Filter" style={{ minHeight: 46, paddingHorizontal: 14, borderRadius: radius.lg, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface, flexDirection: "row", alignItems: "center", gap: 6, ...shadow("sm") }}>
+				<Pressable onPress={onFilter} accessibilityRole="button" accessibilityLabel="Filter" style={{ minHeight: 46, paddingHorizontal: 12, borderRadius: radius.lg, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface, flexDirection: "row", alignItems: "center", gap: 5, ...shadow("sm") }}>
 					<Icon name="filter" size={16} color={colors.text} />
 					<AppText size="base" weight="medium">Filter</AppText>
 					{active ? <View style={{ position: "absolute", top: 8, right: 8, width: 8, height: 8, borderRadius: 4, backgroundColor: colors.primary, borderWidth: 2, borderColor: colors.surface }} /> : null}

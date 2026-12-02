@@ -22,6 +22,8 @@ export interface Expense {
 	bank?: string;
 	branch: string;
 	notes: string;
+	/** The website's separate description field; the app keeps it as it is. */
+	description?: string;
 	voucher: Voucher | null;
 }
 

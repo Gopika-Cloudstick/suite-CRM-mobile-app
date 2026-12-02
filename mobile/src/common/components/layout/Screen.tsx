@@ -2,7 +2,7 @@ import { Animated, FlatList, KeyboardAvoidingView, RefreshControl, ScrollView, V
 import * as Haptics from "expo-haptics";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useIsFocused, useRoute } from "expo-router";
-import { useCallback, useLayoutEffect, useState, type ReactNode } from "react";
+import { useCallback, useLayoutEffect, useRef, useState, type ComponentRef, type ReactNode } from "react";
 import type { NativeScrollEvent, NativeSyntheticEvent } from "react-native";
 import { GestureDetector, type usePanGesture } from "react-native-gesture-handler";
 
@@ -14,6 +14,7 @@ import { JoinedItem } from "@/common/components/ui/FindList";
 import { Toast } from "@/common/components/ui/Toast";
 import { tabBarHidden, useTabBarScroll } from "@/common/hooks/useTabBarScroll";
 import { registerRootHeader, setHeader } from "@/common/utils/header";
+import { useKeyboardOpen, useKeyboardReveal, type ViewRef } from "@/common/hooks/useKeyboardReveal";
 import { useTheme } from "@/common/theme/ThemeProvider";
 import { sizes, spacing } from "@/common/theme/tokens";
 
@@ -73,19 +74,34 @@ export function Screen<T = never>({ title, root, right, pinned, top, swipe, onRe
 	const topPad = root ? spacing.s4 : 12;
 	const topGap = root ? 12 : 8;
 	const tabSpace = root ? sizes.tabbar + insets.bottom + spacing.s5 : spacing.s6 + insets.bottom;
-	const barSpace = bar ? 104 + insets.bottom : tabSpace;
+	// The bottom bar sits below the list (not over it), so the keyboard lifts it and the list ends above it.
+	const barSpace = bar ? spacing.s5 : tabSpace;
 	const tabScroll = useTabBarScroll(!!root);
-	// How far the content has scrolled: the fade under a pinned header grows in as it moves away from the very top.
-	const [scrollY] = useState(() => new Animated.Value(0));
+	// Keep the field being typed in above the keyboard: the screen shrinks for the keyboard, then scrolls to the field.
+	const box = useRef<ViewRef>(null);
+	const listRef = useRef<FlatList<T>>(null);
+	const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
+	const offsetY = useRef(0);
+	const keyboardOpen = useKeyboardOpen();
+	useKeyboardReveal(box, (dy) => {
+		const y = Math.max(0, offsetY.current + dy);
+		listRef.current?.scrollToOffset({ offset: y, animated: true });
+		scrollRef.current?.scrollTo({ y, animated: true });
+	});
+	// The fade under the top edge shows once the content has moved off the very top. It only changes when that line is
+	// crossed, and fades on the native thread, so scrolling never waits on JavaScript to redraw it.
+	const [topFade] = useState(() => new Animated.Value(0));
+	const scrolled = useRef(false);
 	const onScroll = useCallback((e: NativeSyntheticEvent<NativeScrollEvent>) => {
 		tabScroll(e);
-		scrollY.setValue(e.nativeEvent.contentOffset.y);
-	}, [tabScroll, scrollY]);
-	const topFade = scrollY.interpolate({ inputRange: [0, 24], outputRange: [0, 1], extrapolate: "clamp" });
+		offsetY.current = e.nativeEvent.contentOffset.y;
+		const away = e.nativeEvent.contentOffset.y > 12;
+		if (away === scrolled.current) return;
+		scrolled.current = away;
+		Animated.timing(topFade, { toValue: away ? 1 : 0, duration: 140, useNativeDriver: true }).start();
+	}, [tabScroll, topFade]);
 	// The floating tab bar slides away while scrolling down; its fade goes with it.
 	const bottomFade = tabBarHidden.interpolate({ inputRange: [0, 1], outputRange: [1, 0] });
-	const focused = useIsFocused();
-	const routeName = useRoute().name;
 	const canRefresh = refresh ?? !bar;
 	const [refreshing, setRefreshing] = useState(false);
 	const pull = useCallback(async () => {
@@ -100,19 +116,17 @@ export function Screen<T = never>({ title, root, right, pinned, top, swipe, onRe
 	const refreshControl = canRefresh ? (
 		<RefreshControl refreshing={refreshing} onRefresh={pull} tintColor={colors.primary} colors={[colors.primary]} progressBackgroundColor={colors.surface} progressViewOffset={refreshOffset} />
 	) : undefined;
-	// Publish title/actions to the fixed header above the navigator while this screen is in front.
-	useLayoutEffect(() => {
-		const h = { title, root: !!root, right: fab ? <>{right}<HeaderAction icon="plus" label={fab.label} onPress={fab.onPress} /></> : right, route: routeName };
-		if (focused) setHeader(h);
-		else if (root) registerRootHeader(h);
-	});
 
 	return (
 		<KeyboardAvoidingView behavior="padding" style={{ flex: 1, backgroundColor: colors.bg }}>
+			<HeaderPublisher title={title} root={!!root} right={fab ? <>{right}<HeaderAction icon="plus" label={fab.label} onPress={fab.onPress} /></> : right} />
 			<SwipeBody swipe={swipe} top={top ? <View style={{ backgroundColor: colors.bg, paddingHorizontal: spacing.screenX, paddingTop: topGap }}>{top}</View> : null}>
-			<View style={{ flex: 1 }}>
+			{/* The pinned block (search, filters) sits above the scroller, never inside it, so rows can not slide over it. */}
+			{pinned ? <View style={{ backgroundColor: colors.bg, paddingHorizontal: spacing.screenX, paddingTop: topGap, paddingBottom: spacing.s3, zIndex: 5 }}>{pinned}</View> : null}
+			<View ref={box} style={{ flex: 1 }}>
 			{list ? (
 				<FlatList
+						ref={listRef}
 					data={list.data}
 					keyExtractor={list.keyOf}
 					renderItem={({ item, index }) => {
@@ -124,49 +138,59 @@ export function Screen<T = never>({ title, root, right, pinned, top, swipe, onRe
 					keyboardShouldPersistTaps="handled"
 					keyboardDismissMode="on-drag"
 					refreshControl={refreshControl}
-					stickyHeaderIndices={pinned ? [0] : undefined}
 					showsVerticalScrollIndicator={false}
 						onScroll={onScroll}
-						scrollEventThrottle={32}
+						scrollEventThrottle={16}
+					removeClippedSubviews={false}
 					initialNumToRender={8}
-					maxToRenderPerBatch={6}
-					windowSize={7}
-					contentContainerStyle={{ paddingHorizontal: spacing.screenX, paddingBottom: barSpace, paddingTop: pinned ? 0 : topPad }}
-					ListHeaderComponent={<View>{pinned ? <View style={{ backgroundColor: colors.bg, marginHorizontal: -spacing.screenX, paddingHorizontal: spacing.screenX, paddingTop: topGap, paddingBottom: spacing.s3 }}>{pinned}</View> : null}{children}</View>}
+					maxToRenderPerBatch={4}
+					windowSize={5}
+					contentContainerStyle={{ paddingHorizontal: spacing.screenX, paddingBottom: barSpace, paddingTop: pinned ? 4 : topPad }}
+					ListHeaderComponent={<View>{children}</View>}
 					ListEmptyComponent={list.empty as React.ReactElement}
 				/>
 			) : (
 				<ScrollView
+						ref={scrollRef}
 					keyboardShouldPersistTaps="handled"
 					keyboardDismissMode="on-drag"
 					refreshControl={refreshControl}
-					stickyHeaderIndices={pinned ? [0] : undefined}
 					showsVerticalScrollIndicator={false}
 						onScroll={onScroll}
 						scrollEventThrottle={16}
-					contentContainerStyle={{ paddingHorizontal: spacing.screenX, paddingBottom: barSpace, paddingTop: pinned ? 0 : topPad }}
+					contentContainerStyle={{ paddingHorizontal: spacing.screenX, paddingBottom: barSpace, paddingTop: pinned ? 4 : topPad }}
 				>
-					{pinned ? (
-						<View style={{ backgroundColor: colors.bg, marginHorizontal: -spacing.screenX, paddingHorizontal: spacing.screenX, paddingTop: topGap, paddingBottom: spacing.s3 }}>{pinned}</View>
-					) : null}
 					<View>{children}</View>
 				</ScrollView>
 			)}
 			{/* Soft edges: content fades out under a pinned header (not over a sticky block of its own) and above the floating tab bar. */}
-			{pinned ? null : <EdgeFade edge="top" size={28} offset={refreshOffset ?? 0} opacity={topFade} />}
+			<EdgeFade edge="top" size={pinned ? 14 : 28} offset={refreshOffset ?? 0} opacity={topFade} />
 			{root ? <EdgeFade edge="bottom" size={sizes.tabbar + insets.bottom + 12} opacity={bottomFade} /> : null}
 			{/* The tall fade above goes away with the tab bar; this thin one stays, so the page never ends in a hard line at the screen edge. */}
 			{root ? <EdgeFade edge="bottom" size={28} opacity={1} /> : null}
 			</View>
 			</SwipeBody>
 			{bar ? (
-				<View style={{ position: "absolute", left: 0, right: 0, bottom: 0, flexDirection: "row", gap: 8, paddingHorizontal: 16, paddingTop: 10, paddingBottom: Math.max(insets.bottom, 10) + 4, backgroundColor: colors.surface, borderTopWidth: 1, borderTopColor: colors.border }}>
+				<View style={{ flexDirection: "row", gap: 8, paddingHorizontal: 16, paddingTop: 10, paddingBottom: keyboardOpen ? 10 : Math.max(insets.bottom, 10) + 4, backgroundColor: colors.surface, borderTopWidth: 1, borderTopColor: colors.border }}>
 					{bar}
 				</View>
 			) : null}
 			<Toast />
 		</KeyboardAvoidingView>
 	);
+}
+
+// Publishes this screen's title / actions to the fixed header while it is in front. It lives in its own small component,
+// so a page gaining or losing focus (every swipe) re-renders only this, never the whole list underneath.
+function HeaderPublisher({ title, root, right }: { title: string; root: boolean; right: ReactNode }) {
+	const focused = useIsFocused();
+	const route = useRoute().name;
+	useLayoutEffect(() => {
+		const h = { title, root, right, route };
+		if (focused) setHeader(h);
+		else if (root) registerRootHeader(h);
+	});
+	return null;
 }
 
 // The page body, optionally draggable sideways. Without `swipe` it adds nothing around the list.

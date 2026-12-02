@@ -13,17 +13,16 @@ import { SearchFilter } from "@/common/components/ui/FindList";
 import { StatTiles } from "@/common/components/ui/Pipeline";
 import { dfmt, titleCase } from "@/common/utils/format";
 import { toast } from "@/common/utils/toast";
-import { useAppDispatch, useAppSelector } from "@/store/hooks";
+import { useAppSelector } from "@/store/hooks";
 import { EnquiryFilterSheet, NO_ENQUIRY_FILTERS, enquiryFiltersActive, type EnquiryFilters } from "../components/EnquiryFilterSheet";
 import { EnquiryFormSheet } from "../components/EnquiryFormSheet";
 import { EnquirySheet } from "../components/EnquirySheet";
 import { FollowUpSheet } from "../components/FollowUpSheet";
 import { availabilityOf } from "../utils/availability";
-import { deleteEnquiry } from "../store/enquirySlice";
+import { enquiryDeleteOnServer } from "@/common/api/writes";
 import type { Enquiry } from "../types/enquiry.types";
 
 export default function EnquiriesPage() {
-	const dispatch = useAppDispatch();
 	const allEnquiries = useAppSelector((s) => s.enquiries.enquiries);
 	const inBranch = useInScope();
 	const scope = useScope();
@@ -97,7 +96,7 @@ export default function EnquiriesPage() {
 						{ label: "Converted", value: rows.filter((e) => e.status === "converted").length, icon: "check", color: "primary" }
 					]} />
 				</View>
-				<SearchFilter value={q} onChange={setQ} placeholder="Enquiry ID, name, phone or garment" onFilter={() => setFilterOpen(true)} active={!!filtered} />
+				<SearchFilter value={q} onChange={setQ} placeholder="ID, name or phone" onFilter={() => setFilterOpen(true)} active={!!filtered} />
 				<ChipRow value={status} onChange={setStatus} options={[["all", "All"], ["new", "New"], ["followed_up", "Followed up"], ["interested", "Interested"], ["converted", "Converted"], ["lost", "Lost"], ["cancelled", "Cancelled"]]} />
 			</Screen>
 			<EnquiryFormSheet visible={form || !!editing} enquiry={editing} onClose={() => { setForm(false); setEditing(null); }} />
@@ -118,7 +117,7 @@ export default function EnquiriesPage() {
 				text={"Delete the enquiry of " + (deleting?.name ?? "") + "? This cannot be undone."}
 				label="Delete"
 				onClose={() => setDeleting(null)}
-				onConfirm={() => { if (deleting) dispatch(deleteEnquiry(deleting.id)); setDeleting(null); toast("Enquiry deleted"); }}
+				onConfirm={() => { if (deleting) enquiryDeleteOnServer(deleting.id); setDeleting(null); }}
 			/>
 			<EnquiryFilterSheet visible={filterOpen} value={filters} staff={handlers} branches={scope.all ? branches.map((b) => [b.id, b.name] as [string, string]) : []} onClose={() => setFilterOpen(false)} onApply={setFilters} />
 		</>

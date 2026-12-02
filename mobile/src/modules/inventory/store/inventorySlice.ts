@@ -1,7 +1,6 @@
 import { createSlice, type PayloadAction } from "@reduxjs/toolkit";
 
 import { nowStamp } from "@/common/utils/format";
-import { demoAccessories, demoCategories, demoGarments, demoMovements } from "../demo/demo-garments";
 import type { AccessoryItem, Category, DamageRecord, Garment, GarmentFilters, GarmentStatus, Movement, MovementType } from "../types/inventory.types";
 
 interface InventoryState {
@@ -15,7 +14,7 @@ interface InventoryState {
 
 export const blankFilters: GarmentFilters = { size: "", color: "", cat: "", branch: "" };
 
-const initialState: InventoryState = { garments: demoGarments, categories: demoCategories, accessories: demoAccessories, movements: demoMovements, damages: [], filters: blankFilters };
+const initialState: InventoryState = { garments: [], categories: [], accessories: [], movements: [], damages: [], filters: blankFilters };
 
 const same = (a: { name: string; price: number }, b: { name: string; price: number }) => a.name === b.name && a.price === b.price;
 

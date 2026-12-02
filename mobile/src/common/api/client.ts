@@ -71,3 +71,28 @@ export const api = {
 		return (r?.message?.data ?? r?.data ?? []) as T[];
 	}
 };
+
+// Sends one picked photo or file (multipart), as the website does for garment, category and receipt images.
+export async function uploadFile(path: string, uri: string, field = "files"): Promise<any> {
+	const name = uri.split("/").pop()?.split("?")[0] || "photo.jpg";
+	const ext = name.split(".").pop()?.toLowerCase();
+	const type = ext === "png" ? "image/png" : ext === "pdf" ? "application/pdf" : "image/jpeg";
+	const form = new FormData();
+	form.append(field, { uri, name, type } as unknown as Blob);
+	const ctrl = new AbortController();
+	const timer = setTimeout(() => ctrl.abort(), 60000);
+	try {
+		const res = await fetch(API_URL + mine(path), { method: "POST", signal: ctrl.signal, headers: { Accept: "application/json", ...(session ? { Authorization: "Bearer " + session.token } : {}) }, body: form });
+		const json = await res.json().catch(() => ({}));
+		if (!res.ok || json?.success === false) throw new ApiError(json?.error || json?.message || "The upload failed (" + res.status + ")", res.status);
+		return json;
+	} catch (e) {
+		if (e instanceof ApiError) throw e;
+		throw new ApiError("Cannot reach the server to upload the file.");
+	} finally {
+		clearTimeout(timer);
+	}
+}
+
+// A picture the phone just chose (not one that is already on the server).
+export const isLocalFile = (uri?: string) => !!uri && !/^https?:/i.test(uri);

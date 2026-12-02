@@ -1,13 +1,12 @@
+import { branchSaveOnServer } from "@/common/api/writes";
 import { useState } from "react";
 
 import { Button } from "@/common/components/ui/Button";
 import { SelectField, TextField } from "@/common/components/ui/Fields";
 import { Sheet } from "@/common/components/ui/Sheet";
 import { toast } from "@/common/utils/toast";
-import { useAppDispatch, useAppSelector } from "@/store/hooks";
+import { useAppSelector } from "@/store/hooks";
 import { useOnOpen } from "@/common/hooks/useOnOpen";
-import { branchRenamed } from "@/modules/transfers/store/transferSlice";
-import { saveBranch } from "../store/branchSlice";
 import type { Branch } from "../types/branch.types";
 
 interface Props {
@@ -19,9 +18,7 @@ interface Props {
 const blank = { name: "", code: "", city: "", phone: "", email: "", gst: "", dep: "yes", pct: "20", address: "", test: "no" };
 
 export function BranchFormSheet({ visible, branch, onClose }: Props) {
-	const dispatch = useAppDispatch();
 	const all = useAppSelector((s) => s.branches.branches);
-	const count = all.length;
 	const cfg = useAppSelector((s) => s.settings);
 	const [f, setF] = useState(blank);
 	useOnOpen(visible, () => {
@@ -39,10 +36,7 @@ export function BranchFormSheet({ visible, branch, onClose }: Props) {
 		if (f.email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(f.email.trim())) return toast("Enter a valid email address");
 		if (f.gst.trim() && !/^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/.test(f.gst.trim().toUpperCase())) return toast("Enter a valid 15-character GSTIN, for example 29ABCDE1234F1Z5");
 		if (f.dep === "yes" && !(Number(f.pct) >= 1 && Number(f.pct) <= 100)) return toast("The deposit must be between 1 and 100 percent");
-		dispatch(saveBranch({ ...branch, id: branch?.id ?? "b" + (count + 1), prefix: branch?.prefix ?? "UC" + code[0], name: f.name.trim(), code, city: f.city, phone: f.phone, email: f.email, gst: f.gst.trim().toUpperCase(), deposit: f.dep === "yes", depositPct: f.dep === "yes" ? +f.pct || 0 : 0, address: f.address.trim(), test: f.test === "yes", active: branch?.active ?? true, barcodeDigits: branch?.barcodeDigits ?? 4 }));
-		if (branch && branch.name !== f.name.trim()) dispatch(branchRenamed({ from: branch.name, to: f.name.trim() }));
-		onClose();
-		toast("Branch saved");
+		void branchSaveOnServer({ name: f.name.trim(), code, city: f.city, phone: f.phone, email: f.email, gst: f.gst.trim().toUpperCase(), deposit: f.dep === "yes", depositPct: f.dep === "yes" ? +f.pct || 0 : 0, address: f.address.trim(), test: f.test === "yes" }, branch?.id).then((ok) => { if (ok) onClose(); });
 	};
 
 	return (

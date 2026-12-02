@@ -1,11 +1,11 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { View } from "react-native";
 
 import { Screen } from "@/common/components/layout/Screen";
 import { useTabSwipe } from "@/common/hooks/useTabSwipe";
 import { Badge, Pill } from "@/common/components/ui/Badge";
 import { Button } from "@/common/components/ui/Button";
-import { Segmented } from "@/common/components/ui/Chips";
+import { ChipRow, Segmented } from "@/common/components/ui/Chips";
 import { Empty } from "@/common/components/ui/Empty";
 import { TextField } from "@/common/components/ui/Fields";
 import { Kv } from "@/common/components/ui/Kv";
@@ -18,15 +18,14 @@ import { useCan, useInScope, useScope } from "@/common/hooks/useLookups";
 import { useOnOpen } from "@/common/hooks/useOnOpen";
 import { dfmt, titleCase } from "@/common/utils/format";
 import { toast } from "@/common/utils/toast";
-import { useAppDispatch, useAppSelector } from "@/store/hooks";
+import { useAppSelector } from "@/store/hooks";
 import { NO_TRANSFER_FILTERS, TransferFilterSheet, transferFiltersCount, type TransferFilters } from "../components/TransferFilterSheet";
 import { TransferFormSheet } from "../components/TransferFormSheet";
-import { cancelTransfer, markTransferReturned, returnTransferUnits, startDueTransfers } from "../store/transferThunks";
+import { transferCancelOnServer, transferReturnOnServer, transferUnitsOnServer } from "@/common/api/writes";
 import { outstanding, type Transfer } from "../types/transfer.types";
-import { DUE_SOON_DAYS, isDueToday, isOverdue, summaryOf } from "../utils/transferUi";
+import { DUE_SOON_DAYS, DUE_TODAY, OVERDUE, isDueToday, isOverdue, matchesStatus, summaryOf } from "../utils/transferUi";
 
 export default function TransfersPage() {
-	const dispatch = useAppDispatch();
 	const inBranch = useInScope();
 	const scope = useScope();
 	const can = useCan();
@@ -46,7 +45,6 @@ export default function TransfersPage() {
 	const [cancelling, setCancelling] = useState<Transfer | null>(null);
 
 	// A transfer dated for a day that has come starts when the page is opened.
-	useEffect(() => { dispatch(startDueTransfers()); }, [dispatch]);
 	useOnOpen(!!unitsFor, () => { setUnits(unitsFor ? String(outstanding(unitsFor)) : ""); });
 
 	const kind = tab === "garments" ? "garment" : "product";
@@ -58,11 +56,15 @@ export default function TransfersPage() {
 		t.kind === kind
 		&& (!q || (t.name + t.code).toLowerCase().includes(q.trim().toLowerCase()))
 		&& (!filters.type || t.type === filters.type)
-		&& (!filters.status || t.status === filters.status)
+		&& matchesStatus(t, filters.status)
 		&& (!filters.branch || idOfName(t.from) === filters.branch || idOfName(t.to) === filters.branch)
 		&& (!filters.from || t.date >= filters.from)
-		&& (!filters.to || t.date <= filters.to)
-		&& (!filters.overdue || isOverdue(t)));
+		&& (!filters.to || t.date <= filters.to));
+	// Counts for the quick chips follow the tab in view, so a chip never promises rows the list will not show.
+	const tabSummary = summaryOf(visible.filter((t) => t.kind === kind));
+	const quick = filters.status === DUE_TODAY || filters.status === OVERDUE ? filters.status : "";
+	// Tapping the active one clears it; tapping the other switches to it. Other status choices are replaced.
+	const setQuick = (k: string) => setFilters((f) => ({ ...f, status: f.status === k ? "" : k }));
 	const open = transfers.find((t) => t.id === openId);
 	const filterCount = transferFiltersCount(filters);
 
@@ -102,9 +104,12 @@ export default function TransfersPage() {
 				<KpiGrid>
 					<Half><Kpi label="Garments on loan" value={summary.garmentsOnLoan} hint="Temporary, not yet returned" /></Half>
 					<Half><Kpi label="Product units on loan" value={summary.unitsOnLoan} /></Half>
-					<Half><Kpi label="Overdue returns" value={summary.overdue} color={summary.overdue ? "danger" : undefined} hint="Past the expected return" /></Half>
-					<Half><Kpi label={`Due in ${DUE_SOON_DAYS} days`} value={summary.dueSoon} color="warning" hint="Expected back soon" /></Half>
+					<Half><Kpi label="Overdue returns" value={tabSummary.overdue} color={tabSummary.overdue ? "danger" : undefined} hint="Past the expected return" onPress={() => setQuick(OVERDUE)} /></Half>
+					<Half><Kpi label="Due today" value={tabSummary.dueToday} color={tabSummary.dueToday ? "warning" : undefined} hint={quick === DUE_TODAY ? "Showing these. Tap to clear" : "Tap to show only these"} onPress={() => setQuick(DUE_TODAY)} /></Half>
+					<Half><Kpi label={`Due in ${DUE_SOON_DAYS} days`} value={tabSummary.dueSoon} color="warning" hint="Expected back soon" /></Half>
 				</KpiGrid>
+				<View style={{ height: 12 }} />
+				<ChipRow value={quick} onChange={setQuick} bleed={false} options={[[DUE_TODAY, "Due today", tabSummary.dueToday], [OVERDUE, "Overdue", tabSummary.overdue]]} />
 				<View style={{ height: 12 }} />
 				<SearchFilter value={q} onChange={setQ} placeholder={tab === "garments" ? "Garment name or barcode" : "Product name or SKU"} onFilter={() => setFilterOpen(true)} active={filterCount > 0} />
 			</Screen>
@@ -138,10 +143,9 @@ export default function TransfersPage() {
 				onClose={() => setReturning(null)}
 				onConfirm={() => {
 					if (!returning) return;
-					const m = dispatch(markTransferReturned(returning.id));
-					const from = returning.from;
+					const id = returning.id;
 					setReturning(null);
-					toast(m || "Garment returned to " + from);
+					void transferReturnOnServer(id);
 				}}
 			/>
 
@@ -151,11 +155,11 @@ export default function TransfersPage() {
 				onClose={() => setUnitsFor(null)}
 				footer={<Button label="Return" block onPress={() => {
 					if (!unitsFor) return;
-					const m = dispatch(returnTransferUnits(unitsFor.id, Number(units)));
-					if (m) return toast(m);
-					const from = unitsFor.from;
+					const n = Number(units);
+					if (!Number.isInteger(n) || n < 1 || n > outstanding(unitsFor)) return toast("Enter a whole number between 1 and " + outstanding(unitsFor));
+					const id = unitsFor.id;
 					setUnitsFor(null);
-					toast("Units returned to " + from);
+					void transferUnitsOnServer(id, n);
 				}} />}
 			>
 				{unitsFor ? (
@@ -174,10 +178,9 @@ export default function TransfersPage() {
 				onClose={() => setCancelling(null)}
 				onConfirm={(reason) => {
 					if (!cancelling) return;
-					const m = dispatch(cancelTransfer(cancelling.id, reason));
-					const name = cancelling.name;
+					const id = cancelling.id;
 					setCancelling(null);
-					toast(m || "Transfer cancelled, " + name + " is back where it was");
+					void transferCancelOnServer(id, reason);
 				}}
 			/>
 

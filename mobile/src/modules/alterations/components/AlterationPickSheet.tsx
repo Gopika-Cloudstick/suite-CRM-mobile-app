@@ -10,24 +10,25 @@ import { dfmt } from "@/common/utils/format";
 import { altLabel, type AlterationGroup } from "../utils/alterationGroups";
 
 interface Props {
-	mode: "edit" | "delete";
+	mode: "edit" | "delete" | "start";
 	group: AlterationGroup | null;
 	onPick: (index: number) => void;
 	onClose: () => void;
 }
 
-// When a garment has several alterations, which one to edit or delete: the same step the website has. Only an alteration that
+// When a garment has several alterations, which one to edit, delete or start work on: the same step the website has. Only an alteration that
 // is not finished can be edited, and only a pending one can be deleted.
 export function AlterationPickSheet({ mode, group, onPick, onClose }: Props) {
 	const { colors } = useTheme();
 	const garments = useGarments();
 	const customers = useCustomers();
 	const edit = mode === "edit";
+	const start = mode === "start";
 	const g = group ? garments.find((x) => x.id === group.it.gid) : undefined;
 	const c = group ? customers.find((x) => x.id === group.b.cust) : undefined;
 
 	return (
-		<Sheet visible={!!group} title={edit ? "Edit alterations" : "Delete alterations"} onClose={onClose} footer={<Button label="Close" variant="ghost" block onPress={onClose} />}>
+		<Sheet visible={!!group} title={edit ? "Edit alterations" : start ? "Start work" : "Delete alterations"} onClose={onClose} footer={<Button label="Close" variant="ghost" block onPress={onClose} />}>
 			{group ? (
 				<>
 					<View>
@@ -36,7 +37,7 @@ export function AlterationPickSheet({ mode, group, onPick, onClose }: Props) {
 					</View>
 					<AppText>
 						{group.list.length === 1 ? "This garment has 1 alteration. " : `This garment has ${group.list.length} alterations. `}
-						{edit ? "Choose the one to edit." : "Only pending alterations can be deleted. Each one is deleted separately."}
+						{edit ? "Choose the one to edit." : start ? "Choose the one to start. Only that one is started." : "Only pending alterations can be deleted. Each one is deleted separately."}
 					</AppText>
 					{group.list.map((a, i) => {
 						const ok = edit ? a.status !== "completed" : a.status === "pending";
@@ -48,7 +49,7 @@ export function AlterationPickSheet({ mode, group, onPick, onClose }: Props) {
 								<AppText size="sm" color="muted">Tailor: {a.tailor || "-"} · Expected: {dfmt(a.due)}</AppText>
 								<View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginTop: 6 }}>
 									<Badge status={a.status} />
-									{ok ? <Button label={edit ? "Edit" : "Delete"} size="sm" variant={edit ? "ghost" : "danger"} onPress={() => onPick(i)} /> : <AppText size="sm" color="muted">{edit ? "Completed, cannot be edited" : "Cannot be deleted once work has started"}</AppText>}
+									{ok ? <Button label={edit ? "Edit" : start ? "Start work" : "Delete"} size="sm" variant={edit || start ? "ghost" : "danger"} onPress={() => onPick(i)} /> : <AppText size="sm" color="muted">{edit ? "Completed, cannot be edited" : start ? "Work has already started" : "Cannot be deleted once work has started"}</AppText>}
 								</View>
 							</View>
 						);

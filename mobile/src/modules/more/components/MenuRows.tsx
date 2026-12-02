@@ -3,25 +3,36 @@ import { router } from "expo-router";
 
 import { AppText } from "@/common/components/ui/AppText";
 import { Icon } from "@/common/components/ui/Icon";
-import { Label, Panel } from "@/common/components/ui/Pipeline";
 import { useTheme } from "@/common/theme/ThemeProvider";
+import { soft, toneOf } from "@/common/theme/tones";
+import { GradientFill } from "@/common/components/ui/Gradient";
+import { shadow } from "@/common/theme/shadows";
+import { radius } from "@/common/theme/tokens";
 import type { MenuGroup } from "../utils/menu";
 
-// One menu section: a bold heading, then a white panel of rows (icon tile, name, arrow) split by hairlines.
+// One menu section: a small caps heading, then a two-column grid of tiles (icon, name). Equal tiles keep every row aligned.
 export function MenuGroupCard({ title, items }: MenuGroup) {
-	const { colors } = useTheme();
+	const { colors, dark } = useTheme();
 	return (
-		<View>
-			<Label title={title} />
-			<Panel style={{ paddingVertical: 4 }}>
-				{items.map((it, i) => (
-					<Pressable key={it.label} accessibilityRole="button" accessibilityLabel={it.label} onPress={() => router.push(it.href)} style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: 12, minHeight: 56, borderBottomWidth: i < items.length - 1 ? 1 : 0, borderBottomColor: colors.border, opacity: pressed ? 0.6 : 1 })}>
-						<View style={{ width: 36, height: 36, borderRadius: 12, backgroundColor: colors.accentSoft, alignItems: "center", justifyContent: "center" }}><Icon name={it.icon} size={18} color={colors.primary} /></View>
-						<AppText weight="semibold" style={{ flex: 1 }} numberOfLines={1}>{it.label}</AppText>
-						<Icon name="chevron" size={16} color={colors.muted} />
+		<View style={{ marginTop: 22 }}>
+			<AppText size="sm" weight="bold" color="muted" style={{ letterSpacing: 1, textTransform: "uppercase", marginBottom: 10, paddingHorizontal: 4 }}>{title}</AppText>
+			<View style={{ flexDirection: "row", flexWrap: "wrap", gap: 10 }}>
+				{items.map((it) => (
+					<Pressable
+						key={it.label}
+						accessibilityRole="button"
+						accessibilityLabel={it.label}
+						onPress={() => router.push(it.href)}
+						style={({ pressed }) => [{ width: "48.5%", minHeight: 88, padding: 14, gap: 12, borderRadius: radius.lg, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, opacity: pressed ? 0.7 : 1 }, shadow("sm")]}
+					>
+						<View style={{ width: 38, height: 38, borderRadius: 12, backgroundColor: toneOf(it.label, dark).bg, alignItems: "center", justifyContent: "center" }}>
+							<GradientFill colors={soft(toneOf(it.label, dark).bg, dark)} radius={12} />
+							<Icon name={it.icon} size={19} color={toneOf(it.label, dark).fg} />
+						</View>
+						<AppText weight="semibold" numberOfLines={2}>{it.label}</AppText>
 					</Pressable>
 				))}
-			</Panel>
+			</View>
 		</View>
 	);
 }

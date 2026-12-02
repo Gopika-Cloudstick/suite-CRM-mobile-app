@@ -1,3 +1,4 @@
+import { productCreateOnServer, productUpdateOnServer } from "@/common/api/writes";
 import { useState } from "react";
 import { View } from "react-native";
 
@@ -6,13 +7,10 @@ import { Button } from "@/common/components/ui/Button";
 import { SelectField, TextField } from "@/common/components/ui/Fields";
 import { Flex, Row } from "@/common/components/ui/Rows";
 import { Sheet } from "@/common/components/ui/Sheet";
-import { TODAY } from "@/common/config/appConfig";
 import { useBranch, useScope } from "@/common/hooks/useLookups";
 import { useOnOpen } from "@/common/hooks/useOnOpen";
-import { toast } from "@/common/utils/toast";
-import { useAppDispatch, useAppSelector } from "@/store/hooks";
+import { useAppSelector } from "@/store/hooks";
 import { PhotoField } from "@/modules/inventory/components/GarmentVisuals";
-import { adjustStock, addProducts, updateProduct } from "../store/saleSlice";
 import type { Product, SizeRow } from "../types/sale.types";
 import { SaleCategorySheet } from "./SaleSheets";
 
@@ -45,13 +43,10 @@ interface Props {
 const blank = { name: "", cat: "", brand: "", color: "", cost: "", price: "", branch: "", active: "true", image: undefined as string | undefined };
 
 export function ProductFormSheet({ visible, product, onClose }: Props) {
-	const dispatch = useAppDispatch();
 	const scope = useScope();
 	const branch = useBranch();
-	const products = useAppSelector((s) => s.sales.products);
 	const categories = useAppSelector((s) => s.sales.categories);
 	const branches = useAppSelector((s) => s.branches.branches);
-	const user = useAppSelector((s) => s.settings.user);
 	const editing = !!product;
 	const [f, setF] = useState(blank);
 	const [rows, setRows] = useState<SizeRow[]>([]);
@@ -88,26 +83,14 @@ export function ProductFormSheet({ visible, product, onClose }: Props) {
 
 		const base = { name: f.name.trim(), cat: f.cat, brand: f.brand.trim(), color: f.color.trim(), cost: Number(f.cost), price: Number(f.price), active: f.active === "true", image: f.image };
 		const target = editing ? product!.branch : f.branch;
-		const top = products.reduce((m, p) => Math.max(m, Number(p.sku.replace(/\D/g, "")) || 0), 0);
-		const id0 = products.reduce((m, p) => Math.max(m, Number(p.id.replace(/\D/g, "")) || 0), 0);
-
 		// The product being changed keeps its own row; every other row becomes a new product (its own SKU) of that size.
-		const fresh = rows.filter((r) => !r.own);
-		const list: Product[] = fresh.map((r, i) => ({ ...base, id: "p" + (id0 + 1 + i), sku: "PRD-" + String(top + 1 + i).padStart(3, "0"), size: r.size.trim(), stock: Number(r.qty), branch: target, created: TODAY }));
-
+		const fresh = rows.filter((r) => !r.own).map((r) => ({ size: r.size.trim(), qty: Number(r.qty) }));
 		if (product) {
 			const own = rows.find((r) => r.own)!;
-			dispatch(updateProduct({ id: product.id, patch: { ...base, size: own.size.trim() }, by: user }));
-			const delta = Number(own.qty) - product.stock;
-			if (delta !== 0) dispatch(adjustStock({ id: product.id, delta, note: "Stock edited from the product form", by: user }));
-			if (list.length) dispatch(addProducts({ list, by: user }));
-			onClose();
-			toast(list.length ? `Product updated and ${list.length} ${list.length === 1 ? "size" : "sizes"} added` : "Product updated");
+			void productUpdateOnServer(product.id, base, { size: own.size.trim(), delta: Number(own.qty) - product.stock }, fresh, target).then((r) => { if (r !== undefined) onClose(); });
 			return;
 		}
-		dispatch(addProducts({ list, by: user }));
-		onClose();
-		toast(list.length === 1 ? "Product added to stock" : `${list.length} products added to stock`);
+		void productCreateOnServer(base, target, fresh).then((r) => { if (r !== undefined) onClose(); });
 	};
 
 	const added = rows.filter((r) => !r.own).length;

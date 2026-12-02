@@ -1,3 +1,4 @@
+import { branchActiveOnServer, branchDeleteOnServer } from "@/common/api/writes";
 import { useState } from "react";
 import { View } from "react-native";
 import { router, useLocalSearchParams } from "expo-router";
@@ -17,8 +18,6 @@ import { setBranch } from "@/modules/settings/store/settingsSlice";
 import { BarcodeSettingsCard } from "../components/BarcodeSettingsCard";
 import { BranchFormSheet } from "../components/BranchFormSheet";
 import { BranchRecords } from "../components/BranchRecords";
-import { setBranchActive } from "../store/branchSlice";
-import { deleteBranch } from "../store/branchThunks";
 import { isActive } from "../types/branch.types";
 
 export default function BranchDetailPage() {
@@ -35,9 +34,8 @@ export default function BranchDetailPage() {
 	const active = isActive(b);
 
 	const remove = () => {
-		const why = dispatch(deleteBranch(b.id));
-		if (why) return setErr(why);
 		setDel(false);
+		void branchDeleteOnServer(b.id).then((ok) => { if (ok) router.back(); });
 		toast("Branch deleted");
 		router.back();
 	};
@@ -63,7 +61,7 @@ export default function BranchDetailPage() {
 				<BarcodeSettingsCard key={b.prefix + (b.barcodeDigits ?? 4)} branch={b} />
 				<View style={{ marginTop: 12, gap: 12 }}>
 					{scope.canSwitch && active ? <Button label="Work in this branch" block onPress={() => { dispatch(setBranch(b.id)); toast("Now working in " + b.name); }} /> : null}
-					{mayChange ? <Button label={active ? "Mark inactive" : "Mark active"} variant="ghost" block onPress={() => { if (active && b.id === scope.branchId) return toast("You are working in this branch, switch to another first"); dispatch(setBranchActive({ id: b.id, active: !active })); }} /> : null}
+					{mayChange ? <Button label={active ? "Mark inactive" : "Mark active"} variant="ghost" block onPress={() => { if (active && b.id === scope.branchId) return toast("You are working in this branch, switch to another first"); void branchActiveOnServer(b.id, !active); }} /> : null}
 					{mayChange && scope.canSwitch ? <Button label="Delete branch" variant="danger" block onPress={() => { setErr(""); setDel(true); }} /> : null}
 				</View>
 			</Screen>

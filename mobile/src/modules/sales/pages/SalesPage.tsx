@@ -1,3 +1,4 @@
+import { saleCategoryActiveOnServer, saleCategoryDeleteOnServer } from "@/common/api/writes";
 import { useMemo, useState } from "react";
 import { View } from "react-native";
 import { router } from "expo-router";
@@ -18,16 +19,14 @@ import { useTheme } from "@/common/theme/ThemeProvider";
 import { dfmt, money, plural } from "@/common/utils/format";
 import { toast } from "@/common/utils/toast";
 import { GarmentThumb } from "@/modules/inventory/components/GarmentVisuals";
-import { useAppDispatch, useAppSelector } from "@/store/hooks";
+import { useAppSelector } from "@/store/hooks";
 import { ProductFormSheet } from "../components/ProductFormSheet";
 import { blankSaleFilters, SaleCategorySheet, SaleFiltersSheet, type SaleFilters } from "../components/SaleSheets";
-import { deleteSaleCategory, setSaleCategoryActive } from "../store/saleSlice";
 import type { SaleCategory } from "../types/sale.types";
 import { payLabel, saleCategories, saleTotal } from "../utils/saleMath";
 
 export default function SalesPage() {
 	const { colors } = useTheme();
-	const dispatch = useAppDispatch();
 	const can = useCan();
 	const scope = useScope();
 	const inBranch = useInScope();
@@ -76,7 +75,7 @@ export default function SalesPage() {
 
 	const tabs = <Segmented value={tab} onChange={setTab} options={[["sales", "Sales"], ["products", "Products"], ["categories", "Categories"]]} />;
 	const search = tab === "sales"
-		? <SearchFilter value={q} onChange={setQ} placeholder="Sale no., customer name or phone" onFilter={() => setSheet("filter")} active={sfCount > 0} />
+		? <SearchFilter value={q} onChange={setQ} placeholder="Sale no., name or phone" onFilter={() => setSheet("filter")} active={sfCount > 0} />
 		: <SearchFilter value={q} onChange={setQ} placeholder="Name, SKU or brand" />;
 	const header = <>{tabs}{search}</>;
 
@@ -165,7 +164,7 @@ export default function SalesPage() {
 									</View>
 									{mayChange ? (
 										<View style={{ flexDirection: "row", gap: 8 }}>
-											<Button label={c.active ? "Deactivate" : "Activate"} size="sm" variant="ghost" flex={1} onPress={() => dispatch(setSaleCategoryActive({ name: c.name, active: !c.active }))} />
+											<Button label={c.active ? "Deactivate" : "Activate"} size="sm" variant="ghost" flex={1} onPress={() => void saleCategoryActiveOnServer(c.name, !c.active)} />
 											<Button label="Edit" size="sm" variant="ghost" flex={1} onPress={() => { setEditCat(c); setSheet("category"); }} />
 											<Button label="Delete" size="sm" variant="danger" flex={1} onPress={() => (used ? toast("This category is used by products, deactivate it instead") : setDelCat(c))} />
 										</View>
@@ -179,7 +178,7 @@ export default function SalesPage() {
 			<SaleFiltersSheet visible={sheet === "filter"} onClose={close} value={sf} onApply={setSf} />
 			<ProductFormSheet visible={sheet === "product"} onClose={close} />
 			<SaleCategorySheet visible={sheet === "category"} category={editCat} onClose={close} />
-			<ConfirmSheet visible={!!delCat} title="Delete category" text={`Delete the category ${delCat?.name ?? ""}? This cannot be undone.`} label="Delete" onClose={() => setDelCat(null)} onConfirm={() => { if (delCat) dispatch(deleteSaleCategory(delCat.name)); setDelCat(null); toast("Category deleted"); }} />
+			<ConfirmSheet visible={!!delCat} title="Delete category" text={`Delete the category ${delCat?.name ?? ""}? This cannot be undone.`} label="Delete" onClose={() => setDelCat(null)} onConfirm={() => { if (delCat) void saleCategoryDeleteOnServer(delCat.name); setDelCat(null); }} />
 		</>
 	);
 }

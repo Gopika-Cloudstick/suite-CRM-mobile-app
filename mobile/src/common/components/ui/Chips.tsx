@@ -1,6 +1,7 @@
 import { Pressable, ScrollView, View } from "react-native";
 
 import { AppText } from "./AppText";
+import { GradientFill } from "./Gradient";
 import { useTheme } from "@/common/theme/ThemeProvider";
 import { radius, spacing } from "@/common/theme/tokens";
 import type { ColorName } from "@/common/theme/tokens";
@@ -18,7 +19,7 @@ interface Props {
 }
 
 export function ChipRow({ options, value, onChange, bleed = true, wrap }: Props) {
-	const { colors } = useTheme();
+	const { colors, gradients } = useTheme();
 	const chips = options.map(([k, l, n]) => {
 		const on = value === k;
 		return (
@@ -29,7 +30,8 @@ export function ChipRow({ options, value, onChange, bleed = true, wrap }: Props)
 				accessibilityState={{ selected: on }}
 				style={{ minHeight: 44, justifyContent: "center" }}
 			>
-				<View style={{ minHeight: 34, paddingHorizontal: 12, paddingRight: n !== undefined ? 7 : 12, borderRadius: radius.md + 2, borderWidth: 1, borderColor: on ? colors.primary : colors.border, backgroundColor: on ? colors.primary : colors.surface, flexDirection: "row", alignItems: "center", gap: 6 }}>
+				<View style={{ minHeight: 34, paddingHorizontal: 12, paddingRight: n !== undefined ? 7 : 12, borderRadius: radius.md + 2, borderWidth: 1, borderColor: on ? colors.primary : colors.border, backgroundColor: on ? colors.primary : colors.surface, flexDirection: "row", alignItems: "center", gap: 6, overflow: "hidden" }}>
+					{on ? <GradientFill colors={gradients.primary} radius={radius.md + 2} /> : null}
 					<AppText size="md" weight="semibold" style={{ color: on ? colors.onPrimary : colors.muted }}>{l}</AppText>
 					{n !== undefined ? (
 						<View style={{ minWidth: 20, height: 20, paddingHorizontal: 6, borderRadius: radius.pill, backgroundColor: on ? colors.onPrimary + "2e" : colors.tabIdle, alignItems: "center", justifyContent: "center" }}>
@@ -64,7 +66,7 @@ interface SegProps {
 }
 
 export function Segmented({ options, value, onChange, pill, boxy, solid = true }: SegProps) {
-	const { colors } = useTheme();
+	const { colors, gradients } = useTheme();
 	const body = options.map(([k, l, n, c]) => {
 		const on = value === k;
 		return (
@@ -75,6 +77,7 @@ export function Segmented({ options, value, onChange, pill, boxy, solid = true }
 				accessibilityState={{ selected: on }}
 				style={{ flex: boxy ? 1 : undefined, minHeight: boxy ? 48 : pill ? 36 : 34, paddingHorizontal: boxy ? 4 : 10, borderRadius: pill ? radius.pill : radius.md, alignItems: "center", justifyContent: "center", gap: 2, backgroundColor: on ? (solid ? colors.primary : colors.surface) : "transparent", borderWidth: on && !solid ? 1 : 0, borderColor: colors.border, ...(boxy ? {} : { flexGrow: 1 }) }}
 			>
+				{on && solid ? <GradientFill colors={gradients.primary} radius={pill ? radius.pill : radius.md} /> : null}
 				<AppText size={boxy ? "sm" : "md"} weight="semibold" color={on ? "text" : "muted"} numberOfLines={1} style={on && solid ? { color: colors.onPrimary } : undefined}>{boxy || n === undefined ? l : `${l} (${n})`}</AppText>
 				{boxy && n !== undefined ? <AppText weight="heavy" style={{ color: on && solid ? colors.onPrimary : c && n ? colors[c] : colors.text }}>{n}</AppText> : null}
 			</Pressable>

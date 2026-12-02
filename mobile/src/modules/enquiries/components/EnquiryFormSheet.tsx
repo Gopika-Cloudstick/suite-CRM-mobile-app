@@ -6,14 +6,14 @@ import { LinkText } from "@/common/components/ui/Section";
 import { Sheet } from "@/common/components/ui/Sheet";
 import { TODAY } from "@/common/config/appConfig";
 import { useOnOpen } from "@/common/hooks/useOnOpen";
-import { useAllBookings, useBranch, useGarments, useScope, useUser } from "@/common/hooks/useLookups";
+import { useAllBookings, useBranch, useGarments, useScope } from "@/common/hooks/useLookups";
 import { toTitleCase } from "@/common/utils/format";
 import { toast } from "@/common/utils/toast";
-import { useAppDispatch, useAppSelector } from "@/store/hooks";
+import { useAppSelector } from "@/store/hooks";
 import { canBook } from "@/modules/bookings/utils/bookingMath";
 import { CategorySheet } from "@/modules/inventory/components/InventorySheets";
-import { addEnquiry, updateEnquiry } from "../store/enquirySlice";
-import { nextEnquiryCode, type Enquiry } from "../types/enquiry.types";
+import { enquirySaveOnServer } from "@/common/api/writes";
+import type { Enquiry } from "../types/enquiry.types";
 
 interface Props {
 	visible: boolean;
@@ -26,11 +26,8 @@ const blank = { name: "", phone: "", type: "garment", subject: "", event: "", so
 const fromEnquiry = (e: Enquiry) => ({ name: e.name, phone: e.phone, type: e.type as string, subject: e.subject, event: e.event, source: e.source, cat: e.cat, date: e.date, qty: e.qty ? String(e.qty) : "", notes: e.notes, branch: e.branch, garment: e.garment ?? "" });
 
 export function EnquiryFormSheet({ visible, enquiry, onClose }: Props) {
-	const dispatch = useAppDispatch();
-	const user = useUser();
 	const garments = useGarments();
 	const categories = useAppSelector((s) => s.inventory.categories).filter((c) => c.active).map((c) => c.name);
-	const all = useAppSelector((s) => s.enquiries.enquiries);
 	const branch = useBranch();
 	const editing = !!enquiry;
 	const scope = useScope();
@@ -63,10 +60,9 @@ export function EnquiryFormSheet({ visible, enquiry, onClose }: Props) {
 		if (!editing && f.type === "event" && f.event && f.event < TODAY) return toast("The event date cannot be in the past");
 		if (!editing && !f.notes.trim()) return toast("Enter the reason");
 		const details = { name: toTitleCase(f.name.trim()), phone: f.phone, type: f.type as "garment" | "event", subject: f.subject.trim(), event: f.type === "event" ? f.event : "", source: f.source, cat: f.cat, garment: f.type === "garment" && f.garment ? f.garment : undefined, date: f.date, qty, notes: f.notes.trim() };
-		if (enquiry) dispatch(updateEnquiry({ id: enquiry.id, changes: details }));
-		else dispatch(addEnquiry({ id: "e" + Date.now(), code: nextEnquiryCode(all), status: "new", branch: branchId, by: user, received: TODAY, followups: [], ...details }));
+		// Sent to the server; the list reloads from it, so the enquiry shows with its real number.
+		enquirySaveOnServer(details, branchId, enquiry?.id);
 		onClose();
-		toast(editing ? "Enquiry updated" : "Enquiry saved");
 	};
 
 	return (

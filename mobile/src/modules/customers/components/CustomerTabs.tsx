@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { Pressable, View } from "react-native";
 import { router } from "expo-router";
 
@@ -10,16 +10,15 @@ import { TextField } from "@/common/components/ui/Fields";
 import { KvList } from "@/common/components/ui/Kv";
 import { Kpi, KpiGrid, Half } from "@/common/components/ui/Rows";
 import { SwipePanel } from "@/common/components/ui/SwipePanel";
-import { TODAY } from "@/common/config/appConfig";
 import { useGarments } from "@/common/hooks/useLookups";
 import { useTheme } from "@/common/theme/ThemeProvider";
 import { dfmt, money, titleCase } from "@/common/utils/format";
 import { toast } from "@/common/utils/toast";
-import { useAppDispatch, useAppSelector } from "@/store/hooks";
+import { useAppSelector } from "@/store/hooks";
 import type { Booking } from "@/modules/bookings/types/booking.types";
 import { balOf, invTotal, paidOf, payStatus } from "@/modules/bookings/utils/bookingMath";
 import { saleTotal } from "@/modules/sales/utils/saleMath";
-import { addNote, removeNote } from "../store/customerSlice";
+import { customerNoteAddOnServer, customerNoteDeleteOnServer, refreshCustomerNotes } from "@/common/api/writes";
 import type { Customer } from "../types/customer.types";
 
 interface Props {
@@ -38,12 +37,13 @@ type TabKey = "bookings" | "invoices" | "garments" | "damages" | "sales" | "paym
 // Payments, Enquiries and Notes. Each one is read straight from the records, so nothing here is typed in twice.
 export function CustomerTabs({ customer: c, bookings, by }: Props) {
 	const { colors } = useTheme();
-	const dispatch = useAppDispatch();
 	const garments = useGarments();
 	const sales = useAppSelector((s) => s.sales.sales).filter((s) => s.cust === c.name);
 	const enquiries = useAppSelector((s) => s.enquiries.enquiries).filter((e) => e.phone === c.phone);
 	const [tab, setTab] = useState<TabKey>("bookings");
 	const [note, setNote] = useState("");
+	// The notes are in the customer's own record, so they are read when the customer is opened.
+	useEffect(() => { void refreshCustomerNotes(c.id); }, [c.id]);
 	const gName = (gid: string) => garments.find((g) => g.id === gid)?.name ?? gid;
 	const gCode = (gid: string) => garments.find((g) => g.id === gid)?.bc ?? "";
 	const open = (id: string) => router.push({ pathname: "/booking/[id]", params: { id } });
@@ -196,14 +196,14 @@ export function CustomerTabs({ customer: c, bookings, by }: Props) {
 		notes: [
 			<View key="add" style={{ gap: 8, marginBottom: 8 }}>
 				<TextField label="New note" multiline value={note} onChange={setNote} placeholder="Write a note about this customer..." />
-				<Button label="Add note" onPress={() => { if (!note.trim()) return toast("Write the note first"); dispatch(addNote({ id: c.id, text: note.trim(), date: TODAY, by })); setNote(""); toast("Note added"); }} />
+				<Button label="Add note" onPress={() => { if (!note.trim()) return toast("Write the note first"); const t = note.trim(); void customerNoteAddOnServer(c.id, t).then((r) => { if (r !== undefined) setNote(""); }); }} />
 			</View>,
 			...(c.notes.length
 				? c.notes.map((n, k) => row("n" + k, k === c.notes.length - 1, (
 					<>
 						<View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
 							<AppText size="sm" color="muted">{n[2] || "Staff"} · {dfmt(n[1])}</AppText>
-							<Button label="Delete" size="sm" variant="ghost" onPress={() => { dispatch(removeNote({ id: c.id, index: k })); toast("Note deleted"); }} />
+							<Button label="Delete" size="sm" variant="ghost" onPress={() => { void customerNoteDeleteOnServer(c.id, k); }} />
 						</View>
 						<AppText>{n[0]}</AppText>
 					</>

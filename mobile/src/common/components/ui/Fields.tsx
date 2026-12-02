@@ -6,6 +6,7 @@ import { AppText } from "./AppText";
 import { Icon } from "./Icon";
 import { CalendarSheet } from "./CalendarSheet";
 import { Sheet } from "./Sheet";
+import { revealFocusedInput } from "@/common/hooks/useKeyboardReveal";
 import { useTheme } from "@/common/theme/ThemeProvider";
 import { radius, sizes, spacing } from "@/common/theme/tokens";
 import { dfmt, tfmt } from "@/common/utils/format";
@@ -67,8 +68,8 @@ interface TextFieldProps {
 export function TextField({ label, value, onChange, req, hint, error, placeholder, keyboard, maxLength, disabled, multiline, secure, autoCapitalize, returnKeyType, onSubmit }: TextFieldProps) {
 	const { colors } = useTheme();
 	const style = useInputStyle(disabled);
-	return (
-		<FieldShell label={label} req={req} hint={hint} error={error}>
+	const [reveal, setReveal] = useState(false);
+	const input = (
 			<TextInput
 				value={value}
 				onChangeText={onChange}
@@ -78,14 +79,26 @@ export function TextField({ label, value, onChange, req, hint, error, placeholde
 				keyboardType={keyboard}
 				maxLength={maxLength}
 				multiline={multiline}
-				secureTextEntry={secure}
+				secureTextEntry={secure && !reveal}
 				autoCapitalize={autoCapitalize ?? (keyboard === "email-address" ? "none" : "sentences")}
 				autoCorrect={false}
 				returnKeyType={returnKeyType ?? (multiline ? "default" : "done")}
 				onSubmitEditing={onSubmit}
+					onFocus={revealFocusedInput}
 				accessibilityLabel={label}
-				style={[style, error ? { borderColor: colors.danger } : null, multiline && { minHeight: 80, paddingTop: 10, textAlignVertical: "top" }]}
+				style={[style, error ? { borderColor: colors.danger } : null, multiline && { minHeight: 80, paddingTop: 10, textAlignVertical: "top" }, secure && { paddingRight: 48 }]}
 			/>
+	);
+	return (
+		<FieldShell label={label} req={req} hint={hint} error={error}>
+			{secure ? (
+				<View>
+					{input}
+					<Pressable onPress={() => setReveal((v) => !v)} hitSlop={8} disabled={disabled} accessibilityRole="button" accessibilityLabel={reveal ? "Hide password" : "Show password"} style={styles.eye}>
+						<Icon name={reveal ? "eyeOff" : "eye"} size={20} color={colors.muted} />
+					</Pressable>
+				</View>
+			) : input}
 		</FieldShell>
 	);
 }
@@ -216,5 +229,6 @@ export function SwitchGroup({ children }: { children: ReactNode }) {
 }
 
 const styles = StyleSheet.create({
+	eye: { position: "absolute", right: 0, top: 0, bottom: 0, width: 48, alignItems: "center", justifyContent: "center" },
 	row: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 }
 });

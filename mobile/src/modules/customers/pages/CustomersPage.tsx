@@ -18,11 +18,10 @@ import { money } from "@/common/utils/format";
 import { toast } from "@/common/utils/toast";
 import { useAppDispatch, useAppSelector } from "@/store/hooks";
 import { CustomerFormSheet } from "../components/CustomerFormSheet";
-import { CustomersFilterSheet } from "../components/CustomersFilterSheet";
 import { removeCustomer } from "../store/customerSlice";
 import type { Customer } from "../types/customer.types";
 import { custStats } from "../utils/customerStats";
-import { customerFilterCount, useCustomerFilters, useCustomersQuery, useCustomersTopHeight } from "../utils/customersUi";
+import { useCustomerFilters, useCustomersQuery, useCustomersTopHeight } from "../utils/customersUi";
 
 // One of the two Customers pages. The Rental / Sale switch and search are pinned above the pager (CustomersTop),
 // so each page is only its own stats and list, and swiping between them is the pager's own swipe.
@@ -36,7 +35,6 @@ export function CustomersKindPage({ kind }: { kind: "rental" | "sale" }) {
 	const topH = useCustomersTopHeight();
 	const filters = useCustomerFilters();
 	const [form, setForm] = useState<"" | "add" | "edit">("");
-	const [filterSheet, setFilterSheet] = useState(false);
 	const [picked, setPicked] = useState<Customer | null>(null);
 	const [confirm, setConfirm] = useState(false);
 	const sale = kind === "sale";
@@ -54,7 +52,6 @@ export function CustomersKindPage({ kind }: { kind: "rental" | "sale" }) {
 	const pendingOf = (c: Customer) => custStats(c, bookings).pending;
 	const dueRows = sale ? [] : ofKind.filter((c) => pendingOf(c) > 0);
 	const dueTotal = dueRows.reduce((t, c) => t + pendingOf(c), 0);
-	const nFilters = customerFilterCount(filters) - (sale && filters.pending ? 1 : 0);
 	const del = () => {
 		if (!picked) return;
 		const used = bookings.some((b) => b.cust === picked.id) || sales.some((s) => s.cust === picked.name);
@@ -71,12 +68,7 @@ export function CustomersKindPage({ kind }: { kind: "rental" | "sale" }) {
 				title="Customers"
 				root
 				refreshOffset={topH}
-				right={
-					<>
-						<HeaderAction icon="filter" label={nFilters ? `Filters (${nFilters})` : "Filters"} onPress={() => setFilterSheet(true)} />
-						<HeaderAction icon="plus" label={sale ? "Add sale customer" : "Add customer"} onPress={() => { setPicked(null); setForm("add"); }} />
-					</>
-				}
+				right={<HeaderAction icon="plus" label={sale ? "Add sale customer" : "Add customer"} onPress={() => { setPicked(null); setForm("add"); }} />}
 				list={{
 					data: rows,
 					joined: true,
@@ -101,7 +93,6 @@ export function CustomersKindPage({ kind }: { kind: "rental" | "sale" }) {
 			</Screen>
 
 			<CustomerFormSheet visible={form !== ""} sale={sale} customer={form === "edit" ? picked ?? undefined : undefined} onClose={() => { setForm(""); setPicked(null); }} />
-			<CustomersFilterSheet visible={filterSheet} rental={!sale} onClose={() => setFilterSheet(false)} />
 
 			<Sheet visible={!!picked && form === "" && !confirm} title={picked?.name ?? ""} onClose={() => setPicked(null)}>
 				<PickRow title="Edit" leading={<Icon name="edit" size={16} color={colors.text} />} onPress={() => setForm("edit")} />

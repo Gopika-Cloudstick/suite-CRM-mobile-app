@@ -1,4 +1,5 @@
-import { useMemo, useState } from "react";
+import { yearLockOnServer, yearSaveOnServer } from "@/common/api/writes";
+import { useMemo, useRef, useState } from "react";
 import { View } from "react-native";
 
 import { Screen } from "@/common/components/layout/Screen";
@@ -12,12 +13,11 @@ import { KvList } from "@/common/components/ui/Kv";
 import { ReasonSheet } from "@/common/components/ui/ReasonSheet";
 import { ListItem, Stack } from "@/common/components/ui/Rows";
 import { Sheet } from "@/common/components/ui/Sheet";
-import { useCan, useUser } from "@/common/hooks/useLookups";
+import { useCan } from "@/common/hooks/useLookups";
 import { useOnOpen } from "@/common/hooks/useOnOpen";
 import { dfmt } from "@/common/utils/format";
 import { toast } from "@/common/utils/toast";
-import { useAppDispatch, useAppSelector } from "@/store/hooks";
-import { addYear, setYearLock, updateYear } from "../store/branchSlice";
+import { useAppSelector } from "@/store/hooks";
 import type { FinancialYear } from "../types/branch.types";
 import { nextYear, periodOf, yearFor, yearProblem } from "../utils/financialYear";
 
@@ -25,8 +25,6 @@ const PERIOD = { active: ["Active", "success"], upcoming: ["Upcoming", "info"], 
 const stamp = (at: string) => dfmt(at.slice(0, 10)) + (at.length > 10 ? ", " + at.slice(11) : "");
 
 export default function FinancialYearsPage() {
-	const dispatch = useAppDispatch();
-	const user = useUser();
 	const can = useCan();
 	const years = useAppSelector((s) => s.branches.years);
 	const bookings = useAppSelector((s) => s.bookings.bookings);
@@ -38,6 +36,7 @@ export default function FinancialYearsPage() {
 	const [form, setForm] = useState<"" | "add" | "edit">("");
 	const [f, setF] = useState({ label: "", start: "", end: "" });
 	const [err, setErr] = useState("");
+	const saving = useRef(false); // a second tap while the first is being saved does nothing
 	const [openId, setOpenId] = useState("");
 	const [lockId, setLockId] = useState("");
 	const [unlockId, setUnlockId] = useState("");
@@ -59,18 +58,19 @@ export default function FinancialYearsPage() {
 	const save = () => {
 		const why = yearProblem(f, years, form === "edit" ? openId : undefined);
 		if (why) return setErr(why);
-		if (form === "edit") dispatch(updateYear({ id: openId, label: f.label.trim(), start: f.start, end: f.end, by: user }));
-		else dispatch(addYear({ id: "f" + Date.now(), label: f.label.trim(), start: f.start, end: f.end, locked: false, by: user }));
-		toast(form === "edit" ? "Financial year updated" : "Financial year created");
-		setForm("");
+		if (saving.current) return;
+		saving.current = true;
+		void yearSaveOnServer({ label: f.label.trim(), start: f.start, end: f.end }, form === "edit" ? openId : undefined)
+			.then((ok) => { if (ok) setForm(""); })
+			.finally(() => { saving.current = false; });
 	};
 
 	const lock = () => {
 		if (!target) return;
 		if (typed.trim() !== target.label) return toast("Type the year label to confirm");
-		dispatch(setYearLock({ id: target.id, locked: true, reason: "", by: user }));
+		const id = target.id;
 		setLockId("");
-		toast("Financial year locked");
+		void yearLockOnServer(id, true);
 	};
 
 	return (
@@ -80,7 +80,7 @@ export default function FinancialYearsPage() {
 				fab={mayChange ? { label: "Add year", onPress: startAdd } : undefined}
 				list={{
 					data: sorted,
-					joined: true,
+					gap: 14, // each year is its own block with clear space between
 					keyOf: (y) => y.id,
 					render: (y) => {
 						const [pl, pc] = PERIOD[periodOf(y)];
@@ -88,7 +88,7 @@ export default function FinancialYearsPage() {
 							<ListItem
 								title={y.label}
 								subtitle={`${dfmt(y.start)} → ${dfmt(y.end)}`}
-								right={<><Pill label={pl} color={pc} /><Pill label={y.locked ? "Locked" : "Open"} color={y.locked ? "statusRetired" : "success"} /></>}
+								right={<View style={{ alignItems: "flex-end", gap: 6 }}><Pill label={pl} color={pc} /><Pill label={y.locked ? "Locked" : "Open"} color={y.locked ? "statusRetired" : "success"} /></View>}
 								onPress={() => setOpenId(y.id)}
 							/>
 						);
@@ -160,7 +160,7 @@ export default function FinancialYearsPage() {
 				text="Unlocking lets money records of this year be changed again. The reason, your name and the time are kept in the activity log."
 				label="Unlock year"
 				onClose={() => setUnlockId("")}
-				onConfirm={(reason) => { if (target) dispatch(setYearLock({ id: target.id, locked: false, reason, by: user })); setUnlockId(""); toast("Financial year unlocked"); }}
+				onConfirm={(reason) => { if (target) void yearLockOnServer(target.id, false, reason); setUnlockId(""); }}
 			/>
 		</>
 	);

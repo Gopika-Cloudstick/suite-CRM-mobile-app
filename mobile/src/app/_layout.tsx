@@ -1,4 +1,5 @@
 import { Stack } from "expo-router";
+import * as SplashScreen from "expo-splash-screen";
 import { StatusBar } from "expo-status-bar";
 import * as SystemUI from "expo-system-ui";
 import { useEffect, useState } from "react";
@@ -11,6 +12,9 @@ import { ThemeProvider, useTheme } from "@/common/theme/ThemeProvider";
 import { useAppSelector } from "@/store/hooks";
 import { store } from "@/store";
 import { restoreServerSession } from "@/common/api/auth";
+
+// Keep the native splash up (same navy) until the saved session is read, so no blank screen shows.
+SplashScreen.preventAutoHideAsync().catch(() => {});
 
 function Navigator() {
 	const { colors, dark } = useTheme();
@@ -38,9 +42,12 @@ export default function RootLayout() {
 	// checks the latest password (never the built-in demo one).
 	const [ready, setReady] = useState(false);
 	useEffect(() => {
-		restoreServerSession().finally(() => setReady(true));
+		restoreServerSession().finally(() => {
+			setReady(true);
+			SplashScreen.hideAsync().catch(() => {});
+		});
 	}, []);
-	if (!ready) return <View style={{ flex: 1, backgroundColor: "#14213d" }} />;
+	if (!ready) return <View style={{ flex: 1, backgroundColor: "#0a0a45" }} />;
 	return (
 		<GestureHandlerRootView style={{ flex: 1 }}>
 			<SafeAreaProvider>
