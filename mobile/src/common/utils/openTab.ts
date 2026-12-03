@@ -11,7 +11,7 @@ const PATH = { index: "/", bookings: "/bookings", rentals: "/rentals", returns: 
 export function openTab(name: TabName, params?: Record<string, string>, byRoute = false) {
 	const index = TAB_NAMES.indexOf(name);
 	pressTab(index);
-	// Every move slides the pager, near or far. The page names, header and footer already show the target (pressTab), so the pages passed on the way are never flashed.
+	// A far move cuts straight to the page and a near one slides (see jumpToPage), so the pages in between are never shown.
 	// byRoute: another screen (More) is open over the pager, so the route change is what closes it.
 	if (!byRoute && jumpToPage(index, params)) return;
 	router.navigate(params ? { pathname: PATH[name], params } : PATH[name]);

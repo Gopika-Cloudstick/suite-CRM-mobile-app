@@ -130,7 +130,7 @@ export function SelectField({ label, value, onChange, options, placeholder, req,
 				{placeholder !== undefined ? (
 					<Option label={placeholder} on={value === ""} onPress={() => { onChange(""); setOpen(false); }} />
 				) : null}
-				{options.map(([v, l]) => (
+				{options.filter(([v]) => placeholder === undefined || v !== "").map(([v, l]) => (
 					<Option key={v} label={l} on={String(v) === String(value)} onPress={() => { onChange(v); setOpen(false); }} />
 				))}
 			</Sheet>

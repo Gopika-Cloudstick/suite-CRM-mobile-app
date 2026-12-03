@@ -54,7 +54,7 @@ export function DiscountSheet({ booking: b, visible, onClose }: Props) {
 		const amount = resolveDiscount(sub - inv.discount, mode, v, cfg.tax);
 		if (amount <= 0) return toast("There is nothing left to discount on this invoice");
 		// The discount lowers what is owed, tax included. It cannot be more than what is still owed.
-		const reduction = round2(amount * (1 + cfg.tax / 100));
+		const reduction = mode === "amount" ? Math.min(v, round2(amount * (1 + cfg.tax / 100)) ) : round2(amount * (1 + cfg.tax / 100));
 		if (reduction > balance + 0.005) return toast("The discount is more than the balance due of " + money(balance));
 		const pct = round2(discountPct(sub, amount));
 		// All discounts on an invoice together, applied and waiting, stay within the maximum set in Settings.

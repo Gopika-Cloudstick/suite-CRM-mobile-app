@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { exportQuery } from "@/common/api/exporter";
 import { ExportAction } from "@/common/components/ui/ExportAction";
 import { View } from "react-native";
@@ -43,7 +43,9 @@ export default function TransfersPage() {
 	// Arriving from the dashboard with ?open=<id> shows that transfer's details straight away.
 	const { open: openParam } = useLocalSearchParams<{ open?: string }>();
 	const [openId, setOpenId] = useState(typeof openParam === "string" ? openParam : "");
-	useEffect(() => { if (typeof openParam === "string" && openParam) setOpenId(openParam); }, [openParam]);
+	// A new ?open= link opens that transfer (state set while rendering, as React advises, instead of in an effect).
+	const [seenParam, setSeenParam] = useState(openParam);
+	if (seenParam !== openParam) { setSeenParam(openParam); if (typeof openParam === "string" && openParam) setOpenId(openParam); }
 	const [form, setForm] = useState(false);
 	const [returning, setReturning] = useState<Transfer | null>(null);
 	const [unitsFor, setUnitsFor] = useState<Transfer | null>(null);

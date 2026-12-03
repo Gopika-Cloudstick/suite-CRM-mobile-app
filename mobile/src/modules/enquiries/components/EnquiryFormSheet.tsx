@@ -6,7 +6,7 @@ import { LinkText } from "@/common/components/ui/Section";
 import { Sheet } from "@/common/components/ui/Sheet";
 import { TODAY } from "@/common/config/appConfig";
 import { useOnOpen } from "@/common/hooks/useOnOpen";
-import { useAllBookings, useBranch, useGarments, useScope } from "@/common/hooks/useLookups";
+import { useAllBookings, useBranch, useCategoryAccess, useGarments, useScope } from "@/common/hooks/useLookups";
 import { toTitleCase } from "@/common/utils/format";
 import { toast } from "@/common/utils/toast";
 import { useAppSelector } from "@/store/hooks";
@@ -38,6 +38,7 @@ export function EnquiryFormSheet({ visible, enquiry, onClose }: Props) {
 	// Someone who works in one branch records enquiries for it; someone working across all branches chooses.
 	const branchId = editing ? (enquiry?.branch ?? branch.id) : scope.all ? f.branch : branch.id;
 	const [newCat, setNewCat] = useState(false);
+	const seeCategories = useCategoryAccess();
 	useOnOpen(visible, () => { setF(enquiry ? fromEnquiry(enquiry) : blank); });
 	const p = (k: keyof typeof blank) => (v: string) => setF((x) => ({ ...x, [k]: v }));
 
@@ -77,7 +78,7 @@ export function EnquiryFormSheet({ visible, enquiry, onClose }: Props) {
 				<TextField label="Phone" req keyboard="phone-pad" maxLength={10} value={f.phone} onChange={(v) => p("phone")(v.replace(/\D/g, ""))} />
 				<SelectField label="Enquiry source" value={f.source} onChange={p("source")} options={[["walk_in", "Walk-in"], ["phone", "Phone"], ["whatsapp", "WhatsApp"], ["other", "Other"]]} />
 				<SelectField label="Rental category" req={!editing} value={f.cat} onChange={p("cat")} options={categories.map((c) => [c, c])} placeholder="Select category" />
-				<LinkText label="+ New category" onPress={() => setNewCat(true)} />
+				{seeCategories ? <LinkText label="+ New category" onPress={() => setNewCat(true)} /> : null}
 				{/* New enquiries are always about a garment. An older event enquiry keeps its event fields when edited. */}
 				{f.type === "event" ? (
 					<>

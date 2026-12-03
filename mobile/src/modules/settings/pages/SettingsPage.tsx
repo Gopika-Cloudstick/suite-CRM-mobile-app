@@ -110,14 +110,13 @@ export default function SettingsPage() {
 		<>
 			<Screen title="Settings" bar={ro ? undefined : <Button label="Save settings" flex={1} onPress={save} />}>
 				{ro ? <AppText color="muted">You can view the settings. Only someone who may change them can edit.</AppText> : null}
-				<Card title="Company, tax and advance">
+				<Card collapsible title="Company, tax and advance">
 					<Stack>
 						<TextField label="Company name" value={f.company} onChange={set("company")} disabled={ro} />
 						{num("tax", "Applied to rental bills and sales")}
 						{num("advance", "Collected when the bill is created")}
 						<SelectField label="Advance rule" value={String(f.enforceAdvance)} onChange={(v) => set("enforceAdvance")(v === "true")} options={[["true", "Required: at least the advance % (managers can skip)"], ["false", "Suggestion only"]]} disabled={ro} />
-						<SelectField label="Security deposit" value={String(f.deposit)} onChange={(v) => set("deposit")(v === "true")} options={[["true", "On: collected before handing over"], ["false", "Off: not taken at all"]]} disabled={ro} />
-						<TextField label={NAMES.depositPct} keyboard="decimal-pad" value={f.nums.depositPct} onChange={setNum("depositPct")} error={errors.depositPct} disabled={ro || !f.deposit} hint={f.deposit ? "Default share of the rental total, 0 for none" : "Turn the security deposit on to use this"} />
+						<AppText size="sm" color="muted">Security deposit is set for each branch on its own, in Branches (edit a branch). Changing it there never affects the other branches.</AppText>
 						{num("maxDiscountPct", "All discounts on an invoice together; 100 means no extra limit")}
 						{num("bufferDays", "Cleaning or alteration buffer around a booking")}
 						{num("bulkThreshold", "Auto-assigns a staff member; 0 turns it off")}
@@ -126,7 +125,7 @@ export default function SettingsPage() {
 						<SelectField label="Assign bulk bookings to" value={f.bulkStaffType} onChange={(v) => set("bulkStaffType")(v as BulkStaffType)} options={[["sales", "Sales staff"], ["manager", "Managers"], ["tailor", "Tailors"], ["accountant", "Accountants"]]} disabled={ro} />
 					</Stack>
 				</Card>
-				<Card title="Late fee">
+				<Card collapsible title="Late fee">
 					<Stack>
 						<SelectField label="Late fee type" value={f.lateFeeType} onChange={(v) => set("lateFeeType")(v as AppSettings["lateFeeType"])} options={[["daily", "Daily amount"], ["slab", "Slabs"]]} disabled={ro} />
 						{num("lateFee")}
@@ -154,14 +153,14 @@ export default function SettingsPage() {
 						) : null}
 					</Stack>
 				</Card>
-				<Card title="Reminders">
+				<Card collapsible title="Reminders">
 					<Stack>
 						{num("pickupReminderDays")}
 						{num("returnReminderDays")}
 						<TextField label="WhatsApp country code" placeholder="91" keyboard="number-pad" value={f.countryCode} onChange={set("countryCode")} disabled={ro} />
 					</Stack>
 				</Card>
-				<Card title="Invoice terms and conditions">
+				<Card collapsible title="Invoice terms and conditions">
 					<TextField label="Printed on every invoice" multiline placeholder="Garments must be returned clean..." value={f.terms} onChange={set("terms")} disabled={ro} />
 				</Card>
 			</Screen>

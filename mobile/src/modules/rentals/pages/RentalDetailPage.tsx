@@ -7,6 +7,7 @@ import { AppText } from "@/common/components/ui/AppText";
 import { Avatar } from "@/common/components/ui/Avatar";
 import { Badge } from "@/common/components/ui/Badge";
 import { Button } from "@/common/components/ui/Button";
+import { useAppSelector } from "@/store/hooks";
 import { Card } from "@/common/components/ui/Card";
 import { Banner } from "@/common/components/ui/Feedback";
 import { DateField } from "@/common/components/ui/Fields";
@@ -29,6 +30,7 @@ export default function RentalDetailPage() {
 	const { id } = useLocalSearchParams<{ id: string }>();
 	const special = useSpecial();
 	const cfg = useCfg();
+	const branches = useAppSelector((s) => s.branches.branches);
 	const b = useBooking(id);
 	const c = useCustomers().find((x) => x.id === b?.cust);
 	const [rdate, setRdate] = useState(TODAY);
@@ -39,7 +41,7 @@ export default function RentalDetailPage() {
 
 	const bal = balOf(b);
 	const inv = b.invoice && b.invoice.status !== "cancelled" ? b.invoice : null;
-	const hasDep = depositActive(b, cfg);
+	const hasDep = depositActive(b, branches);
 	const close = () => setSheet("");
 	const title = (b.status === "ready_to_deliver" ? "Deliver " : b.status === "returned" ? "Returned " : "Return ") + b.id;
 	// The late fee is counted up to the return date chosen here, as it will be when the garments are returned.
@@ -69,7 +71,7 @@ export default function RentalDetailPage() {
 
 				{b.status === "ready_to_deliver" ? (
 					<>
-						<Card title="Invoice and payment" actions={inv ? <Button label="View invoice" size="sm" variant="ghost" onPress={() => router.push({ pathname: "/invoice/[id]", params: { id: b.id } })} /> : undefined}>
+						<Card collapsible title="Invoice and payment" actions={inv ? <Button label="View invoice" size="sm" variant="ghost" onPress={() => router.push({ pathname: "/invoice/[id]", params: { id: b.id } })} /> : undefined}>
 							{inv ? (
 								<>
 									<KvList rows={[
@@ -83,7 +85,7 @@ export default function RentalDetailPage() {
 								</>
 							) : <AppText color="muted">No invoice yet. Create the invoice before delivering.</AppText>}
 						</Card>
-						<Card title="Garments">
+						<Card collapsible title="Garments">
 							<GarmentChecklist booking={b} track="delivered" />
 							<View style={{ marginTop: 10 }}><Button label={b.verified ? "Garments verified" : "Verify Garment"} block disabled={bal > 0 || !inv || !!b.verified} onPress={() => setSheet("deliver")} />
 							{b.verified ? <AppText size="sm" color="muted" style={{ marginTop: 6 }}>Verified. Confirm the pickup handover below to mark the garments Delivered.</AppText> : null}</View>
@@ -95,7 +97,7 @@ export default function RentalDetailPage() {
 
 				{b.status === "delivered" ? (
 					<>
-						<Card title="Return garments">
+						<Card collapsible title="Return garments">
 							<DateField label="Return date" min={special("backdate_return") ? b.pickup : TODAY} max={TODAY} value={rdate} onChange={setRdate} hint={special("backdate_return") ? "Late fees are counted up to this date" : "Today. Your role may not backdate a return."} disabled={!special("backdate_return")} />
 							<View style={{ marginTop: 8 }}>
 								<GarmentChecklist booking={b} track="returned" action={(it) => (it.returnedAt ? null : <Button label="Receive" size="sm" onPress={() => { setGid(it.gid); setSheet("inspect"); }} />)} />
@@ -103,7 +105,7 @@ export default function RentalDetailPage() {
 						</Card>
 						<HandoverCard booking={b} kind="return" />
 						<HandoverCard booking={b} kind="pickup" />
-						<Card title={hasDep ? "Late fee and settlement" : "Late fee and damage"}>
+						<Card collapsible title={hasDep ? "Late fee and settlement" : "Late fee and damage"}>
 							<KvList rows={[
 								[preview.lateDays > 0 ? `Late fee (${plural(preview.lateDays, "day")} late, returned on ${dfmt(rdate)})` : "Late fee so far", money(preview.lateFee)],
 								["Damage so far", money(preview.damage)]

@@ -20,6 +20,17 @@ import { rolesRestored, staffRestored } from "@/modules/staff/store/staffSlice";
 import type { Role } from "@/modules/staff/types/staff.types";
 
 // A role that may not see a list simply gets an empty one; any other failure (no network, server down) is passed on.
+// Every discount request, with "pending" decided by the server's own pending list (what the website's pending filter and counts use):
+// a request that list does not hold is not pending here either, so the two apps cannot disagree on the pending count.
+async function fetchDiscounts(): Promise<any[]> {
+	const all = (await api.list("/discount")) as any[];
+	const pending = await api.list("/discount", { status: "pending" }).catch(() => null) as any[] | null;
+	// Only trusted when the server really filtered (every row it sent is pending); otherwise the statuses on the rows decide.
+	if (!pending || pending.some((d) => String(d.status ?? "").trim().toLowerCase() !== "pending")) return all;
+	const ids = new Set(pending.map((d) => String(d.id)));
+	return all.map((d) => (String(d.status ?? "").trim().toLowerCase() === "pending" && !ids.has(String(d.id)) ? { ...d, status: "closed" } : d));
+}
+
 async function safe<T>(p: Promise<T>, fallback: T): Promise<T> {
 	try {
 		return await p;
@@ -51,6 +62,7 @@ export interface LoginUser {
 	role_name: string;
 	branch_id: number | null;
 	max_discount_pct: number;
+	staff_type?: string;
 }
 // The last person synced for; a pull to refresh does not know who, so it reuses this.
 let lastMe: LoginUser | undefined;
@@ -96,7 +108,21 @@ export function syncAll(me?: LoginUser): Promise<void> {
 
 // The short lists that one request can bring back. After a change to one of these, only it is read again (a fraction of a second)
 // so the screen shows the change at once; the full refresh then follows in the background.
-export type ListKey = "branches" | "staff" | "garmentCategories" | "accessories" | "saleCategories" | "products" | "expenseCategories" | "expenses";
+// Every product of the shop, active or not, as the website lists them. The server reads the active filter as "true" or anything else
+// (which means inactive), so the list is asked three ways (as it is, active, inactive) and joined by id: a product one answer
+// leaves out still appears. A failed answer is skipped, and the products already on the screen are kept when none came back.
+async function fetchProducts(): Promise<any[]> {
+	const asked = await Promise.allSettled([api.list("/sale-product"), api.list("/sale-product", { is_active: "true" }), api.list("/sale-product", { is_active: "false" })]);
+	const byId = new Map<string, any>();
+	for (const r of asked) if (r.status === "fulfilled") for (const row of r.value) byId.set(String(row.id), row);
+	if (byId.size === 0 && asked.every((r) => r.status === "rejected")) {
+		const why = (asked[0] as PromiseRejectedResult).reason;
+		if (!(why instanceof ApiError && (why.status === 403 || why.status === 404))) throw why;
+	}
+	return [...byId.values()];
+}
+
+export type ListKey = "branches" | "staff" | "garmentCategories" | "accessories" | "saleCategories" | "products" | "expenseCategories" | "expenses" | "discounts";
 const lists: Record<ListKey, () => Promise<void>> = {
 	// The expense rows only (one request, no per-voucher reads): vouchers already on screen keep their details.
 	expenses: async () => {
@@ -110,12 +136,13 @@ const lists: Record<ListKey, () => Promise<void>> = {
 		});
 		store.dispatch(expensesLoaded({ expenses: next, categories: s.categories }));
 	},
+	discounts: async () => { store.dispatch(discountsLoaded((await fetchDiscounts()).map(mapDiscount))); },
 	branches: async () => { store.dispatch(branchesLoaded((await api.list("/branch") as any[]).map(mapBranch))); },
 	staff: async () => {
 		const rows = (await api.list("/staff")) as any[];
 		const me = lastMe;
 		const people = rows.map(mapStaff);
-		if (me && !people.some((x) => x.id === String(me.id))) people.push(mapStaff({ id: me.id, name: me.name, email: me.email, role_name: me.role_name, branch_id: me.branch_id, max_discount_pct: me.max_discount_pct, is_active: true }));
+		if (me && !people.some((x) => x.id === String(me.id))) people.push(mapStaff({ id: me.id, name: me.name, email: me.email, role_name: me.role_name, staff_type: me.staff_type, branch_id: me.branch_id, max_discount_pct: me.max_discount_pct, is_active: true }));
 		store.dispatch(staffRestored(people));
 	},
 	garmentCategories: async () => {
@@ -136,12 +163,10 @@ const lists: Record<ListKey, () => Promise<void>> = {
 	// Products as the website lists them: every product, active or not. Asked twice (with and without the active filter) and
 	// joined by id, so a product the server leaves out of one answer still appears.
 	products: async () => {
-		const [all, plain] = await Promise.all([api.list("/sale-product", { is_active: "all" }).catch(() => [] as any[]), api.list("/sale-product").catch(() => [] as any[])]);
-		const byId = new Map<string, any>();
-		[...plain, ...all].forEach((r: any) => byId.set(String(r.id), r));
-		if (byId.size === 0) return;
+		const rows = await fetchProducts().catch(() => [] as any[]);
+		if (rows.length === 0) return;
 		const s = store.getState().sales;
-		store.dispatch(salesLoaded({ products: [...byId.values()].map(mapProduct), sales: s.sales, categories: s.categories }));
+		store.dispatch(salesLoaded({ products: rows.map(mapProduct), sales: s.sales, categories: s.categories }));
 	},
 	expenseCategories: async () => {
 		const rows = (await api.list("/expense-category")) as any[];
@@ -169,10 +194,10 @@ async function doSync(me?: LoginUser) {
 		safe(api.list("/garment", { is_active: "all" }), []),
 		safe(api.list("/booking"), []),
 		safe(api.list("/enquiry"), []),
-		safe(api.list("/discount"), []),
+		safe(fetchDiscounts(), []),
 		safe(api.list("/expense"), []),
 		safe(api.list("/expense-category"), []),
-		safe(Promise.all([api.list("/sale-product", { is_active: "all" }).catch(() => [] as any[]), api.list("/sale-product").catch(() => [] as any[])]).then(([a, b]) => [...new Map([...b, ...a].map((r: any) => [String(r.id), r])).values()]), []),
+		fetchProducts().catch(() => [] as any[]),
 		safe(api.list("/sale"), []),
 		safe(api.list("/category", { kind: "sale" }), []),
 		safe(api.list("/transfer"), []),
@@ -231,7 +256,7 @@ async function doSync(me?: LoginUser) {
 	s(branchesLoaded((branches as any[]).map(mapBranch)));
 	// The signed-in person is always in the list, even when their role may not view staff.
 	const people = (staff as any[]).map(mapStaff);
-	if (me && !people.some((x) => x.id === String(me.id))) people.push(mapStaff({ id: me.id, name: me.name, email: me.email, role_name: me.role_name, branch_id: me.branch_id, max_discount_pct: me.max_discount_pct, is_active: true }));
+	if (me && !people.some((x) => x.id === String(me.id))) people.push(mapStaff({ id: me.id, name: me.name, email: me.email, role_name: me.role_name, staff_type: me.staff_type, branch_id: me.branch_id, max_discount_pct: me.max_discount_pct, is_active: true }));
 	s(staffRestored(people));
 	s(rolesRestored({ roles, perms, special }));
 	// The server decides the tab: a sale customer who has booked is listed under rental, and one registered as both is in both lists.
@@ -247,7 +272,7 @@ async function doSync(me?: LoginUser) {
 	if (photos.length) Image.prefetch(photos, "memory-disk").catch(() => {});
 	s(enquiriesLoaded(enquiries));
 	s(expensesLoaded({ expenses, categories: (expenseCatRows as any[]).map(mapExpenseCategory) }));
-	s(salesLoaded({ products: (productRows as any[]).map(mapProduct), sales, categories: (saleCatRows as any[]).map(mapSaleCategory) }));
+	s(salesLoaded({ products: (productRows as any[]).length ? (productRows as any[]).map(mapProduct) : store.getState().sales.products, sales, categories: (saleCatRows as any[]).map(mapSaleCategory) }));
 	s(transfersLoaded([...(transferRows as any[]).map((t) => mapTransfer(t, "garment")), ...(productTransferRows as any[]).map((t) => mapTransfer(t, "product"))].sort((a, b) => b.date.localeCompare(a.date))));
 	s(remindersLoaded((reminderRows as any[]).map(mapReminder)));
 	s(discountsLoaded((discountRows as any[]).map(mapDiscount)));

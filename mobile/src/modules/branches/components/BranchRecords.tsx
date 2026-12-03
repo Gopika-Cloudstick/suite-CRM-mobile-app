@@ -71,7 +71,7 @@ export function BranchRecords({ branchId }: { branchId: string }) {
 	}[cur.key];
 
 	return (
-		<Card title="Branch records">
+		<Card collapsible title="Branch records">
 			<Stack>
 				<KpiGrid>
 					{can("Staff") ? <Half><Kpi label="Active staff" value={d.st.filter((x) => x.active).length} hint={d.st.length + " in total"} /></Half> : null}

@@ -22,7 +22,7 @@ export function BookingDetailsCard({ booking: b }: { booking: Booking }) {
 	const branch = useAppSelector((s) => s.branches.branches.find((x) => x.id === b.branch));
 	const address = [c.address, c.city].filter(Boolean).join(", ");
 	return (
-		<Card title="Booking details">
+		<Card collapsible title="Booking details">
 			<KvList rows={[
 				["Booking", b.id],
 				["Customer", `${c.name} (${c.phone})`],
@@ -48,7 +48,7 @@ export function PaymentSummaryCard({ booking: b }: { booking: Booking }) {
 	const s = settlementOf(b, cfg);
 	const full = !!inv && inv.total > 0 && inv.advance + 0.005 >= inv.total;
 	return (
-		<Card title="Payment summary">
+		<Card collapsible title="Payment summary">
 			<KvList rows={[
 				["Invoice", inv ? inv.no : "-"],
 				["Rental total", money(inv ? inv.total : 0)],
@@ -71,7 +71,7 @@ export function GarmentsSummaryCard({ booking: b }: { booking: Booking }) {
 	const items = activeItems(b);
 	const back = items.filter((i) => i.returnedAt).length;
 	return (
-		<Card title={`Garments returned (${back} of ${items.length})`}>
+		<Card collapsible title={`Garments returned (${back} of ${items.length})`}>
 			{items.map((it, n) => {
 				const g = garments.find((x) => x.id === it.gid)!;
 				const acc = accLines(g, it, b);
@@ -113,7 +113,7 @@ export function HandoverHistoryCard({ booking: b }: { booking: Booking }) {
 	});
 	if (!rows.length) return null;
 	return (
-		<Card title="Pickup and return details">
+		<Card collapsible title="Pickup and return details">
 			{rows.map((r, n) => (
 				<View key={r.key} style={{ gap: 2, paddingVertical: 10, borderBottomWidth: n === rows.length - 1 ? 0 : 1, borderBottomColor: colors.border }}>
 					<View style={{ flexDirection: "row", justifyContent: "space-between", gap: 8 }}>
@@ -133,7 +133,7 @@ export function DamagesCard({ booking: b }: { booking: Booking }) {
 	const garments = useGarments();
 	if (!b.damages.length) return null;
 	return (
-		<Card title={`Damages (${money(damageTotal(b))})`}>
+		<Card collapsible title={`Damages (${money(damageTotal(b))})`}>
 			{b.damages.map((d, n) => {
 				const g = garments.find((x) => x.id === d.gid)!;
 				return (

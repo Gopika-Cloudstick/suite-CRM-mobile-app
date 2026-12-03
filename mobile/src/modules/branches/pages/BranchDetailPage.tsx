@@ -43,7 +43,7 @@ export default function BranchDetailPage() {
 	return (
 		<>
 			<Screen title={b.name} right={mayChange ? <HeaderAction icon="edit" label="Edit" onPress={() => setEdit(true)} /> : undefined}>
-				<Card title="Branch details">
+				<Card collapsible title="Branch details">
 					<KvList rows={[
 						["Branch code", b.code],
 						["Branch name", b.name],

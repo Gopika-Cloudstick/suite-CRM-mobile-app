@@ -123,7 +123,7 @@ export default function NewSalePage() {
 
 	return (
 		<Screen title="New sale" bar={<Button label={`Complete sale · ${money(t.total)}`} flex={1} onPress={save} />}>
-			<Card title="Find product">
+			<Card collapsible title="Find product">
 				<Stack>
 					{scope.all ? <SelectField label="Branch" req value={branchId} onChange={chooseBranch} options={branches.map((b) => [b.id, b.name])} placeholder="Select branch" /> : null}
 					<SelectField label="Sales person" req={staff.length > 0} value={who} onChange={setWho} options={staff.map((s) => [s.name, s.name])} placeholder={branchId ? "Select sales person" : "Select a branch first"} disabled={!branchId} />
@@ -142,7 +142,7 @@ export default function NewSalePage() {
 					) : <AppText color="muted">Select a branch to see its products.</AppText>}
 				</Stack>
 			</Card>
-			<Card title={`Cart (${cart.length})`}>
+			<Card collapsible title={`Cart (${cart.length})`}>
 				{cart.length ? (
 					<>
 						{cart.map((c, i) => (
@@ -164,20 +164,20 @@ export default function NewSalePage() {
 					</>
 				) : <AppText color="muted">Cart is empty.</AppText>}
 			</Card>
-			<Card title="Discount">
+			<Card collapsible title="Discount">
 				<Stack>
 					<SelectField label="Discount type" value={discMode} onChange={(v) => { setDiscMode(v as "percent" | "amount"); setDisc(""); }} options={[["percent", "Percent (%)"], ["amount", "Amount (₹)"]]} />
 					<TextField label={`Discount ${discMode === "percent" ? "(%)" : "(₹)"}`} keyboard="decimal-pad" placeholder="0" value={disc} onChange={(v) => setDisc(v.replace(/[^\d.]/g, ""))} hint="Taken off the subtotal before tax." />
 				</Stack>
 			</Card>
-			<Card title="Customer">
+			<Card collapsible title="Customer">
 				<Stack>
 					<TextField label="Phone number" req keyboard="phone-pad" maxLength={10} placeholder="10-digit phone number" value={phone} onChange={(v) => { setPhone(v.replace(/\D/g, "")); setPicked(false); }} />
 					{matches.map((c) => <PickRow key={c.id} title={c.phone} subtitle={c.name + (c.code ? " · " + c.code : "")} onPress={() => { setPhone(c.phone); setName(c.name); setPicked(true); }} />)}
 					<TextField label="Name" placeholder="Optional" autoCapitalize="words" value={name} onChange={setName} />
 				</Stack>
 			</Card>
-			<Card title="Payment">
+			<Card collapsible title="Payment">
 				<Stack>
 					{pays.map((p, i) => (
 						<Stack key={i}>

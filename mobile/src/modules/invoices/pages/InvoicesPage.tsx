@@ -81,7 +81,7 @@ export default function InvoicesPage() {
 				</View>
 				<SearchFilter value={q} onChange={setQ} placeholder="Invoice, name or phone" onFilter={() => setFilterSheet(true)} active={nFilters > 0} />
 				{summary ? (
-					<Card title="Customer summary">
+					<Card collapsible title="Customer summary">
 						<AppText weight="bold">{summary.c.name} ({summary.c.phone})</AppText>
 						<AppText size="sm" color={summary.pendingTotal > 0 ? "danger" : "muted"} style={{ marginBottom: 6 }}>Pending balance {money(summary.pendingTotal)} on {plural(summary.pendingCount, "invoice")}</AppText>
 						{summary.invoiced.length === 0 ? <AppText color="muted">No invoices for this phone number.</AppText> : summary.invoiced.map((b) => (

@@ -1,13 +1,18 @@
-import { useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { useFocusEffect } from "expo-router";
+
+import { api } from "@/common/api/client";
+import { refreshLists } from "@/common/api/sync";
 import { saleCatIds } from "@/common/api/mappers";
 import { exportQuery } from "@/common/api/exporter";
 import { ExportAction } from "@/common/components/ui/ExportAction";
-import { Pressable, ScrollView, Share, View } from "react-native";
+import { Pressable, Share, View } from "react-native";
 
 import { Screen } from "@/common/components/layout/Screen";
 import { AppText } from "@/common/components/ui/AppText";
 import { Button } from "@/common/components/ui/Button";
 import { Card } from "@/common/components/ui/Card";
+import { TableScroll } from "@/common/components/ui/TableScroll";
 import { Empty } from "@/common/components/ui/Empty";
 import { DateField, FieldShell, SelectField } from "@/common/components/ui/Fields";
 import { Icon } from "@/common/components/ui/Icon";
@@ -21,7 +26,7 @@ import { radius, sizes, spacing } from "@/common/theme/tokens";
 import { dfmt, money } from "@/common/utils/format";
 import { toast } from "@/common/utils/toast";
 import { useAppSelector } from "@/store/hooks";
-import type { Cell, Col, ReportType } from "../types/report.types";
+import type { Cell, Col, ReportData, ReportType } from "../types/report.types";
 import { GROUP_PERIODS, REPORT_TYPES, SALE_STATUS, TRANSFER_TYPES, USAGE, buildReport, defaultFilters, reportConfig } from "../utils/reportEngine";
 
 const PAGE = 25;
@@ -31,7 +36,8 @@ const show = (c: Col, v: Cell | undefined) => {
 	if (v === undefined || v === "") return c.type === "text" ? "-" : "";
 	if (c.type === "money") return money(Number(v));
 	if (c.type === "number") return Number(v).toLocaleString("en-IN");
-	if (c.type === "date") return /^\d{4}-\d{2}$/.test(String(v)) ? String(v) : dfmt(String(v));
+	// The totals row writes "Total" in the first column even when that column holds dates, so only real dates are formatted.
+	if (c.type === "date") return /^\d{4}-\d{2}$/.test(String(v)) || !/^\d{4}-\d{2}-\d{2}/.test(String(v)) ? String(v) : dfmt(String(v));
 	return String(v);
 };
 const widthOf = (c: Col, first: boolean) => (c.type === "money" ? 120 : c.type === "number" ? 96 : c.type === "date" ? 116 : first ? 180 : 150);
@@ -46,6 +52,9 @@ export default function ReportsPage() {
 	const customers = useCustomers();
 	const sales = useAppSelector((s) => s.sales.sales);
 	const products = useAppSelector((s) => s.sales.products);
+	const saleCategories = useAppSelector((s) => s.sales.categories);
+	// The product and category filters list what the shop has now, so both are read again whenever Reports comes into view.
+	useFocusEffect(useCallback(() => { void refreshLists(["products", "saleCategories"]); }, []));
 	const garments = useAppSelector((s) => s.inventory.garments);
 	const expenses = useAppSelector((s) => s.expenses.expenses);
 	const transfers = useAppSelector((s) => s.transfers.transfers);
@@ -53,7 +62,22 @@ export default function ReportsPage() {
 	const branches = useAppSelector((s) => s.branches.branches);
 	const discounts = useAppSelector((s) => s.discounts.requests);
 
-	const [type, setType] = useState<ReportType>("billing");
+	// The report names come from the same list the website reads, so both show identical names; the built-in list is the fallback.
+	const [reportTypes, setReportTypes] = useState<{ type: string; group: string; label: string }[]>(REPORT_TYPES);
+	useEffect(() => {
+		let alive = true;
+		api.get("/report/types").then((r) => {
+			const rows: { type?: string; group?: string; label?: string }[] = r?.message?.data ?? r?.data ?? [];
+			// Exactly the website's list: its order, its names and every report it offers (the ones this app does not work out itself are read from the server).
+			const merged = rows.flatMap((x) => { if (!x.type || !x.label) return []; const base = REPORT_TYPES.find((t) => t.type === x.type); return [{ type: x.type, group: x.group || base?.group || "", label: x.label }]; });
+			if (alive && merged.length) setReportTypes(merged);
+		}).catch(() => undefined);
+		return () => { alive = false; };
+	}, []);
+	const [typeKey, setType] = useState<string>("billing");
+	const type = typeKey as ReportType;
+	// A report this app has no engine for is read from the server, the way the website does.
+	const remoteType = !REPORT_TYPES.some((t) => t.type === typeKey);
 	const [f, setF] = useState(() => defaultFilters("billing", TODAY));
 	const [pick, setPick] = useState(false);
 	const [more, setMore] = useState(false);
@@ -62,12 +86,24 @@ export default function ReportsPage() {
 	const [table, setTable] = useState(false);
 	const [boxW, setBoxW] = useState(0);
 	const conf = reportConfig(type);
-	const meta = REPORT_TYPES.find((r) => r.type === type)!;
+	const meta = reportTypes.find((r) => r.type === typeKey) ?? REPORT_TYPES.find((r) => r.type === typeKey) ?? { type: typeKey, group: "", label: typeKey };
 
 	const change = (patch: Partial<typeof f>) => { setF((x) => ({ ...x, ...patch })); setPage(1); };
-	const choose = (t: ReportType) => { setType(t); setF(defaultFilters(t, TODAY)); setPage(1); setMore(false); setPick(false); };
+	const choose = (t: string) => { setType(t); setF(defaultFilters(t as ReportType, TODAY)); setPage(1); setMore(false); setPick(false); };
 
-	const data = useMemo(() => buildReport(type, f, { bookings, customers, sales, products, garments, expenses, transfers, staff, branches, discounts, cfg, inBranch, today: TODAY }), [type, f, bookings, customers, sales, products, garments, expenses, transfers, staff, branches, discounts, cfg, inBranch]);
+	const [remote, setRemote] = useState<{ key: string; data: ReportData } | null>(null);
+	const remoteKey = remoteType ? JSON.stringify([typeKey, f.from, f.to, f.branch, f.search, f.status]) : "";
+	useEffect(() => {
+		if (!remoteType) return;
+		let alive = true;
+		api.get("/report/" + typeKey, { from: f.from, to: f.to, branch_id: scope.isBound ? scope.branchId : f.branch, search: f.search.trim(), status: f.status.trim(), limit: 0 }).then((r) => {
+			const d = r?.data ?? r?.message?.data ?? r;
+			if (alive) setRemote({ key: remoteKey, data: { title: meta.label, columns: d?.columns ?? [], rows: d?.rows ?? [], totals: d?.totals ?? null, note: d?.note } });
+		}).catch((e) => { if (alive) { setRemote({ key: remoteKey, data: { title: meta.label, columns: [], rows: [], totals: null } }); toast(e instanceof Error ? e.message : "Could not load the report"); } });
+		return () => { alive = false; };
+		// eslint-disable-next-line react-hooks/exhaustive-deps
+	}, [remoteKey]);
+	const data = useMemo(() => remoteType ? (remote?.key === remoteKey ? remote.data : { title: meta.label, columns: [], rows: [], totals: null } as ReportData) : buildReport(type, f, { bookings, customers, sales, products, garments, expenses, transfers, staff, branches, discounts, cfg, inBranch, today: TODAY }), [remoteType, remote, remoteKey, meta.label, type, f, bookings, customers, sales, products, garments, expenses, transfers, staff, branches, discounts, cfg, inBranch]);
 
 	const inView = branches.filter((b) => inBranch(b.id));
 	const pages = Math.max(1, Math.ceil(data.rows.length / PAGE));
@@ -83,8 +119,8 @@ export default function ReportsPage() {
 	const branchLabel = scope.isBound ? branches.find((b) => b.id === scope.branchId)?.name : f.branch ? branches.find((b) => b.id === f.branch)?.name : null;
 	const period = conf.hasDates ? dfmt(f.from) + " to " + dfmt(f.to) : "As of " + dfmt(TODAY);
 
-	const productOptions = products.map((p) => [p.id, `${p.name} (${p.sku})`] as [string, string]);
-	const categoryOptions = [...new Set(products.map((p) => p.cat).filter(Boolean))].sort().map((c) => [c, c] as [string, string]);
+	const productOptions = products.filter((p) => inBranch(p.branch) && (!f.branch || p.branch === f.branch)).map((p) => [p.id, `${p.name} (${p.sku})`] as [string, string]);
+	const categoryOptions = [...new Set([...saleCategories.map((c) => c.name), ...products.map((p) => p.cat)].filter(Boolean))].sort().map((c) => [c, c] as [string, string]);
 	const staffOptions = staff.filter((s) => s.active && inBranch(s.branch || undefined) && (!f.branch || s.branch === f.branch)).map((s) => [s.name, s.name] as [string, string]);
 
 	const share = async () => {
@@ -111,13 +147,16 @@ export default function ReportsPage() {
 	}), [data]);
 	const natural = widths.reduce((n, w) => n + w, 0);
 	const grow = boxW > natural ? boxW / natural : 1;
+	// The table is given its full width outright (every column, whatever the screen), so nothing depends on how the rows size themselves
+	// and every column can be reached by swiping sideways.
+	const tableW = widths.reduce((n, w) => n + Math.floor(w * grow), 0);
 	const cell = (c: Col, v: Cell | undefined, i: number, head?: boolean, bold?: boolean) => (
 		<View key={c.key} style={{ width: Math.floor(widths[i] * grow), paddingVertical: 10, paddingHorizontal: 10, justifyContent: head ? "flex-end" : "flex-start" }}>
 			<AppText size="sm" weight={head || bold ? "bold" : "regular"} color={head ? "muted" : "text"} align={c.type === "money" || c.type === "number" ? "right" : "left"}>{head ? c.label : show(c, v)}</AppText>
 		</View>
 	);
 	const line = (key: string, children: React.ReactNode, tint?: boolean) => (
-		<View key={key} style={{ flexDirection: "row", backgroundColor: tint ? colors.surface2 : "transparent", borderBottomWidth: 1, borderBottomColor: colors.border }}>{children}</View>
+		<View key={key} style={{ flexDirection: "row", width: tableW, backgroundColor: tint ? colors.surface2 : "transparent", borderBottomWidth: 1, borderBottomColor: colors.border }}>{children}</View>
 	);
 
 	// One record as a card: its first column is the heading, the rest sit under it as label / value pairs.
@@ -153,7 +192,7 @@ export default function ReportsPage() {
 					</Pressable>
 				</FieldShell>
 
-				<Card title="Filters">
+				<Card collapsible title="Filters">
 					<View style={{ gap: 12 }}>
 						{conf.hasDates ? (
 							<>
@@ -203,7 +242,7 @@ export default function ReportsPage() {
 				<View style={{ marginTop: 12, flexDirection: "row", justifyContent: "flex-end" }}>
 					<Button label={table ? "Show as cards" : "Show as table"} variant="ghost" size="sm" onPress={() => setTable((v) => !v)} />
 				</View>
-				<Card title={data.title} flush>
+				<Card collapsible title={data.title} flush>
 					{data.rows.length && !table ? (
 						<View>
 							{rows.map((r, ri) => record(r, ri))}
@@ -211,13 +250,13 @@ export default function ReportsPage() {
 						</View>
 					) : data.rows.length ? (
 						<View onLayout={(e) => setBoxW(Math.floor(e.nativeEvent.layout.width))}>
-							<ScrollView horizontal nestedScrollEnabled directionalLockEnabled bounces={false} showsHorizontalScrollIndicator persistentScrollbar>
-								<View style={{ minWidth: boxW }}>
+							<TableScroll>
+								<View style={{ width: Math.max(tableW, boxW) }}>
 									{line("h", data.columns.map((c, i) => cell(c, undefined, i, true)), true)}
 									{rows.map((r, ri) => line("r" + ri, data.columns.map((c, i) => cell(c, r[c.key], i))))}
 									{data.totals ? line("t", data.columns.map((c, i) => cell(c, data.totals![c.key], i, false, true)), true) : null}
 								</View>
-							</ScrollView>
+							</TableScroll>
 							{natural > boxW && boxW > 0 ? <AppText size="xs" color="muted" align="center" style={{ paddingVertical: 6 }}>Swipe sideways to see all {data.columns.length} columns</AppText> : null}
 						</View>
 					) : <View style={{ padding: spacing.s4 }}><Empty title="No records" text="Nothing matches the selected filters." /></View>}
@@ -240,7 +279,7 @@ export default function ReportsPage() {
 			</Screen>
 
 			<Sheet visible={pick} title="Choose report" onClose={() => setPick(false)}>
-				{REPORT_TYPES.map((r) => <PickRow key={r.type} title={r.label} subtitle={r.group} on={r.type === type} onPress={() => choose(r.type)} />)}
+				{reportTypes.map((r) => <PickRow key={r.type} title={r.group ? r.group + " - " + r.label : r.label} on={r.type === typeKey} onPress={() => choose(r.type)} />)}
 			</Sheet>
 		</>
 	);

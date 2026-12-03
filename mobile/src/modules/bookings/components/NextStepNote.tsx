@@ -6,7 +6,7 @@ import type { IconName } from "@/common/components/ui/Icon";
 import { useCfg } from "@/common/hooks/useLookups";
 import { dfmt, money } from "@/common/utils/format";
 import { toast } from "@/common/utils/toast";
-import { useAppDispatch } from "@/store/hooks";
+import { useAppDispatch, useAppSelector } from "@/store/hooks";
 import type { ColorName } from "@/common/theme/tokens";
 import { markReady } from "../store/bookingThunks";
 import type { Booking } from "../types/booking.types";
@@ -19,6 +19,7 @@ interface Props {
 export function NextStepNote({ booking: b }: Props) {
 	const dispatch = useAppDispatch();
 	const cfg = useCfg();
+	const branches = useAppSelector((s) => s.branches.branches);
 	const st = stepsOf(b, []);
 	const L = lateOf(b, cfg);
 	const rental = () => router.push({ pathname: "/rental/[id]", params: { id: b.id } });
@@ -32,8 +33,8 @@ export function NextStepNote({ booking: b }: Props) {
 
 	if (b.status === "cancelled") {
 		color = "statusRetired"; icon = "x"; title = "This booking is cancelled"; text = "Nothing more to do. The timeline shows what happened.";
-	} else if (b.status === "returned" && (balOf(b) > 0 || (depositActive(b, cfg) && b.deposit!.collected > 0 && b.deposit!.status === "collected"))) {
-		const dep = depositActive(b, cfg) && b.deposit!.collected > 0 && b.deposit!.status === "collected";
+	} else if (b.status === "returned" && (balOf(b) > 0 || (depositActive(b, branches) && b.deposit!.collected > 0 && b.deposit!.status === "collected"))) {
+		const dep = depositActive(b, branches) && b.deposit!.collected > 0 && b.deposit!.status === "collected";
 		color = "warning"; icon = "alert";
 		title = dep ? "Garments are back, the deposit is not settled" : "Garments are back, payment is pending";
 		text = dep ? "Settle the security deposit (refund it or keep it for charges) to complete the booking." : `${money(balOf(b))} is still due on the invoice. Collect it to complete the booking.`;

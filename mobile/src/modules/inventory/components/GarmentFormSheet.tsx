@@ -7,7 +7,7 @@ import { DateField, SelectField, TextField } from "@/common/components/ui/Fields
 import { PickRow, Row, Flex } from "@/common/components/ui/Rows";
 import { Sheet } from "@/common/components/ui/Sheet";
 import { TODAY } from "@/common/config/appConfig";
-import { useBranch, useScope } from "@/common/hooks/useLookups";
+import { useBranch, useCategoryAccess, useScope } from "@/common/hooks/useLookups";
 import { useOnOpen } from "@/common/hooks/useOnOpen";
 import { money, toTitleCase } from "@/common/utils/format";
 import { toast } from "@/common/utils/toast";
@@ -34,7 +34,7 @@ function sizeProblem(rows: SizeRow[], required: boolean): string {
 		if (seen.has(size.toLowerCase())) return `Size ${size} is listed more than once, combine it into one row`;
 		seen.add(size.toLowerCase());
 		if (!Number.isInteger(qty) || qty < 1) return `Quantity for size ${size} must be a whole number of at least 1`;
-		if (r.current !== undefined && qty < r.current) return `Size ${size} already has ${r.current} pieces, the quantity cannot be lowered here`;
+		if (r.current !== undefined && qty < r.current) return `Size ${size} already has ${r.current} ${r.current === 1 ? "piece" : "pieces"}, so the quantity can't be reduced here. To remove pieces, open Inventory > Garments, tap the piece and use Retire or Delete on its own page.`;
 	}
 	return piecesOf(rows) > MAX_PIECES ? `You can add at most ${MAX_PIECES} pieces at a time` : "";
 }
@@ -56,6 +56,7 @@ export function GarmentFormSheet({ visible, garment, onClose }: Props) {
 	const branch = useBranch();
 	const all = useAppSelector((s) => s.inventory.garments);
 	const categories = useAppSelector((s) => s.inventory.categories);
+	const seeCategories = useCategoryAccess();
 	const catalogue = useAppSelector((s) => s.inventory.accessories);
 	const branches = useAppSelector((s) => s.branches.branches);
 	const editing = !!garment;
@@ -66,6 +67,8 @@ export function GarmentFormSheet({ visible, garment, onClose }: Props) {
 	const [created, setCreated] = useState<string[] | null>(null);
 	const [newCat, setNewCat] = useState(false);
 	const [newAcc, setNewAcc] = useState(false);
+	const [adding, setAdding] = useState(false); // the "Add existing accessory" picker
+	const [chosen, setChosen] = useState<string[]>([]); // ticked in the picker, not on the product until confirmed
 
 	useOnOpen(visible, () => {
 		setErr({});
@@ -151,7 +154,7 @@ export function GarmentFormSheet({ visible, garment, onClose }: Props) {
 				<PhotoField label="Product photo" value={f.image} onChange={set("image")} />
 				<TextField label="Name" req value={f.name} onChange={set("name")} error={err.name} />
 				<SelectField label="Category" req value={f.cat} onChange={set("cat")} options={categories.filter((c) => c.active || c.name === f.cat).map((c) => [c.name, c.name])} placeholder="Choose a category" error={err.cat} />
-				<Button label="New category" icon="plus" variant="ghost" size="sm" onPress={() => setNewCat(true)} />
+				{seeCategories ? <Button label="New category" icon="plus" variant="ghost" size="sm" onPress={() => setNewCat(true)} /> : null}
 				<Row><Flex><TextField label="Brand" req value={f.brand} onChange={set("brand")} error={err.brand} /></Flex><Flex><TextField label="Colour" req value={f.color} onChange={set("color")} error={err.color} /></Flex></Row>
 				{editing ? <TextField label="Size" req value={f.size} onChange={set("size")} error={err.size} hint="Changes only this piece." /> : null}
 				<SelectField label="Condition" value={f.grade} onChange={(v) => set("grade")(v as Grade)} options={GRADES} />
@@ -177,12 +180,26 @@ export function GarmentFormSheet({ visible, garment, onClose }: Props) {
 
 				<View style={{ gap: 8 }}>
 					<AppText size="sm" weight="semibold" color="muted">Accessories ({acc.length} of {catalogue.filter((a) => a.active || acc.includes(a.id)).length} selected)</AppText>
-					{catalogue.filter((a) => a.active || acc.includes(a.id)).map((a) => (
-						<PickRow key={a.id} title={a.name} right={<AppText size="sm" weight="bold">{money(a.price)}</AppText>} on={acc.includes(a.id)} onPress={() => setAcc((x) => (x.includes(a.id) ? x.filter((y) => y !== a.id) : [...x, a.id]))} />
+					{catalogue.filter((a) => acc.includes(a.id)).map((a) => (
+						<Row key={a.id}>
+							<Flex><PickRow title={a.name} right={<AppText size="sm" weight="bold">{money(a.price)}</AppText>} on onPress={() => undefined} /></Flex>
+							<Button label="Remove" variant="ghost" size="sm" accessibilityLabel={"Remove " + a.name} onPress={() => setAcc((x) => x.filter((y) => y !== a.id))} />
+						</Row>
 					))}
-					{catalogue.length === 0 ? <AppText size="sm" color="muted">No accessories set up yet</AppText> : null}
-					<Button label="Add accessory" icon="plus" variant="ghost" size="sm" onPress={() => setNewAcc(true)} />
+					{acc.length === 0 ? <AppText size="sm" color="muted">{catalogue.length === 0 ? "No accessories set up yet" : "No accessories added to this product"}</AppText> : null}
+					{catalogue.some((a) => a.active && !acc.includes(a.id)) ? <Button label="Add existing accessory" icon="plus" variant="ghost" size="sm" onPress={() => { setChosen([]); setAdding(true); }} /> : null}
+					<Button label="Add new accessory" icon="plus" variant="ghost" size="sm" onPress={() => setNewAcc(true)} />
 				</View>
+			</Sheet>
+			<Sheet
+				visible={adding}
+				title="Add existing accessory"
+				onClose={() => setAdding(false)}
+				footer={<Button label={chosen.length ? "Add " + chosen.length + " selected" : "Add selected"} block disabled={chosen.length === 0} onPress={() => { setAcc((x) => [...x, ...chosen.filter((id) => !x.includes(id))]); setAdding(false); }} />}
+			>
+				{catalogue.filter((a) => a.active && !acc.includes(a.id)).map((a) => (
+					<PickRow key={a.id} title={a.name} right={<AppText size="sm" weight="bold">{money(a.price)}</AppText>} on={chosen.includes(a.id)} onPress={() => setChosen((x) => (x.includes(a.id) ? x.filter((y) => y !== a.id) : [...x, a.id]))} />
+				))}
 			</Sheet>
 			<CategorySheet visible={newCat} onClose={() => setNewCat(false)} onAdded={(name) => set("cat")(name)} />
 			<AccessorySheet visible={newAcc} accessory={null} onClose={() => setNewAcc(false)} onSaved={(a) => setAcc((x) => [...x, a.id])} />

@@ -17,7 +17,7 @@ import { useCfg, useCustomers, useGarments } from "@/common/hooks/useLookups";
 import { useTheme } from "@/common/theme/ThemeProvider";
 import { dfmt, money, plural } from "@/common/utils/format";
 import { toast } from "@/common/utils/toast";
-import { useAppDispatch } from "@/store/hooks";
+import { useAppDispatch, useAppSelector } from "@/store/hooks";
 import { CameraScanner } from "@/modules/bookings/components/wizard/CameraScanner";
 import { verifyDelivery } from "@/modules/bookings/store/bookingThunks";
 import type { Booking } from "@/modules/bookings/types/booking.types";
@@ -35,6 +35,7 @@ export function DeliverSheet({ booking: b, visible, onClose }: Props) {
 	const { colors } = useTheme();
 	const dispatch = useAppDispatch();
 	const cfg = useCfg();
+	const depOn = useAppSelector((s) => !!s.branches.branches.find((x) => x.id === b.branch)?.deposit);
 	const garments = useGarments();
 	const c = useCustomers().find((x) => x.id === b.cust)!;
 	const [checked, setChecked] = useState<Record<string, boolean>>({});
@@ -49,7 +50,7 @@ export function DeliverSheet({ booking: b, visible, onClose }: Props) {
 	useOnOpen(visible, () => { setChecked({}); setScan(""); setDep(""); setDmode("cash"); setDbank(""); setDref(""); setAccOk({}); });
 
 	const bal = balOf(b);
-	const depNeed = !!(cfg.deposit && b.deposit && b.deposit.collected < b.deposit.required);
+	const depNeed = !!(depOn && b.deposit && b.deposit.collected < b.deposit.required);
 	const items = activeItems(b);
 	const left = items.filter((i) => !checked[i.gid]).length;
 	const gOf = (id: string) => garments.find((g) => g.id === id)!;
@@ -111,7 +112,7 @@ export function DeliverSheet({ booking: b, visible, onClose }: Props) {
 				<View>
 					<AppText size="sm" weight="bold" color="muted">Before you verify</AppText>
 					{row("wallet", "Balance collected", (b.invoice ? b.invoice.no + ": " : "") + (bal ? money(bal) + " still due" : money(paidOf(b)) + " of " + money(invTotal(b))), !bal, "Due")}
-					{cfg.deposit && b.deposit ? row("shield", "Security deposit", money(b.deposit.required) + ", refunded after return", !depNeed, "To collect") : null}
+					{depOn && b.deposit ? row("shield", "Security deposit", money(b.deposit.required) + ", refunded after return", !depNeed, "To collect") : null}
 				</View>
 				<Row>
 					<View style={{ flex: 1 }}>

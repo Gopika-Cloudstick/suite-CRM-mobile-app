@@ -54,6 +54,22 @@ export function useCan() {
 	}, [staff, roles, perms, userId]);
 }
 
+// Categories (and the Setup tab that holds them) are shop-wide master data: the sales team never gets them, whatever else their
+// role allows, and a role without Inventory access has none either.
+export function useCategoryAccess() {
+	const can = useCan();
+	const staff = useAppSelector((s) => s.staff.staff);
+	const userId = useAppSelector((s) => s.settings.userId);
+	return useMemo(() => {
+		const me = staff.find((x) => x.id === userId);
+		// The sales team: a role named for sales, or a person saved as sales staff whose role is not an admin / manager one
+		// (a manager can carry the default "sales" staff type, and is not the sales team).
+		const senior = /admin|manager|owner/i.test(me?.role ?? "");
+		const salesTeam = !!me && (/sales/i.test(me.role) || (!senior && me.type === "sales"));
+		return can("Inventory") && !salesTeam;
+	}, [can, staff, userId]);
+}
+
 // The extra permissions of the signed-in person's role: useSpecial()("skip_advance").
 export function useSpecial() {
 	const staff = useAppSelector((s) => s.staff.staff);
@@ -78,7 +94,8 @@ export function useAccessoryStock() {
 export function useScopedGarments() {
 	const all = useGarments();
 	const inBranch = useInScope();
-	return useMemo(() => all.filter((g) => inBranch(g.branch)), [all, inBranch]);
+	// A garment deleted from stock (inactive) is gone from every list; bookings that used it still find it by id.
+	return useMemo(() => all.filter((g) => g.active && inBranch(g.branch)), [all, inBranch]);
 }
 
 export function useScopedCustomers() {

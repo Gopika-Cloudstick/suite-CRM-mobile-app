@@ -128,7 +128,7 @@ export function StatTiles({ items }: { items: Tile[] }) {
 				const text = (
 					<View style={{ flex: wide ? 1 : undefined, minWidth: 0 }}>
 						<AppText size="xl" weight="heavy" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>{it.value}</AppText>
-						<AppText size="sm" color="muted" numberOfLines={1}>{it.label}</AppText>
+						<AppText size="sm" color="muted" numberOfLines={2}>{it.label}</AppText>
 					</View>
 				);
 				return (

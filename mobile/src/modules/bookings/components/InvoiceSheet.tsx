@@ -1,5 +1,4 @@
-import * as Print from "expo-print";
-import * as Sharing from "expo-sharing";
+import { useState } from "react";
 import { View } from "react-native";
 
 import { AppText } from "@/common/components/ui/AppText";
@@ -16,6 +15,9 @@ import { useAppSelector } from "@/store/hooks";
 import { advancePaid, invoiceLines, paidInFull, payLabel, pendingDiscount, taxSplit } from "@/modules/invoices/utils/invoiceMath";
 import type { Booking } from "../types/booking.types";
 import { balOf, invTotal, paidOf } from "../utils/bookingMath";
+import { ApiError } from "@/common/api/client";
+import { deliverFile, fetchInvoicePdf } from "@/common/api/exporter";
+import { buildInvoicePdf } from "../utils/invoicePdf";
 
 interface Props {
 	booking: Booking;
@@ -34,6 +36,7 @@ export function InvoiceSheet({ booking: b, visible, onClose }: Props) {
 	const requests = useAppSelector((s) => s.discounts.requests);
 	const garments = useGarments();
 	const cust = useCustomers().find((c) => c.id === b.cust)!;
+	const [busy, setBusy] = useState<"save" | "share" | null>(null);
 	const inv = b.invoice;
 	if (!inv) return null;
 
@@ -46,52 +49,50 @@ export function InvoiceSheet({ booking: b, visible, onClose }: Props) {
 	const awaiting = pendingDiscount(b, requests);
 	const half = (cfg.tax / 2).toFixed(2);
 
-	// Builds the invoice as a real PDF file and opens the share sheet with it.
-	const share = async () => {
-		const esc = (v: unknown) => String(v ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-		const row = (l: string, v: string, bold = false) => `<tr><td${bold ? ' style="font-weight:700"' : ""}>${esc(l)}</td><td class="r"${bold ? ' style="font-weight:700"' : ""}>${esc(v)}</td></tr>`;
-		const terms = cfg.terms.trim();
-		const html = `<html><head><meta charset="utf-8"/><style>
-			body{font-family:Helvetica,Arial,sans-serif;color:#111;padding:28px;font-size:13px}
-			h1{font-size:20px;margin:0}h2{font-size:12px;letter-spacing:1px;color:#666;margin:18px 0 6px}
-			table{width:100%;border-collapse:collapse}td,th{padding:5px 4px;text-align:left;vertical-align:top}
-			.r{text-align:right}.items td,.items th{border-bottom:1px solid #ddd}.muted{color:#666}
-		</style></head><body>
-			<h1>${esc(cfg.company)}</h1>
-			<div>${esc(branch?.name)}</div>
-			<div class="muted">${esc(branch?.address)}${branch?.phone ? " | Tel: " + esc(branch.phone) : ""}${branch?.gst ? " | GSTIN: " + esc(branch.gst) : ""}</div>
-			<h2>TAX INVOICE</h2>
-			<table>${row("Invoice No", inv.no)}${row("Date", dfmt(inv.date))}${row("Status", STATUS(inv.status))}</table>
-			<h2>BILL TO</h2><div><b>${esc(cust.name)}</b></div><div class="muted">Phone: ${esc(cust.phone)}</div>
-			<h2>BOOKING</h2><div><b>${esc(b.id)}</b></div><div class="muted">Pickup ${esc(dfmt(b.pickup))} | Return ${esc(dfmt(b.ret))}</div>
-			<h2>ITEMS</h2>
-			<table class="items"><tr><th>#</th><th>Description</th><th class="r">Qty</th><th class="r">Rate</th><th class="r">Amount</th></tr>
-			${lines.map((l, i) => `<tr><td>${i + 1}</td><td>${esc(l.description)}${l.detail ? `<div class="muted">${esc(l.detail)}</div>` : ""}</td><td class="r">${l.qty}</td><td class="r">${esc(money(l.rate))}</td><td class="r">${esc(money(l.amount))}</td></tr>`).join("")}
-			</table>
-			<h2>PAYMENT DETAILS</h2>
-			<table>${inv.payments.length ? inv.payments.map((p, i) => row(`${dfmt(p.date)} ${titleCase(p.mode)} ${payLabel(b, i)}${p.ref ? " Ref " + p.ref : ""}`, money(p.amt))).join("") : row("No payments yet", "")}</table>
-			<h2>TOTALS</h2>
-			<table>
-				${row("Subtotal", money(inv.sub))}
-				${inv.discount > 0 ? row("Discount", "- " + money(inv.discount)) : ""}
-				${cfg.tax > 0 || inv.tax > 0 ? row("Taxable value", money(inv.sub - inv.discount)) + row(`CGST (${half}%)`, money(cgst)) + row(`SGST (${half}%)`, money(sgst)) : ""}
-				${inv.lateFee ? row("Late fee", money(inv.lateFee)) : ""}
-				${inv.damage ? row("Damage", money(inv.damage)) : ""}
-				${row("TOTAL", money(total), true)}
-				${full ? row("Paid amount", money(paid)) : row("Advance paid", money(adv)) + row("Amount due at pickup", money(Math.max(0, total - adv))) + row("Total paid", money(paid))}
-				${row("Balance", money(balOf(b)), true)}
-			</table>
-			${terms ? `<h2>TERMS AND CONDITIONS</h2><div class="muted" style="white-space:pre-wrap">${esc(terms)}</div>` : ""}
-			<p class="muted" style="margin-top:24px">For ${esc(cfg.company)}<br/>Thank you for choosing us.</p>
-		</body></html>`;
+	// The PDF comes from the server, built from the rental shop's own invoice template and branding (as on the website).
+	// "Download PDF" saves the file; "Share PDF" opens the share sheet with the PDF itself, never plain text.
+	const send = async (mode: "save" | "share") => {
+		if (busy) return;
+		setBusy(mode);
 		try {
-			const { uri } = await Print.printToFileAsync({ html });
-			if (!(await Sharing.isAvailableAsync())) return toast("Sharing is not available on this device");
-			await Sharing.shareAsync(uri, { mimeType: "application/pdf", UTI: "com.adobe.pdf", dialogTitle: "Invoice " + inv.no });
-		} catch {
-			toast("Could not create the invoice PDF");
+			// The server's PDF is the shop's own invoice template and branding, the same file the website gives. Only if the server cannot
+			// supply it (offline, not synced yet) is a copy made on the phone from the shop's details, so the person is never left without one.
+			// Getting the file and handing it over are separate: a refused or cancelled save never starts a second, generic copy.
+			let file: { uri: string; name: string };
+			try {
+				file = await fetchInvoicePdf(inv.no);
+			} catch (serverError) {
+				if (serverError instanceof ApiError && serverError.status === 401) throw serverError;
+				file = await makeLocal();
+			}
+			const done = await deliverFile(file.uri, file.name, "pdf", mode);
+			if (done === "saved") toast("Invoice PDF saved");
+		} catch (e) {
+			toast(e instanceof Error && e.message ? e.message : "Could not create the invoice PDF");
+		} finally {
+			setBusy(null);
 		}
 	};
+	const makeLocal = () =>
+		buildInvoicePdf({
+				no: inv.no, company: cfg.company, branch: branch?.name,
+				address: branch?.address ? branch.address + (branch.city && !branch.address.includes(branch.city) ? ", " + branch.city : "") : undefined,
+				phone: branch?.phone, gst: branch?.gst, date: dfmt(inv.date), status: STATUS(inv.status),
+				customer: cust.name, customerPhone: cust.phone, booking: b.id, pickup: dfmt(b.pickup), ret: dfmt(b.ret),
+				lines: lines.map((l) => ({ description: l.description, detail: l.detail, qty: l.qty, rate: money(l.rate), amount: money(l.amount) })),
+				payments: inv.payments.map((p, i) => ({ text: `${dfmt(p.date)} ${titleCase(p.mode)} ${payLabel(b, i)}${p.ref ? " Ref " + p.ref : ""}`, amount: money(p.amt) })),
+				totals: [
+					{ label: "Subtotal", value: money(inv.sub) },
+					...(inv.discount > 0 ? [{ label: "Discount", value: "- " + money(inv.discount) }] : []),
+					...(cfg.tax > 0 || inv.tax > 0 ? [{ label: "Taxable value", value: money(inv.sub - inv.discount) }, { label: `CGST (${half}%)`, value: money(cgst) }, { label: `SGST (${half}%)`, value: money(sgst) }] : []),
+					...(inv.lateFee ? [{ label: "Late fee", value: money(inv.lateFee) }] : []),
+					...(inv.damage ? [{ label: "Damage", value: money(inv.damage) }] : []),
+					{ label: "TOTAL", value: money(total), bold: true },
+					...(full ? [{ label: "Paid amount", value: money(paid) }] : [{ label: "Advance paid", value: money(adv) }, { label: "Amount due at pickup", value: money(Math.max(0, total - adv)) }, { label: "Total paid", value: money(paid) }]),
+					{ label: "Balance", value: money(balOf(b)), bold: true },
+				],
+				terms: cfg.terms.trim(),
+			});
 
 	const cap = (t: string) => <AppText size="xs" weight="bold" color="muted" style={{ letterSpacing: 0.6 }}>{t}</AppText>;
 	const rule = { borderTopWidth: 1, borderTopColor: colors.border, paddingTop: 12, marginTop: 12, gap: 4 } as const;
@@ -99,8 +100,8 @@ export function InvoiceSheet({ booking: b, visible, onClose }: Props) {
 	return (
 		<Sheet footer={
 				<Row>
-					<Button label="Download PDF" icon="download" variant="ghost" flex={1} onPress={share} />
-					<Button label="Share" icon="chat" flex={1} onPress={share} />
+					<Button label="Download PDF" icon="download" variant="ghost" flex={1} loading={busy === "save"} disabled={!!busy} onPress={() => send("save")} />
+					<Button label="Share PDF" icon="chat" flex={1} loading={busy === "share"} disabled={!!busy} onPress={() => send("share")} />
 				</Row>
 			} visible={visible} title={"Invoice " + inv.no} onClose={onClose}>
 			<Card style={{ marginTop: 0 }}>

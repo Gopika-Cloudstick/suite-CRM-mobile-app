@@ -3,7 +3,7 @@ import { categoryIds } from "@/common/api/mappers";
 import { exportQuery } from "@/common/api/exporter";
 import { ExportAction } from "@/common/components/ui/ExportAction";
 import { View } from "react-native";
-import { ScrollView } from "react-native-gesture-handler";
+import { TableScroll } from "@/common/components/ui/TableScroll";
 import { router } from "expo-router";
 
 import { Screen } from "@/common/components/layout/Screen";
@@ -19,7 +19,7 @@ import { Half, Kpi, KpiGrid, ListItem } from "@/common/components/ui/Rows";
 import { FindRow, SearchFilter } from "@/common/components/ui/FindList";
 import { Pill } from "@/common/components/ui/Badge";
 import { Kv } from "@/common/components/ui/Kv";
-import { useAllBookings, useCan, useInScope, useScope, useScopedGarments } from "@/common/hooks/useLookups";
+import { useAllBookings, useCan, useCategoryAccess, useInScope, useScope, useScopedGarments } from "@/common/hooks/useLookups";
 import { useTheme } from "@/common/theme/ThemeProvider";
 import { dfmt, dshort, money, plural } from "@/common/utils/format";
 import { STATUS } from "@/common/utils/status";
@@ -48,7 +48,7 @@ export default function InventoryPage() {
 	const filters = useAppSelector((s) => s.inventory.filters);
 	const branches = useAppSelector((s) => s.branches.branches);
 	// The Setup tab (categories and accessories) is for roles that have Inventory access; a role without it (the sales team) never gets it.
-	const seeSetup = can("Inventory");
+	const seeSetup = useCategoryAccess();
 	const [picked, setTab] = useState("garments");
 	const tab = picked === "setup" && !seeSetup ? "garments" : picked;
 	const swipe = useTabSwipe(seeSetup ? ["garments", "summary", "movements", "usage", "setup"] : ["garments", "summary", "movements", "usage"], tab, setTab);
@@ -80,7 +80,7 @@ export default function InventoryPage() {
 
 	// A barcode typed or scanned opens that garment straight away.
 	const openByCode = () => {
-		const g = allGarments.find((x) => x.bc.toLowerCase() === q.trim().toLowerCase() && inBranch(x.branch));
+		const g = allGarments.find((x) => x.active && x.bc.toLowerCase() === q.trim().toLowerCase() && inBranch(x.branch));
 		if (g) router.push({ pathname: "/garment/[id]", params: { id: g.id } });
 	};
 
@@ -97,7 +97,7 @@ export default function InventoryPage() {
 	const mfCount = [mf.type, mf.branch, mf.from, mf.to].filter(Boolean).length;
 	const gfCount = [filters.size, filters.color, filters.cat, filters.branch].filter(Boolean).length;
 
-	const usable = scoped.filter((g) => (removed ? true : g.active && g.status !== "retired") && (!sumBranch || g.branch === sumBranch));
+	const usable = scoped.filter((g) => (removed || g.status !== "retired") && (!sumBranch || g.branch === sumBranch));
 	const byUse = (dir: 1 | -1) => usable.filter((g) => dir === 1 || g.rents > 0).sort((a, b) => dir * (a.rents - b.rents) || a.bc.localeCompare(b.bc)).slice(0, 10);
 	const branchTotals = branches.filter((b) => inBranch(b.id) && (!sumBranch || b.id === sumBranch)).map((b) => {
 		const own = usable.filter((g) => g.branch === b.id);
@@ -141,7 +141,7 @@ export default function InventoryPage() {
 				sub={
 					<View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
 						<Pill label={STATUS[g.status]?.[0] ?? g.status} color={STATUS[g.status]?.[1] ?? "muted"} />
-						<AppText size="sm" color="muted" numberOfLines={1} style={{ flex: 1 }}>{`${g.bc} · ${g.cat} · ${g.size || "-"}${g.active ? "" : " · Removed"}`}</AppText>
+						<AppText size="sm" color="muted" numberOfLines={1} style={{ flex: 1 }}>{`${g.bc} · ${g.cat} · ${g.size || "-"}`}</AppText>
 					</View>
 				}
 				value={money(g.rent)}
@@ -176,25 +176,25 @@ export default function InventoryPage() {
 								<Half><Kpi label="Damaged" value={sum.damaged} color="danger" hint="Marked as damaged" /></Half>
 								<Half><Kpi label="Retired" value={sum.retired} hint="Removed from stock" /></Half>
 							</KpiGrid>
-							<Card title={`By category (${plural(sum.byCategory.length, "category", "categories")}, ${plural(sum.total, "garment")})`}>
+							<Card collapsible title={`By category (${plural(sum.byCategory.length, "category", "categories")}, ${plural(sum.total, "garment")})`}>
 								{sum.byCategory.length ? (
-									<ScrollView horizontal showsHorizontalScrollIndicator={false}>
+									<TableScroll>
 										<View>
 											<TableRow cells={["Category", "Avail.", "Out", "Attn.", "Dmg.", "Retd.", "Total"]} head />
 											{sum.byCategory.map((r) => <TableRow key={r.name} cells={[r.name, r.available, r.out, r.attention, r.damaged, r.retired, r.total]} />)}
 											<TableRow cells={["Total", sum.available, sum.out, sum.attention, sum.damaged, sum.retired, sum.total]} head />
 										</View>
-									</ScrollView>
+									</TableScroll>
 								) : <AppText color="muted">No garments yet</AppText>}
 							</Card>
-							<Card title="Branch by status">
-								<ScrollView horizontal showsHorizontalScrollIndicator={false}>
+							<Card collapsible title="Branch by status">
+								<TableScroll>
 									<View>
 										<TableRow cells={["Branch", ...HEADS, "Total"]} head />
 										{stock.map((r) => <TableRow key={String(r[0])} cells={[...r, r.slice(1).reduce<number>((s, n) => s + Number(n), 0)]} />)}
 										<TableRow cells={["Total", ...HEADS.map((_, i) => stock.reduce((s, r) => s + (r[i + 1] as number), 0)), stock.reduce((s, r) => s + r.slice(1).reduce<number>((t, n) => t + Number(n), 0), 0)]} head />
 									</View>
-								</ScrollView>
+								</TableScroll>
 							</Card>
 						</>
 					) : null}
@@ -223,10 +223,10 @@ export default function InventoryPage() {
 					{tab === "usage" ? (
 						<>
 							{branchChips}
-							<SwitchRow label="Include retired and removed garments" value={removed} onChange={setRemoved} />
+							<SwitchRow label="Include retired garments" value={removed} onChange={setRemoved} />
 							<UseCard title="Most rented" list={byUse(-1)} empty="No rentals yet" />
 							<UseCard title="Least rented" list={byUse(1)} empty="No garments" />
-							<Card title="Branch totals">
+							<Card collapsible title="Branch totals">
 								{branchTotals.length ? branchTotals.map((b, i) => <Kv key={b.id} label={b.name} value={`${plural(b.count, "garment")} · ${plural(b.total, "rental")} · avg ${b.avg.toFixed(1)}`} last={i === branchTotals.length - 1} />) : <AppText color="muted">No data</AppText>}
 							</Card>
 						</>
@@ -234,7 +234,7 @@ export default function InventoryPage() {
 
 					{tab === "setup" ? (
 						<>
-							<Card title="Categories" actions={mayChange ? <Button label="Add category" icon="plus" size="sm" variant="ghost" onPress={() => { setEditCat(null); setSheet("category"); }} /> : undefined}>
+							<Card collapsible title="Categories" actions={mayChange ? <Button label="Add category" icon="plus" size="sm" variant="ghost" onPress={() => { setEditCat(null); setSheet("category"); }} /> : undefined}>
 								{categories.length ? categories.map((c, i) => (
 									<View key={c.name} style={{ paddingVertical: 10, borderBottomWidth: i === categories.length - 1 ? 0 : 1, borderBottomColor: colors.border, gap: 8 }}>
 										<View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
@@ -255,7 +255,7 @@ export default function InventoryPage() {
 									</View>
 								)) : <Empty text="No categories yet" />}
 							</Card>
-							<Card title="Accessories" actions={mayChange ? <Button label="Add accessory" icon="plus" size="sm" variant="ghost" onPress={() => { setEditAcc(null); setSheet("accessory"); }} /> : undefined}>
+							<Card collapsible title="Accessories" actions={mayChange ? <Button label="Add accessory" icon="plus" size="sm" variant="ghost" onPress={() => { setEditAcc(null); setSheet("accessory"); }} /> : undefined}>
 								{accessories.length ? accessories.map((a, i) => (
 									<View key={a.id} style={{ paddingVertical: 10, borderBottomWidth: i === accessories.length - 1 ? 0 : 1, borderBottomColor: colors.border, gap: 8 }}>
 										<View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
@@ -291,14 +291,14 @@ export default function InventoryPage() {
 
 	function UseCard({ title, list, empty }: { title: string; list: typeof usable; empty: string }) {
 		return (
-			<Card title={title}>
+			<Card collapsible title={title}>
 				{list.length ? list.map((g, i) => {
 					const last = lastRented(g.id, bookings);
 					return (
 						<View key={g.id} style={{ paddingVertical: 10, borderBottomWidth: i === list.length - 1 ? 0 : 1, borderBottomColor: colors.border }}>
 							<View style={{ flexDirection: "row", justifyContent: "space-between", gap: 12 }}>
 								<View style={{ flex: 1 }}>
-									<AppText weight="bold" numberOfLines={1}>{g.active ? g.name : g.name + " (removed)"}</AppText>
+									<AppText weight="bold" numberOfLines={1}>{g.name}</AppText>
 									<AppText size="sm" color="muted" mono>{g.bc} · {nameOf(g.branch)}</AppText>
 								</View>
 								<AppText weight="bold">{plural(g.rents, "rental")}</AppText>

@@ -7,7 +7,7 @@ import { Button } from "@/common/components/ui/Button";
 import { SelectField, TextField } from "@/common/components/ui/Fields";
 import { Flex, Row } from "@/common/components/ui/Rows";
 import { Sheet } from "@/common/components/ui/Sheet";
-import { useBranch, useScope } from "@/common/hooks/useLookups";
+import { useBranch, useCategoryAccess, useScope } from "@/common/hooks/useLookups";
 import { useOnOpen } from "@/common/hooks/useOnOpen";
 import { useAppSelector } from "@/store/hooks";
 import { PhotoField } from "@/modules/inventory/components/GarmentVisuals";
@@ -46,6 +46,7 @@ export function ProductFormSheet({ visible, product, onClose }: Props) {
 	const scope = useScope();
 	const branch = useBranch();
 	const categories = useAppSelector((s) => s.sales.categories);
+	const seeCategories = useCategoryAccess();
 	const branches = useAppSelector((s) => s.branches.branches);
 	const editing = !!product;
 	const [f, setF] = useState(blank);
@@ -100,7 +101,7 @@ export function ProductFormSheet({ visible, product, onClose }: Props) {
 				<PhotoField label="Product photo" value={f.image} onChange={set("image")} />
 				<TextField label="Name" req value={f.name} onChange={set("name")} error={err.name} />
 				<SelectField label="Category" req value={f.cat} onChange={set("cat")} options={categories.filter((c) => c.active || c.name === f.cat).map((c) => [c.name, c.name])} placeholder="Choose a category" error={err.cat} />
-				<Button label="New category" icon="plus" variant="ghost" size="sm" onPress={() => setNewCat(true)} />
+				{seeCategories ? <Button label="New category" icon="plus" variant="ghost" size="sm" onPress={() => setNewCat(true)} /> : null}
 				<Row><Flex><TextField label="Brand" req value={f.brand} onChange={set("brand")} error={err.brand} /></Flex><Flex><TextField label="Colour" req value={f.color} onChange={set("color")} error={err.color} /></Flex></Row>
 				<Row><Flex><TextField label="Cost price" req keyboard="decimal-pad" value={f.cost} onChange={set("cost")} error={err.cost} /></Flex><Flex><TextField label="Sale price" req keyboard="decimal-pad" value={f.price} onChange={set("price")} error={err.price} /></Flex></Row>
 				<SelectField label="Status" value={f.active} onChange={set("active")} options={[["true", "Active"], ["false", "Inactive"]]} />

@@ -1,4 +1,5 @@
-import { useMemo, useState } from "react";
+import { useEffect, useState } from "react";
+import { api } from "@/common/api/client";
 import { exportQuery } from "@/common/api/exporter";
 import { ExportAction } from "@/common/components/ui/ExportAction";
 import { Share, View } from "react-native";
@@ -16,22 +17,50 @@ import { KvList } from "@/common/components/ui/Kv";
 import { useTheme } from "@/common/theme/ThemeProvider";
 import { Half, Kpi, KpiGrid, Row } from "@/common/components/ui/Rows";
 import { TODAY, PAY_MODES } from "@/common/config/appConfig";
-import { useBookings, useInScope, useScope } from "@/common/hooks/useLookups";
+import { useInScope, useScope } from "@/common/hooks/useLookups";
 import { dfmt, money, plural } from "@/common/utils/format";
 import { toast } from "@/common/utils/toast";
 import { useAppSelector } from "@/store/hooks";
-import { accountSummary } from "../utils/accounts";
 
 const monthStart = TODAY.slice(0, 8) + "01";
 const modeLabel = (m: string) => PAY_MODES.find(([k]) => k === m)?.[1] ?? m;
+const n = (v: unknown) => Number(v) || 0;
+
+// What the server works out for the period (the same /account/overview and /account/day-wise the website shows), so the
+// totals here never differ from the web.
+interface Overview {
+	total_payment_received?: number; total_refunded?: number; net_collected?: number; total_billing_amount?: number; invoices_count?: number;
+	total_advance_collected?: number; balance_payment?: number;
+	by_payment_mode?: { mode: string; received: number; refunded: number; net: number }[];
+	branch_wise?: { branch_id: number | string; branch_name: string; invoices: number; billing: number; received: number; refunded?: number; advance: number; balance: number }[];
+	reconciliation?: { billing: number; paid: number; outstanding: number; difference: number; invoices?: string[] };
+}
+interface DayCol { key: string; label: string; type?: string }
+interface DayWise { columns: DayCol[]; rows: Record<string, unknown>[]; totals?: Record<string, unknown> }
+
+function useServer<T>(path: string, query: Record<string, string>, on: boolean) {
+	// The answer is kept with the request it belongs to, so "loading" is simply "the answer is not for the current request".
+	const key = JSON.stringify(query);
+	const [tick, setTick] = useState(0);
+	const [res, setRes] = useState<{ id: string; data: T | null; error: string } | null>(null);
+	const id = key + "#" + tick;
+	useEffect(() => {
+		if (!on) return;
+		let live = true;
+		api.get(path, JSON.parse(key))
+			.then((r) => { if (live) setRes({ id, data: (r.data ?? null) as T | null, error: "" }); })
+			.catch((e) => { if (live) setRes({ id, data: null, error: e instanceof Error ? e.message : "Could not load" }); });
+		return () => { live = false; };
+	}, [on, path, key, id]);
+	const fresh = res?.id === id;
+	return { data: fresh ? res.data : null, loading: on && !fresh, error: fresh ? res.error : "", reload: () => setTick((t) => t + 1) };
+}
 
 // Collections, billing and the day-wise account summary, worked out from the bookings, sales and deposits in view.
 export default function AccountsPage() {
 	const scope = useScope();
 	const { colors } = useTheme();
 	const inBranch = useInScope();
-	const bookings = useBookings();
-	const allSales = useAppSelector((s) => s.sales.sales);
 	const branches = useAppSelector((s) => s.branches.branches);
 	const [tab, setTab] = useState("overview");
 	const swipe = useTabSwipe(["overview", "day"], tab, setTab);
@@ -39,39 +68,47 @@ export default function AccountsPage() {
 	const [to, setTo] = useState(TODAY);
 	const [branch, setBranch] = useState("");
 
-	const sales = useMemo(() => allSales.filter((x) => inBranch(x.branch)), [allSales, inBranch]);
-	const inView = useMemo(() => branches.filter((b) => inBranch(b.id)), [branches, inBranch]);
-	const sum = useMemo(() => accountSummary(bookings, sales, inView, { from, to, branch }), [bookings, sales, inView, from, to, branch]);
+	const inView = branches.filter((b) => inBranch(b.id));
+	const query = { from, to, ...(branch ? { branch_id: branch } : {}) };
+	const overview = useServer<Overview>("/account/overview", query, tab === "overview");
+	const dayWise = useServer<DayWise>("/account/day-wise", { ...query, limit: "0" }, tab === "day");
+	const ov = overview.data;
 
 	// The quick range that matches the dates chosen, if one does.
 	const changed = from !== monthStart || to !== TODAY || !!branch;
-	const r = sum.recon;
-	const agree = Math.abs(r.difference) < 0.01;
+	const r = ov?.reconciliation;
+	const agree = !r || Math.abs(n(r.difference)) < 0.01;
+	const dw = dayWise.data;
+	const fmtCell = (c: DayCol, v: unknown) => (v == null || v === "" ? "-" : c.type === "money" ? money(n(v)) : c.type === "date" ? dfmt(String(v).slice(0, 10)) : String(v));
 
 	const share = async () => {
-		const head = "Date,Invoices,Billing,Received,Refunded,Outstanding";
-		const lines = sum.days.map((d) => [d.day, d.invoices, d.billing, d.received, d.refunded, d.outstanding].join(","));
-		const total = ["Total", sum.invoices, sum.billing, sum.received, sum.refunded, sum.outstanding].join(",");
+		if (!dw) return;
+		const cell = (v: unknown) => '"' + String(v ?? "").replace(/"/g, '""') + '"';
+		const head = dw.columns.map((c) => cell(c.label)).join(",");
+		const lines = dw.rows.map((row) => dw.columns.map((c) => cell(row[c.key])).join(","));
+		const total = dw.totals ? dw.columns.map((c, i) => cell(c.key in dw.totals! ? dw.totals![c.key] : i === 0 ? "Total" : "")).join(",") : "";
 		try {
-			await Share.share({ title: `Day-wise account ${from} to ${to}`, message: [`Day-wise account, ${from} to ${to}`, head, ...lines, total].join("\n") });
+			await Share.share({ title: `Day-wise account ${from} to ${to}`, message: [`Day-wise account, ${from} to ${to}`, head, ...lines, ...(total ? [total] : [])].join("\n") });
 		} catch {
 			toast("Sharing is not available");
 		}
 	};
 
+	const dash = (v: unknown, f: (x: number) => string | number = money) => (overview.loading || v === undefined || v === null ? "..." : f(n(v)));
 	const kpis: [string, string | number, "success" | "warning" | undefined, string][] = [
-		["Payment received (gross)", money(sum.received), "success", "Everything received, before refunds"],
-		["Refunded / returned", money(sum.refunded), undefined, "Refunds and deposit settlements"],
-		["Net cash collected", money(sum.net), "success", "Received less refunded, with sales and deposits"],
-		["Total billing", money(sum.billing), undefined, "Invoices dated in the period"],
-		["Invoices generated", sum.invoices, undefined, "Cancelled and replaced are left out"],
-		["Advance collected", money(sum.advance), undefined, "Taken when the booking was made"],
-		["Outstanding balance", money(sum.outstanding), sum.outstanding ? "warning" : undefined, "Unpaid on those invoices"]
+		["Payment received (gross)", dash(ov?.total_payment_received), "success", "Everything received, before refunds"],
+		["Refunded / returned", dash(ov?.total_refunded), undefined, "Refunds and deposit settlements"],
+		["Net cash collected", dash(ov?.net_collected), "success", "Received less refunded, with sales and deposits"],
+		["Total billing", dash(ov?.total_billing_amount), undefined, "Invoices dated in the period"],
+		["Invoices generated", dash(ov?.invoices_count, String), undefined, "Cancelled and replaced are left out"],
+		["Advance collected", dash(ov?.total_advance_collected), undefined, "Taken when the booking was made"],
+		["Outstanding balance", dash(ov?.balance_payment), n(ov?.balance_payment) ? "warning" : undefined, "Unpaid on those invoices"]
 	];
+	const failed = (msg: string, retry: () => void) => <Banner color="warning" title="Could not load the figures" text={msg} action={<View style={{ marginTop: 8 }}><Button label="Retry" size="sm" variant="ghost" onPress={retry} /></View>} />;
 
 	return (
 		<Screen swipe={swipe} title="Accounts" right={<ExportAction path="/account/day-wise" name={`day-wise-account-${from}-${to}`} title="Download day-wise account" query={exportQuery({ from, to, branch_id: branch })} />}>
-			<Card title="Period">
+			<Card collapsible title="Period">
 				<View style={{ gap: 12 }}>
 					<Row>
 						<View style={{ flex: 1 }}><DateField label="From" max={to} value={from} onChange={setFrom} /></View>
@@ -87,54 +124,56 @@ export default function AccountsPage() {
 			{tab === "overview" ? (
 				<>
 					<View style={{ height: 12 }} />
+					{overview.error ? failed(overview.error, overview.reload) : null}
 					<KpiGrid>{kpis.map(([l, v, c, h]) => <Half key={l}><Kpi label={l} value={v} color={c} hint={h} /></Half>)}</KpiGrid>
 
-					<Card title="By payment mode">
-						{sum.byMode.length ? sum.byMode.map((m, i) => (
-							<View key={m.mode} style={{ paddingVertical: 12, gap: 4, borderBottomWidth: i === sum.byMode.length - 1 ? 0 : 1, borderBottomColor: colors.border }}>
-								<Row between><AppText color="muted">{modeLabel(m.mode)}</AppText><AppText weight="semibold">{money(m.net)}</AppText></Row>
-								<AppText size="sm" color="muted">Received {money(m.received)} · Refunded {money(m.refunded)}</AppText>
+					<Card collapsible title="By payment mode">
+						{ov?.by_payment_mode?.length ? ov.by_payment_mode.map((m, i, all) => (
+							<View key={m.mode} style={{ paddingVertical: 12, gap: 4, borderBottomWidth: i === all.length - 1 ? 0 : 1, borderBottomColor: colors.border }}>
+								<Row between><AppText color="muted">{modeLabel(m.mode)}</AppText><AppText weight="semibold">{money(n(m.net))}</AppText></Row>
+								<AppText size="sm" color="muted">Received {money(n(m.received))} · Refunded {money(n(m.refunded))}</AppText>
 							</View>
-						)) : <AppText color="muted">No payments in this period.</AppText>}
+						)) : <AppText color="muted">{overview.loading ? "Loading..." : "No payments in this period."}</AppText>}
 					</Card>
 
-					<Card title="Branch-wise summary">
-						{sum.byBranch.length ? sum.byBranch.map((b, i) => (
-							<View key={b.id} style={{ paddingVertical: 10, borderBottomWidth: i === sum.byBranch.length - 1 ? 0 : 1, borderBottomColor: "transparent", gap: 2 }}>
-								<Row between><AppText weight="bold">{b.name}</AppText><AppText weight="bold">{money(b.billing)}</AppText></Row>
-								<AppText size="sm" color="muted">{plural(b.invoices, "invoice")} billed · Advance {money(b.advance)}</AppText>
-								<AppText size="sm" color="muted">Received {money(b.received)} · Refunded {money(b.refunded)} · Outstanding {money(b.outstanding)}</AppText>
+					<Card collapsible title="Branch-wise summary">
+						{ov?.branch_wise?.length ? ov.branch_wise.map((b, i, all) => (
+							<View key={String(b.branch_id)} style={{ paddingVertical: 10, borderBottomWidth: i === all.length - 1 ? 0 : 1, borderBottomColor: "transparent", gap: 2 }}>
+								<Row between><AppText weight="bold">{b.branch_name}</AppText><AppText weight="bold">{money(n(b.billing))}</AppText></Row>
+								<AppText size="sm" color="muted">{plural(n(b.invoices), "invoice")} billed · Advance {money(n(b.advance))}</AppText>
+								<AppText size="sm" color="muted">Received {money(n(b.received))} · Refunded {money(n(b.refunded))} · Outstanding {money(n(b.balance))}</AppText>
 							</View>
-						)) : <AppText color="muted">No branch data.</AppText>}
+						)) : <AppText color="muted">{overview.loading ? "Loading..." : "No branch data."}</AppText>}
 					</Card>
 
-					<Card title="Reconciliation">
+					{r && !overview.loading ? <Card collapsible title="Reconciliation">
 						<View style={{ gap: 8 }}>
-							<KvList rows={[["Billing", money(r.billing)], ["Paid on these invoices", money(r.paid)], ["Outstanding", money(r.outstanding), true]]} />
+							<KvList rows={[["Billing", money(n(r.billing))], ["Paid on these invoices", money(n(r.paid))], ["Outstanding", money(n(r.outstanding)), true]]} />
 							{agree ? (
 								<AppText size="sm" color="muted">Billing, payments and outstanding balance agree for this period.</AppText>
 							) : (
-								<Banner color="warning" title={"Off by " + money(Math.abs(r.difference))} text={(r.difference < 0 ? "More has been paid than the invoices total" : "Less is recorded as paid and outstanding than the invoices total") + "." + (r.invoices.length ? " Check " + r.invoices.join(", ") + "." : "")} />
+								<Banner color="warning" title={"Off by " + money(Math.abs(n(r.difference)))} text={(n(r.difference) < 0 ? "More has been paid than the invoices total" : "Less is recorded as paid and outstanding than the invoices total") + "." + ((r.invoices ?? []).length ? " Check " + (r.invoices ?? []).join(", ") + "." : "")} />
 							)}
 						</View>
-					</Card>
+					</Card> : null}
 				</>
 			) : (
 				<>
 					<View style={{ height: 12 }} />
-					{sum.days.length ? (
+					{dayWise.error ? failed(dayWise.error, dayWise.reload) : dayWise.loading && !dw ? <AppText color="muted">Loading...</AppText> : dw && dw.rows.length ? (
 						<>
-							{sum.days.map((d) => (
-								<Card key={d.day} style={{ marginTop: 0, marginBottom: 12, gap: 2 }}>
-									<Row between><AppText weight="bold">{dfmt(d.day)}</AppText><AppText weight="bold">{money(d.billing)}</AppText></Row>
-									<AppText size="sm" color="muted">{plural(d.invoices, "invoice")} · Outstanding {money(d.outstanding)}</AppText>
-									<AppText size="sm" color="muted">Received {money(d.received)}{d.refunded ? " · Refunded " + money(d.refunded) : ""}</AppText>
+							{dw.rows.map((row, i) => (
+								<Card key={i} style={{ marginTop: 0, marginBottom: 12, gap: 2 }}>
+									<AppText weight="bold">{fmtCell(dw.columns[0], row[dw.columns[0].key])}</AppText>
+									{dw.columns.slice(1).map((c) => <Row key={c.key} between><AppText size="sm" color="muted">{c.label}</AppText><AppText size="sm">{fmtCell(c, row[c.key])}</AppText></Row>)}
 								</Card>
 							))}
-							<Card style={{ marginTop: 0 }} title="Total for the period">
-								<KvList rows={[["Invoices", String(sum.invoices)], ["Billing", money(sum.billing)], ["Received", money(sum.received)], ["Refunded", money(sum.refunded)], ["Outstanding", money(sum.outstanding), true]]} />
-								<AppText size="xs" color="muted" style={{ marginTop: 6 }}>Billing and outstanding leave out cancelled and replaced invoices.</AppText>
-							</Card>
+							{dw.totals ? (
+								<Card style={{ marginTop: 0 }} title="Total for the period">
+									<KvList rows={dw.columns.filter((c) => c.key in dw.totals!).map((c, i, all): [string, string, boolean?] => [c.label, fmtCell(c, dw.totals![c.key]), i === all.length - 1 ? true : undefined])} />
+									<AppText size="xs" color="muted" style={{ marginTop: 6 }}>Billing and outstanding leave out cancelled and replaced invoices.</AppText>
+								</Card>
+							) : null}
 							<View style={{ marginTop: 12 }}><Button label="Share day-wise summary" icon="download" variant="ghost" block onPress={share} /></View>
 						</>
 					) : <Empty text="Nothing billed or received in this period" />}

@@ -8,10 +8,9 @@ import { AlertList, BarList } from "@/common/components/ui/Feedback";
 import { Kv } from "@/common/components/ui/Kv";
 import { GradientFill } from "@/common/components/ui/Gradient";
 import { Icon } from "@/common/components/ui/Icon";
-import { RANGES, RangeSelect } from "@/common/components/ui/RangeChips";
+import { DateField } from "@/common/components/ui/Fields";
 import { Funnel, Panel, SectionHead, StatTiles, TaskRow } from "@/common/components/ui/Pipeline";
 import { useBookings, useCan, useCustomers, useInScope, useScopedGarments } from "@/common/hooks/useLookups";
-import { inRange as inRangeOf, rangeFrom } from "@/common/utils/range";
 import { PAY_MODES, TODAY } from "@/common/config/appConfig";
 import { accountSummary } from "@/modules/accounts/utils/accounts";
 import { useAppDispatch, useAppSelector } from "@/store/hooks";
@@ -20,7 +19,7 @@ import { payStatus } from "@/modules/bookings/utils/bookingMath";
 import { openTab } from "@/common/utils/openTab";
 import { setRentalsQuery } from "@/modules/rentals/utils/rentalsUi";
 import { useTheme } from "@/common/theme/ThemeProvider";
-import { dshort, money } from "@/common/utils/format";
+import { addDays, dshort, money } from "@/common/utils/format";
 import { statusOf } from "@/common/utils/status";
 import type { ColorName } from "@/common/theme/tokens";
 import { isDueToday, isOverdue as transferOverdue } from "@/modules/transfers/utils/transferUi";
@@ -34,22 +33,23 @@ export default function DashboardPage() {
 	const dispatch = useAppDispatch();
 	const bookings = useBookings();
 	const garments = useScopedGarments();
-	const [range, setRange] = useState("7d");
+	const [from, setFrom] = useState(addDays(TODAY, -6));
+	const [to, setTo] = useState(TODAY);
 	// Same lists the Delivery & Return tabs show, so a card number always matches the tab it opens.
 	const queues = useRentalQueues();
 
-	// Money in: worked out from the bookings and sales in view, for the chosen range (today, 7 days, ... up to today).
+	// Money in: worked out from the bookings and sales in view, for the chosen From Date to To Date.
 	const inBranch = useInScope();
 	const can = useCan();
 	const allTransfers = useAppSelector((s) => s.transfers.transfers);
 	const branchList = useAppSelector((s) => s.branches.branches);
 	const sales = useAppSelector((s) => s.sales.sales);
-	const inRange = (d: string) => inRangeOf(range, d);
+	const inRange = (d: string) => d >= from && d <= to;
 	// Same figures as the Accounts page for the chosen range: invoices that are not cancelled or replaced, and money received less refunds.
 	// Security deposits are held money, not takings, so they are left out here.
 	const summary = useMemo(
-		() => accountSummary(bookings.map((b) => ({ ...b, deposit: null })), sales.filter((x) => inBranch(x.branch)), [], { from: rangeFrom(range), to: TODAY, branch: "" }),
-		[bookings, sales, inBranch, range]
+		() => accountSummary(bookings.map((b) => ({ ...b, deposit: null })), sales.filter((x) => inBranch(x.branch)), [], { from, to, branch: "" }),
+		[bookings, sales, inBranch, from, to]
 	);
 	const saleTotal = sales.filter((x) => x.status === "completed" && inBranch(x.branch) && inRange(x.date)).reduce((s, x) => s + (x.total ?? x.items.reduce((t, i) => t + i[1] * i[2], 0)), 0);
 	const billed = summary.billing + saleTotal;
@@ -59,7 +59,7 @@ export default function DashboardPage() {
 	const k = [billed, billed, collected];
 	const pct = billed > 0 ? Math.max(0, Math.min(100, Math.round((collected / billed) * 100))) : 0;
 	// The website's own figures for these two lists (same server call, date range and branch), so both apps always agree. The sums above are the fallback when the server cannot be reached.
-	const server = useDashboardStats(range, bookings, sales, garments);
+	const server = useDashboardStats(from, to, bookings, sales, garments);
 	const payRows: [string, number][] = server ? server.payments.map(([m, a]) => [PAY_MODES.find(([key, l]) => key === m || l.toLowerCase() === m.toLowerCase())?.[1] ?? statusOf(m)[0], a]) : PAY_MODES.map(([key, label]) => [label, byMode[key] ?? 0]);
 	const over = queues.overdue;
 	const out = queues.return;
@@ -81,7 +81,7 @@ export default function DashboardPage() {
 
 	// Drill-down from a card: clear the search / filters left over from an earlier visit so the page lists exactly the records the card counted.
 	const openQueue = (tab: "rentals" | "returns" | "overdue", search = "") => { setRentalsQuery(search); openTab(tab); };
-	const rangeLabel = (RANGES.find(([r]) => r === range)?.[1] ?? "").toLowerCase();
+	const rangeLabel = dshort(from) + " to " + dshort(to);
 
 	const customers = useCustomers();
 	const nameOf = (id: string) => customers.find((c) => c.id === id)?.name ?? id;
@@ -147,8 +147,11 @@ export default function DashboardPage() {
 						<View style={{ width: 34, height: 34, borderRadius: 11, backgroundColor: colors.accentSoft, alignItems: "center", justifyContent: "center" }}><Icon name="chart" size={18} color={colors.primary} /></View>
 						<AppText size="lg" weight="semibold">Money in</AppText>
 					</View>
-					<RangeSelect value={range} onChange={setRange} />
-				</View>
+					</View>
+					<View style={{ flexDirection: "row", gap: 12, marginTop: 12 }}>
+						<View style={{ flex: 1 }}><DateField req label="From Date" value={from} max={to} onChange={(v) => { setFrom(v); if (v > to) setTo(v); }} /></View>
+						<View style={{ flex: 1 }}><DateField req label="To Date" value={to} min={from} max={TODAY} onChange={(v) => { setTo(v); if (v < from) setFrom(v); }} /></View>
+					</View>
 				<View style={{ flexDirection: "row", alignItems: "baseline", flexWrap: "wrap", columnGap: 10, marginTop: 12 }}>
 					<AppText size="hero" weight="heavy">{lakh(k[2])}</AppText>
 					<AppText size="md" weight="semibold" color="muted">↑ {pct}% collected</AppText>

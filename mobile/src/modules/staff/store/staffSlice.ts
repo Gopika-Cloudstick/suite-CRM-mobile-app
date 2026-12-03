@@ -46,9 +46,21 @@ const staffSlice = createSlice({
 		},
 		// Roles and permissions saved on this device, laid back over the built-in ones (see store/persist.ts).
 		rolesRestored(state, action: PayloadAction<{ roles: Role[]; perms: PermissionMap; special: SpecialMap }>) {
-			state.roles = action.payload.roles;
-			state.perms = action.payload.perms;
-			state.special = action.payload.special;
+			// A refresh only knows the switches of the signed-in person's own role; every other role arrives empty. An empty
+			// role must not wipe switches already read (or just changed) on screen, so those are kept.
+			const { roles, perms, special } = action.payload;
+			const nextPerms: PermissionMap = {};
+			const nextSpecial: SpecialMap = {};
+			for (const r of roles) {
+				const known = Object.keys(perms[r.id] ?? {}).length > 0;
+				const had = Object.keys(state.perms[r.id] ?? {}).length > 0;
+				const keep = !known && had;
+				nextPerms[r.id] = keep ? state.perms[r.id] : perms[r.id] ?? {};
+				nextSpecial[r.id] = keep ? state.special[r.id] : special[r.id] ?? ({} as SpecialMap[string]);
+			}
+			state.roles = roles;
+			state.perms = nextPerms;
+			state.special = nextSpecial;
 		},
 		// A new role starts with every permission on, as on the website; whoever makes it switches off what it should not have.
 		addRole(state, action: PayloadAction<{ id: string; name: string; description: string }>) {

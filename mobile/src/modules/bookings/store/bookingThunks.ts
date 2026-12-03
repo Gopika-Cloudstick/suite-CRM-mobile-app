@@ -267,13 +267,13 @@ export const verifyDelivery = (id: string, deposit: number | null, via?: { mode:
 };
 
 // Step 2, run when the pickup handover is confirmed: only now are the garments marked Delivered.
-export const deliverBooking = (id: string, deposit: number | null, via?: { mode: string; bank: string; ref: string }): Thunk => (dispatch, getState) => {
+export const deliverBooking = (id: string, deposit: number | null, via?: { mode: string; bank: string; ref: string }, handover?: Parameters<typeof deliverOnServer>[3]): Thunk => (dispatch, getState) => {
 	const s = getState();
 	const b = s.bookings.bookings.find((x) => x.id === id);
 	if (!b || b.status !== "ready_to_deliver") return;
 	dispatch(delivered({ id, date: TODAY, deposit, by: s.settings.user, via }));
 	activeItems(b).forEach((i) => dispatch(setGarmentStatus({ id: i.gid, status: "delivered" })));
-	deliverOnServer(id, deposit, via ? { mode: via.mode, ref: via.ref, bank: via.bank } : undefined);
+	deliverOnServer(id, deposit, via ? { mode: via.mode, ref: via.ref, bank: via.bank } : undefined, handover);
 };
 
 export const returnGarment = (id: string, gid: string, date: string, damaged: boolean, damage: Damage | null): Thunk => (dispatch, getState) => {

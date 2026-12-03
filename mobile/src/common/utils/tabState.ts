@@ -108,8 +108,61 @@ let pagerJump: PagerJump | null = null;
 export function registerPager(fn: PagerJump | null) {
 	pagerJump = fn;
 }
+// Every tap gets a number and only the newest one may move the pager, so a quick second tap (Pending, then Returned, then Delivered)
+// always lands where the last tap asked, and an older delayed move can never run after it.
+let jumpToken = 0;
+let jumpTimer: ReturnType<typeof setTimeout> | null = null;
+let animTimer: ReturnType<typeof setTimeout> | null = null;
+let verifyTimer: ReturnType<typeof setTimeout> | null = null;
 export function jumpToPage(index: number, params?: Record<string, string>) {
-	return pagerJump ? pagerJump(index, params) : false;
+	const go = pagerJump;
+	if (!go) return false;
+	const token = ++jumpToken;
+	if (jumpTimer) { clearTimeout(jumpTimer); jumpTimer = null; }
+	if (animTimer) { clearTimeout(animTimer); animTimer = null; }
+	if (verifyTimer) { clearTimeout(verifyTimer); verifyTimer = null; }
+	pendingMove = null;
+	// A tap must never be lost: shortly after the move, if the pager is not on the page that was asked for (and no newer tap has
+	// replaced this one), it is driven there again, with the slide off so it lands at once.
+	verifyTimer = setTimeout(() => {
+		verifyTimer = null;
+		if (token !== jumpToken || params || settled === index) return;
+		setPagerAnimated(false);
+		pagerJump?.(index);
+		animTimer = setTimeout(() => { animTimer = null; if (token === jumpToken) setPagerAnimated(true); }, 500);
+	}, 700);
+	// One page away (or a page with route params): the pager slides there as usual.
+	if (params || Math.abs(index - settled) <= 1) {
+		setPagerAnimated(true);
+		return go(index, params);
+	}
+	// Further away (Bookings to Customers passes the four Delivery & Return queues): cut straight to the page. Sliding would show every
+	// page on the way, and each of those is built as it passes. Animation is switched off first (it takes a moment to apply), the
+	// pager is moved, and the slide is switched back on for swipes once the move is over.
+	// The move waits for the pager's own confirmation that it is no longer animated (ackPagerAnimated), not for a guessed delay,
+	// so a slow phone can never start the slide before animation is really off. A short timer is only the fallback.
+	const move = () => {
+		if (pendingMove) pendingMove = null;
+		if (jumpTimer) { clearTimeout(jumpTimer); jumpTimer = null; }
+		if (token !== jumpToken) return;
+		pagerJump?.(index);
+		animTimer = setTimeout(() => { animTimer = null; if (token === jumpToken) setPagerAnimated(true); }, 500);
+	};
+	setPagerAnimated(false);
+	if (!ackedAnimated) move();
+	else {
+		pendingMove = move;
+		jumpTimer = setTimeout(() => { jumpTimer = null; if (pendingMove === move) move(); }, 150);
+	}
+	return true;
+}
+
+// Called by the pager's layout each time it has rendered with a given animation setting.
+let ackedAnimated = true;
+let pendingMove: (() => void) | null = null;
+export function ackPagerAnimated(value: boolean) {
+	ackedAnimated = value;
+	if (!value && pendingMove) pendingMove();
 }
 
 // Whether the pager slides when it changes page. A swipe always slides (it is the finger). A tap that lands more than one
@@ -120,6 +173,8 @@ const animListeners = new Set<() => void>();
 export function setPagerAnimated(next: boolean) {
 	if (next === animated) return;
 	animated = next;
+	// Switching animation back on invalidates the last "animation is off" confirmation until the pager has rendered again.
+	if (next) ackedAnimated = true;
 	animListeners.forEach((l) => l());
 }
 export function usePagerAnimated() {

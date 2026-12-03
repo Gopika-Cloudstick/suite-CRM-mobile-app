@@ -31,7 +31,7 @@ export function GarmentsStep({ draft, set }: Props) {
 	const { colors } = useTheme();
 	const garments = useGarments();
 	const stock = useAccessoryStock();
-	const staff = useSalesStaff(undefined, draft.branch);
+	const staff = useSalesStaff("Sales", draft.branch);
 	const branches = useAppSelector((s) => s.branches.branches);
 	const [q, setQ] = useState("");
 	const [scan, setScan] = useState(false);
@@ -57,11 +57,11 @@ export function GarmentsStep({ draft, set }: Props) {
 
 	return (
 		<>
-			<Card title="Find garment">
+			<Card collapsible title="Find garment">
 				<Stack>
 					<SelectField label="Branch" req value={draft.branch} onChange={(v) => { set("branch", v); set("staff", ""); }} options={branches.map((b) => [b.id, b.name])} disabled={draft.items.length > 0 || !scope.all} />
 					<SelectField label="Sales person" req={!(cfg.bulkThreshold > 0 && draft.items.length >= cfg.bulkThreshold)} value={draft.staff} onChange={(v) => set("staff", v)} options={staff.map((s) => [s.name, s.name])} placeholder="Select sales person" />
-					<DateField label="Pickup date" req min={TODAY} value={draft.pickup} onChange={(v) => set("pickup", v)} />
+					<DateField label="Pickup date" req min={TODAY} value={draft.pickup} onChange={(v) => { set("pickup", v); if (!draft.ret || draft.ret <= draft.pickup || draft.ret < v) set("ret", v); }} />
 					<DateField label="Return date" req min={draft.pickup} value={draft.ret} onChange={(v) => set("ret", v)} />
 					<Row>
 						<SearchBox flat value={q} onChangeText={setQ} placeholder="Type barcode or name" />
@@ -80,7 +80,7 @@ export function GarmentsStep({ draft, set }: Props) {
 			{cfg.bulkThreshold > 0 && draft.items.length >= cfg.bulkThreshold ? <Banner color="info" title="Bulk booking" text={"With " + cfg.bulkThreshold + " or more garments the booking is assigned automatically to " + ({ sales: "a sales person", manager: "a manager", tailor: "a tailor", accountant: "an accountant" } as Record<string, string>)[cfg.bulkStaffType] + " (" + (cfg.bulkRule === "round_robin" ? "the one longest without a booking" : "the one with the fewest open bookings") + ")."} /> : null}
 			{clash.length ? <Banner color="warning" title="Already booked for these dates" text={clash.map((x) => x.name + " (" + x.bc + ")").join(", ") + (clash.length === 1 ? " is" : " are") + " held by another booking on these days, so can't be rented. Change the dates or remove " + (clash.length === 1 ? "it" : "them") + "."} /> : null}
 			</View>
-			<Card title={`Selected garments (${draft.items.length})`}>
+			<Card collapsible title={`Selected garments (${draft.items.length})`}>
 				{draft.items.length ? draft.items.map((it, i) => {
 					const gm = g(it.gid);
 					return (

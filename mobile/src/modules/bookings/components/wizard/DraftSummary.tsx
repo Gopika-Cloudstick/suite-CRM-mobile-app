@@ -16,7 +16,7 @@ export function DraftSummary({ draft }: { draft: BookingDraft }) {
 	const { limit } = useDiscountRights();
 	const t = nbTotals(draft, garments, cfg, branches.find((b) => b.id === draft.branch) ?? fallback, limit);
 	return (
-		<Card title="Summary">
+		<Card collapsible title="Summary">
 			{draft.items.map((it) => {
 				const g = garments.find((x) => x.id === it.gid)!;
 				return (

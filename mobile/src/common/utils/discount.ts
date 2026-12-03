@@ -12,8 +12,29 @@ export const round2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 10
  */
 export function resolveDiscount(sub: number, mode: "percent" | "amount", value: number, taxPct: number): number {
 	const v = Math.max(value, 0);
-	const raw = mode === "percent" ? (sub * Math.min(v, 100)) / 100 : v / (1 + taxPct / 100);
-	return round2(Math.min(raw, sub));
+	if (mode === "percent") return round2(Math.min((sub * Math.min(v, 100)) / 100, sub));
+	return round2(Math.min(exactPreTax(sub, v, taxPct), sub));
+}
+
+// The bill's total for a taxable amount, rounded the way the bill is: the amount, then its tax, each to the paisa.
+const totalOf = (base: number, taxPct: number) => round2(round2(base) + round2((round2(base) * taxPct) / 100));
+
+// A fixed discount is what the customer saves in the end, tax included, so the amount taken off the subtotal is the entered
+// figure divided by (1 + tax). Rounded to the paisa on its own that is a little off (100 / 1.18 = 84.75 takes 100.01 off the
+// total), so the paisa value that makes the total fall by exactly the entered amount is chosen.
+function exactPreTax(sub: number, entered: number, taxPct: number): number {
+	const ideal = round2(entered / (1 + taxPct / 100));
+	const before = totalOf(sub, taxPct);
+	// Of the neighbouring paise values, the one whose drop in the total is closest to the entered amount (exact whenever one exists).
+	let best = Math.min(ideal, sub);
+	let bestGap = Infinity;
+	for (const step of [0, -1, 1, -2, 2, -3, 3]) {
+		const c = round2(ideal + step / 100);
+		if (c < 0 || c > sub) continue;
+		const gap = Math.abs(before - totalOf(sub - c, taxPct) - entered);
+		if (gap < bestGap - 0.00001) { best = c; bestGap = gap; }
+	}
+	return best;
 }
 
 /** The same discount as a percentage of the subtotal (what the limit is compared with). */
