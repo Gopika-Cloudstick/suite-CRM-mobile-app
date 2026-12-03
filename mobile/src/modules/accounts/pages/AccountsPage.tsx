@@ -1,4 +1,6 @@
 import { useMemo, useState } from "react";
+import { exportQuery } from "@/common/api/exporter";
+import { ExportAction } from "@/common/components/ui/ExportAction";
 import { Share, View } from "react-native";
 
 import { Screen } from "@/common/components/layout/Screen";
@@ -10,13 +12,12 @@ import { Card } from "@/common/components/ui/Card";
 import { Segmented } from "@/common/components/ui/Chips";
 import { Empty } from "@/common/components/ui/Empty";
 import { DateField, SelectField } from "@/common/components/ui/Fields";
-import { Kv, KvList } from "@/common/components/ui/Kv";
-import { RANGES, RangeChips } from "@/common/components/ui/RangeChips";
+import { KvList } from "@/common/components/ui/Kv";
+import { useTheme } from "@/common/theme/ThemeProvider";
 import { Half, Kpi, KpiGrid, Row } from "@/common/components/ui/Rows";
 import { TODAY, PAY_MODES } from "@/common/config/appConfig";
 import { useBookings, useInScope, useScope } from "@/common/hooks/useLookups";
 import { dfmt, money, plural } from "@/common/utils/format";
-import { rangeFrom } from "@/common/utils/range";
 import { toast } from "@/common/utils/toast";
 import { useAppSelector } from "@/store/hooks";
 import { accountSummary } from "../utils/accounts";
@@ -27,6 +28,7 @@ const modeLabel = (m: string) => PAY_MODES.find(([k]) => k === m)?.[1] ?? m;
 // Collections, billing and the day-wise account summary, worked out from the bookings, sales and deposits in view.
 export default function AccountsPage() {
 	const scope = useScope();
+	const { colors } = useTheme();
 	const inBranch = useInScope();
 	const bookings = useBookings();
 	const allSales = useAppSelector((s) => s.sales.sales);
@@ -42,7 +44,6 @@ export default function AccountsPage() {
 	const sum = useMemo(() => accountSummary(bookings, sales, inView, { from, to, branch }), [bookings, sales, inView, from, to, branch]);
 
 	// The quick range that matches the dates chosen, if one does.
-	const preset = RANGES.map(([k]) => k).find((k) => to === TODAY && from === rangeFrom(k)) ?? "";
 	const changed = from !== monthStart || to !== TODAY || !!branch;
 	const r = sum.recon;
 	const agree = Math.abs(r.difference) < 0.01;
@@ -69,7 +70,7 @@ export default function AccountsPage() {
 	];
 
 	return (
-		<Screen swipe={swipe} title="Accounts">
+		<Screen swipe={swipe} title="Accounts" right={<ExportAction path="/account/day-wise" name={`day-wise-account-${from}-${to}`} title="Download day-wise account" query={exportQuery({ from, to, branch_id: branch })} />}>
 			<Card title="Period">
 				<View style={{ gap: 12 }}>
 					<Row>
@@ -77,7 +78,6 @@ export default function AccountsPage() {
 						<View style={{ flex: 1 }}><DateField label="To" min={from} max={TODAY} value={to} onChange={setTo} /></View>
 					</Row>
 					{scope.all ? <SelectField label="Branch" value={branch} onChange={setBranch} options={inView.map((b) => [b.id, b.name])} placeholder="All branches" /> : null}
-					<RangeChips value={preset} onChange={(k) => { setFrom(rangeFrom(k)); setTo(TODAY); }} bleed={false} />
 					{changed ? <Button label="Reset to this month" variant="ghost" size="sm" onPress={() => { setFrom(monthStart); setTo(TODAY); setBranch(""); }} /> : null}
 				</View>
 			</Card>
@@ -91,9 +91,9 @@ export default function AccountsPage() {
 
 					<Card title="By payment mode">
 						{sum.byMode.length ? sum.byMode.map((m, i) => (
-							<View key={m.mode} style={{ paddingVertical: 4 }}>
-								<Kv label={modeLabel(m.mode)} value={money(m.net)} last={i === sum.byMode.length - 1 && false} />
-								<AppText size="sm" color="muted" style={{ marginTop: -6, paddingBottom: 6 }}>Received {money(m.received)} · Refunded {money(m.refunded)}</AppText>
+							<View key={m.mode} style={{ paddingVertical: 12, gap: 4, borderBottomWidth: i === sum.byMode.length - 1 ? 0 : 1, borderBottomColor: colors.border }}>
+								<Row between><AppText color="muted">{modeLabel(m.mode)}</AppText><AppText weight="semibold">{money(m.net)}</AppText></Row>
+								<AppText size="sm" color="muted">Received {money(m.received)} · Refunded {money(m.refunded)}</AppText>
 							</View>
 						)) : <AppText color="muted">No payments in this period.</AppText>}
 					</Card>

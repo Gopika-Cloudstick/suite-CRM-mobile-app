@@ -6,7 +6,7 @@ import { Screen } from "@/common/components/layout/Screen";
 import { AppText } from "@/common/components/ui/AppText";
 import { Button } from "@/common/components/ui/Button";
 import { Banner } from "@/common/components/ui/Feedback";
-import { useSpecial, useAllBookings, useBranch, useCfg, useCustomers, useAccessoryStock, useDiscountRights, useGarments } from "@/common/hooks/useLookups";
+import { useSpecial, useAllBookings, useBranch, useScope, useCfg, useCustomers, useAccessoryStock, useDiscountRights, useGarments } from "@/common/hooks/useLookups";
 import { useTheme } from "@/common/theme/ThemeProvider";
 import { toast } from "@/common/utils/toast";
 import { useAppSelector } from "@/store/hooks";
@@ -33,10 +33,11 @@ export default function NewBookingPage() {
 	const allStaff = useAppSelector((s) => s.staff.staff);
 	const meId = useAppSelector((s) => s.settings.userId);
 	const current = useBranch();
+	const scope = useScope();
 	const params = useLocalSearchParams<{ garment?: string; customer?: string; phone?: string; name?: string; enquiry?: string; notes?: string; event?: string; branch?: string }>();
 
 	const [draft, setDraft] = useState<BookingDraft>(() => {
-		const d = newDraft(branches.some((b) => b.id === params.branch) ? params.branch! : current.id, { phone: params.phone, name: params.name, enquiry: params.enquiry, notes: params.notes, event: params.event });
+		const d = newDraft(scope.all && branches.some((b) => b.id === params.branch) ? params.branch! : current.id, { phone: params.phone, name: params.name, enquiry: params.enquiry, notes: params.notes, event: params.event });
 		// The signed-in person is the sales person when they are one at this branch, as on the website.
 		const me = allStaff.find((x) => x.id === meId);
 		if (me && me.active && me.branch === d.branch && (me.role === "Sales" || me.role === "Branch manager")) d.staff = me.name;

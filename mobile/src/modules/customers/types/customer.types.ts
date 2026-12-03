@@ -11,7 +11,10 @@ export interface Customer {
 	idNo: string;
 	/** The file name of the ID proof document that was attached. */
 	idDoc?: string;
+	/** Which tab the server lists the customer on. A sale customer who books moves to "rental", as on the website. */
 	type: "rental" | "sale";
+	/** A rental customer who was also registered as a sale customer: listed on both tabs. */
+	alsoSale?: boolean;
 	/** The branch the customer was registered at. */
 	branch: string;
 	since: string;

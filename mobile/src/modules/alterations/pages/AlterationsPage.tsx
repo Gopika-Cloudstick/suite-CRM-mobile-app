@@ -1,4 +1,6 @@
 import { useAppDispatch } from "@/store/hooks";
+import { exportQuery } from "@/common/api/exporter";
+import { ExportAction } from "@/common/components/ui/ExportAction";
 import { useMemo, useState } from "react";
 import { Pressable, View } from "react-native";
 import { router, useLocalSearchParams } from "expo-router";
@@ -92,6 +94,7 @@ export default function AlterationsPage() {
 		<>
 			<Screen swipe={swipe}
 				title="Alterations"
+				right={<ExportAction path="/alteration" name="alterations" title="Download alterations" query={exportQuery({ search: q.trim(), status: tab === "all" ? "" : tab, branch_id: filters.branch, from_date: filters.from, to_date: filters.to })} />}
 				fab={{ label: "New alteration", onPress: () => setForm({}) }}
 				list={{
 					data: listRows,

@@ -66,8 +66,12 @@ function flowsOf(bookings: Booking[], sales: Sale[]): Flow[] {
 		}
 	}
 	for (const s of sales) {
-		s.payments?.forEach((p) => out.push({ day: s.date, branch: s.branch, mode: modeKey(p.mode), amount: p.amt, kind: "in" }));
-		if (s.status === "cancelled") s.payments?.forEach((p) => out.push({ day: s.date, branch: s.branch, mode: modeKey(p.mode), amount: p.amt, kind: "out" }));
+		// Each payment counts on the day it was taken (older sales kept no day: the day of the sale).
+		s.payments?.forEach((p) => out.push({ day: p.at ? dayOf(p.at) : s.date, branch: s.branch, mode: modeKey(p.mode), amount: p.amt, kind: "in" }));
+		if (s.status !== "cancelled") continue;
+		// A cancelled sale gives back what was paid, on the day it was paid back (the cancel day), not the day it was sold.
+		const back = s.refunds?.length ? s.refunds : s.payments ?? [];
+		back.forEach((p) => out.push({ day: (s.refunds?.length && p.at ? dayOf(p.at) : s.cancelledAt ? dayOf(s.cancelledAt) : s.date), branch: s.branch, mode: modeKey(p.mode), amount: p.amt, kind: "out" }));
 	}
 	return out;
 }

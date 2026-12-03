@@ -20,7 +20,7 @@ import { toast } from "@/common/utils/toast";
 import { useAppSelector } from "@/store/hooks";
 import { yearBlock } from "@/modules/branches/utils/financialYear";
 import type { CartLine } from "../types/sale.types";
-import { computeSale, round2 } from "../utils/saleMath";
+import { computeSale, productMatches, round2 } from "../utils/saleMath";
 
 interface PayLine {
 	amt: string;
@@ -57,7 +57,7 @@ export default function NewSalePage() {
 	const [notes, setNotes] = useState("");
 	const stockOf = (id: string) => all.find((p) => p.id === id)?.stock ?? 0;
 	const needle = find.trim().toLowerCase();
-	const shown = products.filter((p) => p.active && p.stock > 0 && (!needle || (p.name + " " + p.sku + " " + p.brand).toLowerCase().includes(needle))).slice(0, 24);
+	const shown = products.filter((p) => p.active && p.stock > 0 && productMatches(p, find)).slice(0, 24);
 	const matches = phone.length >= 1 && !picked ? customers.filter((c) => c.phone.startsWith(phone) && c.phone !== phone).slice(0, 5) : [];
 	const chooseBranch = (id: string) => { setBranchId(id); setCart([]); setWho(""); };
 
@@ -130,7 +130,7 @@ export default function NewSalePage() {
 					{branchId ? (
 						<>
 							<View style={{ flexDirection: "row", gap: 8 }}>
-								<SearchBox flat value={find} onChangeText={setFind} placeholder="Search by name, SKU or brand" />
+								<SearchBox flat value={find} onChangeText={setFind} placeholder="Search by product ID, name or brand" />
 								<Button icon="scan" variant="ghost" square accessibilityLabel="Scan a barcode" onPress={() => setScan(true)} />
 							</View>
 							{shown.map((p) => {

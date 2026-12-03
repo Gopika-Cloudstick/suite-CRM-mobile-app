@@ -1,4 +1,5 @@
 import { transfersCreateOnServer } from "@/common/api/writes";
+import { productMatches } from "@/modules/sales/utils/saleMath";
 import { useState } from "react";
 import { View } from "react-native";
 
@@ -44,8 +45,9 @@ export function TransferFormSheet({ visible, kind, onClose }: Props) {
 	const [scan, setScan] = useState("");
 	const [camera, setCamera] = useState(false);
 	const [picked, setPicked] = useState<string[]>([]);
+	const [listOpen, setListOpen] = useState(false);
 	const [qty, setQty] = useState<Record<string, string>>({});
-	useOnOpen(visible, () => { setFrom(scope.all ? "" : branch.id); setTo(""); setType("temporary"); setDate(TODAY); setExpected(""); setNote(""); setQ(""); setScan(""); setPicked([]); setQty({}); });
+	useOnOpen(visible, () => { setFrom(scope.all ? "" : branch.id); setTo(""); setType("temporary"); setDate(TODAY); setExpected(""); setNote(""); setQ(""); setScan(""); setPicked([]); setQty({}); setListOpen(false); });
 
 	const src = scope.all ? from : branch.id;
 	const isGarment = kind === "garment";
@@ -53,8 +55,8 @@ export function TransferFormSheet({ visible, kind, onClose }: Props) {
 	const query = q.trim().toLowerCase();
 
 	// What can be chosen: garments at the source branch that are in stock or booked (not out with a customer, not already moving).
-	const garmentRows = garments.filter((g) => g.branch === src && MOVABLE.includes(g.status) && !busy.has(g.id) && !busy.has(g.bc) && (g.name + g.bc + g.brand).toLowerCase().includes(query));
-	const productRows = products.filter((p) => p.stock > 0 && (p.name + p.sku).toLowerCase().includes(query));
+	const garmentRows = garments.filter((g) => g.branch === src && MOVABLE.includes(g.status) && !busy.has(g.id) && !busy.has(g.bc) && (g.name + " " + g.bc + " " + g.id + " " + g.brand).toLowerCase().includes(query));
+	const productRows = products.filter((p) => p.stock > 0 && productMatches(p, query));
 	const rows = (isGarment ? garmentRows : productRows).map((x) => ({ id: x.id, title: x.name, sub: isGarment ? `${(x as (typeof garmentRows)[number]).bc} · ${(x as (typeof garmentRows)[number]).size} · ${(x as (typeof garmentRows)[number]).color}` : `${(x as (typeof productRows)[number]).sku} · ${(x as (typeof productRows)[number]).stock} in stock`, max: isGarment ? 1 : (x as (typeof productRows)[number]).stock }));
 	const shown = rows.slice(0, 60);
 
@@ -103,8 +105,9 @@ export function TransferFormSheet({ visible, kind, onClose }: Props) {
 					<View style={{ flex: 1 }}><TextField label={isGarment ? "Scan a barcode" : "Scan a SKU"} value={scan} onChange={setScan} autoCapitalize="characters" placeholder="Type it, then press done" onSubmit={() => addByCode(scan)} /></View>
 					<View style={{ paddingTop: 22 }}><Button icon="scan" square accessibilityLabel="Scan with camera" onPress={() => setCamera(true)} /></View>
 				</Row>
-				<SearchBox flat value={q} onChangeText={setQ} placeholder={isGarment ? "Search name, barcode or brand" : "Search name or SKU"} />
-				{!src && isGarment ? (
+				<Button label={listOpen ? (isGarment ? "Hide Garment List" : "Hide Product List") : "Select Multiple Products"} variant="ghost" block onPress={() => setListOpen((v) => !v)} />
+				{listOpen ? <SearchBox flat value={q} onChangeText={setQ} placeholder={isGarment ? "Search name, barcode or brand" : "Search name or SKU"} /> : null}
+				{!listOpen ? null : !src && isGarment ? (
 					<AppText size="sm" color="muted">Choose the source branch first to see its garments.</AppText>
 				) : (
 					<View style={{ gap: 8 }}>

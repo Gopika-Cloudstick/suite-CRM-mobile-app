@@ -4,6 +4,7 @@ import { Button } from "@/common/components/ui/Button";
 import { DateField, SelectField } from "@/common/components/ui/Fields";
 import { Row, Flex } from "@/common/components/ui/Rows";
 import { Sheet } from "@/common/components/ui/Sheet";
+import { useScope } from "@/common/hooks/useLookups";
 import { useOnOpen } from "@/common/hooks/useOnOpen";
 
 export interface EnquiryFilters {
@@ -27,6 +28,7 @@ interface Props {
 }
 
 export function EnquiryFilterSheet({ visible, value, staff, branches, onClose, onApply }: Props) {
+	const scope = useScope();
 	const [f, setF] = useState(value);
 	useOnOpen(visible, () => { setF(value); });
 	return (
@@ -38,7 +40,7 @@ export function EnquiryFilterSheet({ visible, value, staff, branches, onClose, o
 					</Row>
 				</>
 			} visible={visible} title="Filter enquiries" onClose={onClose}>
-			{branches.length ? <SelectField label="Branch" value={f.branch} onChange={(v) => setF((x) => ({ ...x, branch: v, staff: "" }))} options={branches} placeholder="All branches" /> : null}
+			{scope.all && branches.length ? <SelectField label="Branch" value={f.branch} onChange={(v) => setF((x) => ({ ...x, branch: v, staff: "" }))} options={branches} placeholder="All branches" /> : null}
 			<DateField label="Received from" max={f.to || undefined} value={f.from} onChange={(v) => setF((x) => ({ ...x, from: v }))} />
 			<DateField label="Received to" min={f.from || undefined} value={f.to} onChange={(v) => setF((x) => ({ ...x, to: v }))} />
 			<SelectField label="Handled by" value={f.staff} onChange={(v) => setF((x) => ({ ...x, staff: v }))} options={staff.map((s) => [s, s])} placeholder="All staff" />

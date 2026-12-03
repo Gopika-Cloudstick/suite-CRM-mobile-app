@@ -42,7 +42,7 @@ export function BankField({ value, onChange, label = "Bank", req, error }: Props
 
 	const remove = (b: string) => {
 		Alert.alert("Remove bank", `Remove ${b} from the list? Payments already recorded with it are not changed.`, [
-			{ text: "Keep", style: "cancel" },
+			{ text: "Cancel", style: "cancel" },
 			{
 				text: "Remove",
 				style: "destructive",

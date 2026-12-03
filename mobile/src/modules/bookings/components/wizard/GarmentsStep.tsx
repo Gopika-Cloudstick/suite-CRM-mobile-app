@@ -59,7 +59,7 @@ export function GarmentsStep({ draft, set }: Props) {
 		<>
 			<Card title="Find garment">
 				<Stack>
-					<SelectField label="Branch" req value={draft.branch} onChange={(v) => { set("branch", v); set("staff", ""); }} options={branches.map((b) => [b.id, b.name])} disabled={draft.items.length > 0 || scope.isBound} />
+					<SelectField label="Branch" req value={draft.branch} onChange={(v) => { set("branch", v); set("staff", ""); }} options={branches.map((b) => [b.id, b.name])} disabled={draft.items.length > 0 || !scope.all} />
 					<SelectField label="Sales person" req={!(cfg.bulkThreshold > 0 && draft.items.length >= cfg.bulkThreshold)} value={draft.staff} onChange={(v) => set("staff", v)} options={staff.map((s) => [s.name, s.name])} placeholder="Select sales person" />
 					<DateField label="Pickup date" req min={TODAY} value={draft.pickup} onChange={(v) => set("pickup", v)} />
 					<DateField label="Return date" req min={draft.pickup} value={draft.ret} onChange={(v) => set("ret", v)} />

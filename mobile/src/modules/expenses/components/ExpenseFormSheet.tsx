@@ -69,7 +69,7 @@ export function ExpenseFormSheet({ visible, expense, onClose }: Props) {
 				onClose={onClose}
 			>
 				<DateField label="Date" req max={TODAY} value={f.date} onChange={p("date")} />
-				<SelectField label="Branch" req disabled={scope.isBound || editing} value={f.branch} onChange={p("branch")} options={branches.map((b) => [b.id, b.name])} placeholder="Select branch" />
+				<SelectField label="Branch" req disabled={!scope.all || editing} value={f.branch} onChange={p("branch")} options={branches.map((b) => [b.id, b.name])} placeholder="Select branch" />
 				<SelectField label="Category" req value={f.cat} onChange={(v) => (v === NEW ? setNewCat(true) : p("cat")(v))} options={catOptions} placeholder="Select category" />
 				<TextField label="Amount" req keyboard="decimal-pad" value={f.amount} onChange={(v) => p("amount")(v.replace(/[^\d.]/g, ""))} />
 				<SelectField label="Payment mode" value={f.mode} onChange={p("mode")} options={PAY_MODES} />

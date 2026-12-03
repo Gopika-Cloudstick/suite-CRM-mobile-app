@@ -4,7 +4,7 @@ import { discountRights } from "@/common/utils/discount";
 import { specialAllowed } from "@/common/utils/permissions";
 import { money, nowStamp } from "@/common/utils/format";
 import type { AppDispatch, RootState } from "@/store";
-import { addCustomer } from "@/modules/customers/store/customerSlice";
+import { addCustomer, updateCustomer } from "@/modules/customers/store/customerSlice";
 import { enquiryConverted } from "@/modules/enquiries/store/enquirySlice";
 import { addRequest } from "@/modules/invoices/store/discountSlice";
 import { setGarmentStatus, countRental } from "@/modules/inventory/store/inventorySlice";
@@ -54,7 +54,9 @@ export const createBooking = (draft: BookingDraft): Thunk<string> => (dispatch, 
 	const branch = s.branches.branches.find((b) => b.id === draft.branch)!;
 	const { limit } = discountRights(s.staff.staff, cfg);
 	const t = nbTotals(draft, s.inventory.garments, cfg, branch, limit);
-	let cust: Customer | undefined = (draft.cust.id ? s.customers.customers.find((c) => c.id === draft.cust.id) : undefined) ?? s.customers.customers.find((c) => c.phone === draft.cust.phone && c.type === "rental");
+	let cust: Customer | undefined = (draft.cust.id ? s.customers.customers.find((c) => c.id === draft.cust.id) : undefined) ?? s.customers.customers.find((c) => c.phone === draft.cust.phone);
+	// A sale customer who books becomes a rental customer (the website does the same).
+	if (cust && cust.type === "sale") { cust = { ...cust, type: "rental" }; dispatch(updateCustomer(cust)); }
 	if (!cust) {
 		const n = s.customers.customers.length + 1;
 		cust = { id: "c" + n, code: "UC-C" + String(n).padStart(4, "0"), type: "rental", branch: draft.branch, since: TODAY, notes: [], name: draft.cust.name, phone: draft.cust.phone, email: draft.cust.email, city: draft.cust.city, address: draft.cust.address, idType: draft.cust.idType, idNo: draft.cust.idNo };

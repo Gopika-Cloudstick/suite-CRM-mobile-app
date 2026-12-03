@@ -46,7 +46,7 @@ export function AlterationFilterSheet({ visible, value, onClose, onApply }: Prop
 			}
 		>
 			<SelectField label="Tailor" value={f.tailor} onChange={(v) => set("tailor", v)} placeholder="All tailors" options={[["", "All tailors"], ...tailors.map((t) => [t.name, t.name] as [string, string])]} />
-			{scope.isBound ? null : <SelectField label="Branch" value={f.branch} onChange={(v) => setF((p) => ({ ...p, branch: v, tailor: "" }))} placeholder="All branches" options={[["", "All branches"], ...branches.map((b) => [b.id, b.name] as [string, string])]} />}
+			{!scope.all ? null : <SelectField label="Branch" value={f.branch} onChange={(v) => setF((p) => ({ ...p, branch: v, tailor: "" }))} placeholder="All branches" options={[["", "All branches"], ...branches.map((b) => [b.id, b.name] as [string, string])]} />}
 			<DateField label="Expected from" value={f.from} max={f.to || undefined} onChange={(v) => set("from", v)} />
 			<DateField label="Expected to" value={f.to} min={f.from || undefined} onChange={(v) => set("to", v)} />
 		</Sheet>

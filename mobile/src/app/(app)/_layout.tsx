@@ -1,6 +1,6 @@
 import { useEffect } from "react";
-import { ActivityIndicator, View } from "react-native";
-import { useHydrated } from "@/common/api/sync";
+import { ActivityIndicator, AppState, View } from "react-native";
+import { syncAll, useHydrated } from "@/common/api/sync";
 import { Stack } from "expo-router/js-stack";
 
 import { HeaderHost } from "@/common/components/layout/HeaderHost";
@@ -14,6 +14,16 @@ export default function AppLayout() {
 	const hydrated = useHydrated();
 	// A transfer dated for a day that has come starts when the app opens.
 	useEffect(() => { dispatch(startDueTransfers()); }, [dispatch]);
+	// Coming back to the app reads the server again (at most once a minute), so what was added on the website shows up.
+	useEffect(() => {
+		let last = Date.now();
+		const sub = AppState.addEventListener("change", (state) => {
+			if (state !== "active" || Date.now() - last < 60000) return;
+			last = Date.now();
+			void syncAll().catch(() => {});
+		});
+		return () => sub.remove();
+	}, []);
 	// The header is rendered once, here, outside the stack, so it stays fixed while only the page
 	// body slides in from the right and back out to the right on close.
 	// The JS stack drives both directions itself (the native Android pop just swaps fragments).

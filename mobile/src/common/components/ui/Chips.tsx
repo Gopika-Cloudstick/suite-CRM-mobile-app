@@ -1,4 +1,5 @@
-import { Pressable, ScrollView, View } from "react-native";
+import { useEffect, useRef } from "react";
+import { Pressable, ScrollView, View, type ScrollViewInstance } from "react-native";
 
 import { AppText } from "./AppText";
 import { GradientFill } from "./Gradient";
@@ -67,18 +68,29 @@ interface SegProps {
 
 export function Segmented({ options, value, onChange, pill, boxy, solid = true }: SegProps) {
 	const { colors, gradients } = useTheme();
+	// The strip scrolls sideways, so when the tab changes (a tap, or a swipe on the content) the selected one is brought into view.
+	const scroller = useRef<ScrollViewInstance>(null);
+	const spots = useRef<Record<string, { x: number; w: number }>>({});
+	const viewW = useRef(0);
+	const reveal = () => {
+		const s = spots.current[value];
+		if (s && viewW.current) scroller.current?.scrollTo({ x: Math.max(0, s.x + s.w / 2 - viewW.current / 2), animated: true });
+	};
+	// eslint-disable-next-line react-hooks/exhaustive-deps
+	useEffect(reveal, [value]);
 	const body = options.map(([k, l, n, c]) => {
 		const on = value === k;
 		return (
 			<Pressable
 				key={k}
+				onLayout={(e) => { spots.current[k] = { x: e.nativeEvent.layout.x, w: e.nativeEvent.layout.width }; if (on) reveal(); }}
 				onPress={() => onChange(k)}
 				accessibilityRole="tab"
 				accessibilityState={{ selected: on }}
-				style={{ flex: boxy ? 1 : undefined, minHeight: boxy ? 48 : pill ? 36 : 34, paddingHorizontal: boxy ? 4 : 10, borderRadius: pill ? radius.pill : radius.md, alignItems: "center", justifyContent: "center", gap: 2, backgroundColor: on ? (solid ? colors.primary : colors.surface) : "transparent", borderWidth: on && !solid ? 1 : 0, borderColor: colors.border, ...(boxy ? {} : { flexGrow: 1 }) }}
+				style={{ flex: boxy ? 1 : undefined, minHeight: boxy ? 56 : pill ? 36 : 34, paddingHorizontal: boxy ? 4 : 10, borderRadius: pill ? radius.pill : radius.md, alignItems: "center", justifyContent: "center", gap: 2, backgroundColor: on ? (solid ? colors.primary : colors.surface) : "transparent", borderWidth: on && !solid ? 1 : 0, borderColor: colors.border, ...(boxy ? {} : { flexGrow: 1 }) }}
 			>
 				{on && solid ? <GradientFill colors={gradients.primary} radius={pill ? radius.pill : radius.md} /> : null}
-				<AppText size={boxy ? "sm" : "md"} weight="semibold" color={on ? "text" : "muted"} numberOfLines={1} style={on && solid ? { color: colors.onPrimary } : undefined}>{boxy || n === undefined ? l : `${l} (${n})`}</AppText>
+				<AppText size={boxy ? "sm" : "md"} weight="semibold" color={on ? "text" : "muted"} numberOfLines={boxy ? 2 : 1} adjustsFontSizeToFit={boxy} minimumFontScale={0.8} style={{ ...(boxy ? { textAlign: "center" as const } : {}), ...(on && solid ? { color: colors.onPrimary } : {}) }}>{boxy || n === undefined ? l : `${l} (${n})`}</AppText>
 				{boxy && n !== undefined ? <AppText weight="heavy" style={{ color: on && solid ? colors.onPrimary : c && n ? colors[c] : colors.text }}>{n}</AppText> : null}
 			</Pressable>
 		);
@@ -89,7 +101,7 @@ export function Segmented({ options, value, onChange, pill, boxy, solid = true }
 				// Two segments always fit, so no scroll view: a sideways scroll view would swallow swipes meant for the page pager.
 				<View style={{ flexDirection: "row" }}>{body}</View>
 			) : (
-				<ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ flexGrow: 1 }}>{body}</ScrollView>
+				<ScrollView ref={scroller} onLayout={(e) => { viewW.current = e.nativeEvent.layout.width; reveal(); }} horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ flexGrow: 1 }}>{body}</ScrollView>
 			)}
 		</View>
 	);

@@ -57,7 +57,7 @@ export function ExpenseFilterSheet({ visible, value, initial, fields, onClose, o
 					<DateField label="To" value={f.to} min={f.from || undefined} onChange={(v) => set("to", v)} />
 				</>
 			) : null}
-			{fields.includes("branch") && !scope.isBound ? <SelectField label="Branch" value={f.branch} onChange={(v) => set("branch", v)} placeholder="All branches" options={[["", "All branches"], ...branches.map((b) => [b.id, b.name] as [string, string])]} /> : null}
+			{fields.includes("branch") && scope.all ? <SelectField label="Branch" value={f.branch} onChange={(v) => set("branch", v)} placeholder="All branches" options={[["", "All branches"], ...branches.map((b) => [b.id, b.name] as [string, string])]} /> : null}
 			{fields.includes("category") ? <SelectField label="Category" value={f.cat} onChange={(v) => set("cat", v)} placeholder="All categories" options={[["", "All categories"], ...categories.map((c) => [c.name, c.name] as [string, string])]} /> : null}
 			{fields.includes("mode") ? <SelectField label="Payment mode" value={f.mode} onChange={(v) => set("mode", v)} placeholder="All payment modes" options={[["", "All payment modes"], ...PAY_MODES]} /> : null}
 		</Sheet>

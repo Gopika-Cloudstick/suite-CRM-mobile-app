@@ -5,6 +5,8 @@ import { router, useLocalSearchParams } from "expo-router";
 import { Screen } from "@/common/components/layout/Screen";
 import { GroupHead, SearchFilter } from "@/common/components/ui/FindList";
 import { Empty } from "@/common/components/ui/Empty";
+import { exportQuery } from "@/common/api/exporter";
+import { ExportAction } from "@/common/components/ui/ExportAction";
 import { HeaderAction } from "@/common/components/ui/HeaderAction";
 import { Icon } from "@/common/components/ui/Icon";
 import { StatTiles } from "@/common/components/ui/Pipeline";
@@ -143,7 +145,7 @@ export default function BookingsPage() {
 			title="Bookings"
 			root
 			pinned={pinned}
-			right={can("Booking", "change") ? <HeaderAction icon="plus" label="New booking" onPress={() => router.push("/booking/new")} /> : undefined}
+			right={<><ExportAction path="/booking" name="bookings" title="Download bookings" query={exportQuery({ search: query.trim(), status: status === "all" ? "" : status, branch_id: filters.branch, [filters.dateBy + "_from"]: filters.from, [filters.dateBy + "_to"]: filters.to, is_bulk: filters.bulk, overdue: filters.overdue, pending_returns: filters.pending })} />{can("Booking", "change") ? <HeaderAction icon="plus" label="New booking" onPress={() => router.push("/booking/new")} /> : null}</>}
 			list={{
 				data: rows,
 				keyOf: (r) => r.key,

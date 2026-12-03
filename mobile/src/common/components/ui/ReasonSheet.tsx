@@ -46,7 +46,7 @@ export function ConfirmSheet({ visible, title, text, label, danger = true, onClo
 		<Sheet footer={
 				<>
 					<Button label={label} variant={danger ? "danger" : "solid"} block onPress={onConfirm} />
-					<Button label="Keep as is" variant="ghost" block onPress={onClose} />
+					<Button label="Cancel" variant="ghost" block onPress={onClose} />
 				</>
 			} visible={visible} title={title} onClose={onClose}>
 			<AppText color="muted">{text}</AppText>

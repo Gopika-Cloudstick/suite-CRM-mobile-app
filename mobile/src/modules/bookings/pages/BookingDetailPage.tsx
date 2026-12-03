@@ -134,7 +134,7 @@ export default function BookingDetailPage() {
 	const tabs: [string, string, number][] = [
 		["garments", "Garments", live.length],
 		["alterations", "Alterations", alts.length],
-		["handover", "Pickup and return", new Set(moves.map((m) => m.kind)).size],
+		["handover", "Pickup & Delivery", new Set(moves.map((m) => m.kind)).size],
 		["damages", "Damages", b.damages.length]
 	];
 

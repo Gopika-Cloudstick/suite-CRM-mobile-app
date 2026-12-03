@@ -2,7 +2,7 @@ import { useSyncExternalStore } from "react";
 import { Image } from "expo-image";
 
 import { api, ApiError } from "./client";
-import { mapAccessory, mapBooking, mapBranch, mapCategory, mapCustomer, mapDiscount, mapEnquiry, mapExpense, mapExpenseCategory, mapGarment, mapPermissions, mapYear, setRawSettings, mapProduct, mapReminder, mapSale, mapSaleCategory, mapTransfer, mapRole, mapSettings, mapStaff } from "./mappers";
+import { mapAccessory, mapBooking, mapBranch, mapCategory, mapCustomer, mapDiscount, mapEnquiry, mapExpense, mapExpenseCategory, mapGarment, mapMovement, mapPermissions, mapYear, setRawSettings, mapProduct, mapReminder, mapSale, mapSaleCategory, mapTransfer, mapRole, mapSettings, mapStaff } from "./mappers";
 import { store } from "@/store";
 import { bookingsLoaded } from "@/modules/bookings/store/bookingSlice";
 import { yearsLoaded , branchesLoaded } from "@/modules/branches/store/branchSlice";
@@ -96,7 +96,7 @@ export function syncAll(me?: LoginUser): Promise<void> {
 
 // The short lists that one request can bring back. After a change to one of these, only it is read again (a fraction of a second)
 // so the screen shows the change at once; the full refresh then follows in the background.
-export type ListKey = "branches" | "staff" | "garmentCategories" | "accessories" | "saleCategories" | "expenseCategories" | "expenses";
+export type ListKey = "branches" | "staff" | "garmentCategories" | "accessories" | "saleCategories" | "products" | "expenseCategories" | "expenses";
 const lists: Record<ListKey, () => Promise<void>> = {
 	// The expense rows only (one request, no per-voucher reads): vouchers already on screen keep their details.
 	expenses: async () => {
@@ -133,6 +133,16 @@ const lists: Record<ListKey, () => Promise<void>> = {
 		const s = store.getState().sales;
 		store.dispatch(salesLoaded({ products: s.products, sales: s.sales, categories: rows.map(mapSaleCategory) }));
 	},
+	// Products as the website lists them: every product, active or not. Asked twice (with and without the active filter) and
+	// joined by id, so a product the server leaves out of one answer still appears.
+	products: async () => {
+		const [all, plain] = await Promise.all([api.list("/sale-product", { is_active: "all" }).catch(() => [] as any[]), api.list("/sale-product").catch(() => [] as any[])]);
+		const byId = new Map<string, any>();
+		[...plain, ...all].forEach((r: any) => byId.set(String(r.id), r));
+		if (byId.size === 0) return;
+		const s = store.getState().sales;
+		store.dispatch(salesLoaded({ products: [...byId.values()].map(mapProduct), sales: s.sales, categories: s.categories }));
+	},
 	expenseCategories: async () => {
 		const rows = (await api.list("/expense-category")) as any[];
 		store.dispatch(expensesLoaded({ expenses: store.getState().expenses.expenses, categories: rows.map(mapExpenseCategory) }));
@@ -147,7 +157,7 @@ const pick = (r: any): any[] => (Array.isArray(r?.message) ? r.message : r?.mess
 
 async function doSync(me?: LoginUser) {
 	const gen = writeGen;
-	const [byModule, settings, branches, staff, rentalCust, saleCust, categories, accessories, garments, bookingRows, enquiryRows, discountRows, expenseRows, expenseCatRows, productRows, saleRows, saleCatRows, transferRows, productTransferRows, reminderRows, yearRows, roleRows] = await Promise.all([
+	const [byModule, settings, branches, staff, rentalCust, saleCust, categories, accessories, garments, bookingRows, enquiryRows, discountRows, expenseRows, expenseCatRows, productRows, saleRows, saleCatRows, transferRows, productTransferRows, reminderRows, movementRows, yearRows, roleRows] = await Promise.all([
 		safe(api.get("/permissions/by-employee").then((r) => r.data ?? {}), {}),
 		safe(api.get("/setting").then((r) => r.data ?? {}), {}),
 		safe(api.list("/branch"), []),
@@ -162,12 +172,13 @@ async function doSync(me?: LoginUser) {
 		safe(api.list("/discount"), []),
 		safe(api.list("/expense"), []),
 		safe(api.list("/expense-category"), []),
-		safe(api.list("/sale-product", { is_active: "all" }), []),
+		safe(Promise.all([api.list("/sale-product", { is_active: "all" }).catch(() => [] as any[]), api.list("/sale-product").catch(() => [] as any[])]).then(([a, b]) => [...new Map([...b, ...a].map((r: any) => [String(r.id), r])).values()]), []),
 		safe(api.list("/sale"), []),
 		safe(api.list("/category", { kind: "sale" }), []),
 		safe(api.list("/transfer"), []),
 		safe(api.list("/product-transfer"), []),
 		safe(api.list("/reminder"), []),
+		safe(api.list("/stock-movement"), []),
 		safe(api.get("/financial-year").then((r) => pick(r)), []),
 		safe(api.get("/role").then((r) => pick(r)), [])
 	]);
@@ -223,9 +234,14 @@ async function doSync(me?: LoginUser) {
 	if (me && !people.some((x) => x.id === String(me.id))) people.push(mapStaff({ id: me.id, name: me.name, email: me.email, role_name: me.role_name, branch_id: me.branch_id, max_discount_pct: me.max_discount_pct, is_active: true }));
 	s(staffRestored(people));
 	s(rolesRestored({ roles, perms, special }));
-	s(customersLoaded([...(rentalCust as any[]), ...(saleCust as any[])].map(mapCustomer)));
+	// The server decides the tab: a sale customer who has booked is listed under rental, and one registered as both is in both lists.
+	// So the type follows the list a customer came from, not the "is_sale_customer" flag, which stays set after a booking.
+	const rentalIds = new Set((rentalCust as any[]).map((c) => String(c.id)));
+	const saleIds = new Set((saleCust as any[]).map((c) => String(c.id)));
+	const custList = [...(rentalCust as any[]).map((c) => ({ ...mapCustomer(c), type: "rental" as const, alsoSale: saleIds.has(String(c.id)) })), ...(saleCust as any[]).filter((c) => !rentalIds.has(String(c.id))).map((c) => ({ ...mapCustomer(c), type: "sale" as const }))];
+	s(customersLoaded(custList));
 	const mappedGarments = (garments as any[]).map((g) => mapGarment(g, accOf.get(g.id) ?? []));
-	s(inventoryLoaded({ garments: mappedGarments, categories: (categories as any[]).map(mapCategory), accessories: (accessories as any[]).map(mapAccessory) }));
+	s(inventoryLoaded({ movements: (movementRows as any[]).map(mapMovement), garments: mappedGarments, categories: (categories as any[]).map(mapCategory), accessories: (accessories as any[]).map(mapAccessory) }));
 	// Warm the image cache now, so garment photos are already on the device when a list or detail screen opens.
 	const photos = mappedGarments.map((g) => g.image).filter((u): u is string => !!u);
 	if (photos.length) Image.prefetch(photos, "memory-disk").catch(() => {});

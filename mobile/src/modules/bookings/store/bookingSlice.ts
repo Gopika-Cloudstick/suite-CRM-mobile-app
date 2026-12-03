@@ -23,7 +23,9 @@ const bookingSlice = createSlice({
 	initialState,
 	reducers: {
 		bookingsLoaded(state, action: PayloadAction<Booking[]>) {
-			state.bookings = action.payload;
+			// A refresh must not undo a verification that is waiting for its pickup handover.
+			const verified = new Map(state.bookings.filter((b) => b.verified).map((b) => [b.id, b.verified]));
+			state.bookings = action.payload.map((b) => (b.status === "ready_to_deliver" && verified.has(b.id) ? { ...b, verified: verified.get(b.id) } : b));
 		},
 		staffRenamed(state, action: PayloadAction<{ from: string; to: string }>) {
 			state.bookings.forEach((b) => { if (b.staff === action.payload.from) b.staff = action.payload.to; });

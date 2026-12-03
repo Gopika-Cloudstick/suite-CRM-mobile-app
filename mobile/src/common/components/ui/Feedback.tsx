@@ -18,7 +18,7 @@ interface BannerProps {
 export function Banner({ color, title, text, action }: BannerProps) {
 	const { colors } = useTheme();
 	return (
-		<View style={{ borderRadius: radius.lg, padding: spacing.s4, paddingVertical: spacing.s3, borderWidth: 1, borderColor: colors[color] + "66", backgroundColor: colors[color] + "17", marginBottom: spacing.s3 }}>
+		<View style={{ borderRadius: radius.lg, padding: spacing.s4, paddingVertical: spacing.s3, borderWidth: 1, borderColor: colors[color] + "66", backgroundColor: colors[color] + "17", marginBottom: spacing.s4 }}>
 			<AppText weight="bold" style={{ color: colors[color] }}>{title}</AppText>
 			<AppText size="sm" style={{ marginTop: 2 }}>{text}</AppText>
 			{action}
@@ -87,7 +87,7 @@ interface NoteProps {
 export function Note({ color, icon, title, text, action, onPress, chevron, flush }: NoteProps) {
 	const { colors } = useTheme();
 	const body = (
-		<View style={{ flexDirection: "row", alignItems: action ? "flex-start" : "center", gap: 12, padding: 14, paddingLeft: 16, borderRadius: radius.lg, backgroundColor: colors[color] + "1a", borderWidth: 1, borderColor: colors[color] + "4d", marginBottom: flush ? 0 : spacing.s3 }}>
+		<View style={{ flexDirection: "row", alignItems: action ? "flex-start" : "center", gap: 12, padding: 14, paddingLeft: 16, borderRadius: radius.lg, backgroundColor: colors[color] + "1a", borderWidth: 1, borderColor: colors[color] + "4d", marginBottom: flush ? 0 : spacing.s4 }}>
 			<View style={{ width: 40, height: 40, borderRadius: 20, alignItems: "center", justifyContent: "center", backgroundColor: colors[color] + "29" }}>
 				<Icon name={icon} size={18} color={colors[color]} />
 			</View>

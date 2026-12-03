@@ -6,6 +6,8 @@ import { router } from "expo-router";
 import { Screen } from "@/common/components/layout/Screen";
 import { AppText } from "@/common/components/ui/AppText";
 import { Empty } from "@/common/components/ui/Empty";
+import { exportQuery } from "@/common/api/exporter";
+import { ExportAction } from "@/common/components/ui/ExportAction";
 import { HeaderAction } from "@/common/components/ui/HeaderAction";
 import { Icon } from "@/common/components/ui/Icon";
 import { ConfirmSheet } from "@/common/components/ui/ReasonSheet";
@@ -14,6 +16,8 @@ import { PickRow, ListItem } from "@/common/components/ui/Rows";
 import { Sheet } from "@/common/components/ui/Sheet";
 import { useBookings, useScopedCustomers } from "@/common/hooks/useLookups";
 import { useTheme } from "@/common/theme/ThemeProvider";
+import { TODAY } from "@/common/config/appConfig";
+import { saleTotal } from "@/modules/sales/utils/saleMath";
 import { money } from "@/common/utils/format";
 import { toast } from "@/common/utils/toast";
 import { useAppDispatch, useAppSelector } from "@/store/hooks";
@@ -39,7 +43,7 @@ export function CustomersKindPage({ kind }: { kind: "rental" | "sale" }) {
 	const [confirm, setConfirm] = useState(false);
 	const sale = kind === "sale";
 
-	const ofKind = useMemo(() => customers.filter((c) => c.type === kind), [customers, kind]);
+	const ofKind = useMemo(() => customers.filter((c) => c.type === kind || (kind === "sale" && !!c.alsoSale)), [customers, kind]);
 	const rows = useMemo(() => {
 		let r = ofKind.filter((c) => (c.name + c.phone + c.code + c.email).toLowerCase().includes(q));
 		if (filters.branch) r = r.filter((c) => c.branch === filters.branch);
@@ -52,6 +56,13 @@ export function CustomersKindPage({ kind }: { kind: "rental" | "sale" }) {
 	const pendingOf = (c: Customer) => custStats(c, bookings).pending;
 	const dueRows = sale ? [] : ofKind.filter((c) => pendingOf(c) > 0);
 	const dueTotal = dueRows.reduce((t, c) => t + pendingOf(c), 0);
+	// Sale customers: who joined this month, and what their completed sales add up to.
+	const newThisMonth = sale ? ofKind.filter((c) => c.since.slice(0, 7) === TODAY.slice(0, 7)).length : 0;
+	const salesTotal = useMemo(() => {
+		if (!sale) return 0;
+		const names = new Set(ofKind.map((c) => c.name));
+		return sales.filter((x) => x.status === "completed" && names.has(x.cust)).reduce((t, x) => t + saleTotal(x), 0);
+	}, [sale, ofKind, sales]);
 	const del = () => {
 		if (!picked) return;
 		const used = bookings.some((b) => b.cust === picked.id) || sales.some((s) => s.cust === picked.name);
@@ -68,7 +79,7 @@ export function CustomersKindPage({ kind }: { kind: "rental" | "sale" }) {
 				title="Customers"
 				root
 				refreshOffset={topH}
-				right={<HeaderAction icon="plus" label={sale ? "Add sale customer" : "Add customer"} onPress={() => { setPicked(null); setForm("add"); }} />}
+				right={<><ExportAction path="/customer" name={sale ? "sale-customers" : "customers"} title="Download customers" query={exportQuery({ type: kind, search: q, branch_id: filters.branch, from_date: filters.from, to_date: filters.to, pending_only: !sale && !!filters.pending })} /><HeaderAction icon="plus" label={sale ? "Add sale customer" : "Add customer"} onPress={() => { setPicked(null); setForm("add"); }} /></>}
 				list={{
 					data: rows,
 					joined: true,
@@ -88,7 +99,7 @@ export function CustomersKindPage({ kind }: { kind: "rental" | "sale" }) {
 			>
 				<View style={{ height: Math.max(0, topH - 16) }} />
 				<View style={{ marginBottom: 16 }}>
-					<StatTiles items={sale ? [{ label: "Customers", value: ofKind.length, icon: "users", color: "primary" }, { label: "Showing", value: rows.length, icon: "search", color: "primary" }] : [{ label: "Customers", value: ofKind.length, icon: "users", color: "primary" }, { label: "With dues", value: dueRows.length, icon: "alert", color: "primary" }, { label: "Pending", value: money(dueTotal), icon: "wallet", badge: "₹", color: "primary" }]} />
+					<StatTiles items={sale ? [{ label: "Customers", value: ofKind.length, icon: "users", color: "primary" }, { label: "New this month", value: newThisMonth, icon: "plus", color: "primary" }, { label: "Total sales", value: money(salesTotal), icon: "wallet", badge: "₹", color: "primary" }] : [{ label: "Customers", value: ofKind.length, icon: "users", color: "primary" }, { label: "With dues", value: dueRows.length, icon: "alert", color: "primary" }, { label: "Pending", value: money(dueTotal), icon: "wallet", badge: "₹", color: "primary" }]} />
 				</View>
 			</Screen>
 

@@ -10,7 +10,7 @@ import { useAppDispatch } from "@/store/hooks";
 import type { ColorName } from "@/common/theme/tokens";
 import { markReady } from "../store/bookingThunks";
 import type { Booking } from "../types/booking.types";
-import { balOf, depositActive, lateOf, stepsOf } from "../utils/bookingMath";
+import { altEntries, balOf, depositActive, lateOf, stepsOf } from "../utils/bookingMath";
 
 interface Props {
 	booking: Booking;
@@ -48,7 +48,9 @@ export function NextStepNote({ booking: b }: Props) {
 		else { title = "Waiting for the return"; text = `Expected back on ${dfmt(b.ret)}.`; }
 	} else if (b.status === "booked" && st.pend) {
 		color = "warning"; icon = "alert"; title = "Complete the alterations"; text = `${st.pend} alteration(s) must be completed before the booking can be marked ready to deliver.`;
-		action = sm("View alterations", () => router.push("/alterations"));
+		// Open the garment that still has pending work; if the booking has none to find, fall back to the list.
+		const first = altEntries(b).find((e) => e.alt.status !== "completed");
+		action = sm("View alterations", () => (first ? router.push({ pathname: "/alteration/[id]", params: { id: b.id + ":" + first.it.gid } }) : router.push("/alterations")));
 	} else if (b.status === "booked") {
 		color = "success"; icon = "check"; title = st.adv ? "Advance received" : "Ready to deliver";
 		text = (st.adv ? "Everything is in place. " : "") + "Mark the booking ready to deliver, it then waits in Delivery & return under Pending." + (st.adv ? "" : ` Advance of ${money(st.inv ? st.inv.advance : 0)} is not fully collected yet (optional).`);

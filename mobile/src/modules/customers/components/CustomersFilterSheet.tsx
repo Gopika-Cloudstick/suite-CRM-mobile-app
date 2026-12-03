@@ -38,7 +38,7 @@ export function CustomersFilterSheet({ visible, rental, onClose }: Props) {
 				</Row>
 			}
 		>
-			{scope.isBound ? null : <SelectField label="Branch" value={f.branch} onChange={(v) => set("branch", v)} placeholder="All branches" options={[["", "All branches"], ...branches.map((b) => [b.id, b.name] as [string, string])]} />}
+			{!scope.all ? null : <SelectField label="Branch" value={f.branch} onChange={(v) => set("branch", v)} placeholder="All branches" options={[["", "All branches"], ...branches.map((b) => [b.id, b.name] as [string, string])]} />}
 			<DateField label="Registered from" value={f.from} max={f.to || undefined} onChange={(v) => set("from", v)} />
 			<DateField label="Registered to" value={f.to} min={f.from || undefined} onChange={(v) => set("to", v)} />
 			{rental ? <SwitchRow label="Pending payments only" value={f.pending} onChange={(v) => set("pending", v)} /> : null}

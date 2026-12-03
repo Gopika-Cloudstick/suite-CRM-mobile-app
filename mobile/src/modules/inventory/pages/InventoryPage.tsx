@@ -1,5 +1,9 @@
 import { useMemo, useState } from "react";
-import { ScrollView, View } from "react-native";
+import { categoryIds } from "@/common/api/mappers";
+import { exportQuery } from "@/common/api/exporter";
+import { ExportAction } from "@/common/components/ui/ExportAction";
+import { View } from "react-native";
+import { ScrollView } from "react-native-gesture-handler";
 import { router } from "expo-router";
 
 import { Screen } from "@/common/components/layout/Screen";
@@ -15,7 +19,7 @@ import { Half, Kpi, KpiGrid, ListItem } from "@/common/components/ui/Rows";
 import { FindRow, SearchFilter } from "@/common/components/ui/FindList";
 import { Pill } from "@/common/components/ui/Badge";
 import { Kv } from "@/common/components/ui/Kv";
-import { useAllBookings, useBranch, useCan, useInScope, useScope, useScopedGarments } from "@/common/hooks/useLookups";
+import { useAllBookings, useCan, useInScope, useScope, useScopedGarments } from "@/common/hooks/useLookups";
 import { useTheme } from "@/common/theme/ThemeProvider";
 import { dfmt, dshort, money, plural } from "@/common/utils/format";
 import { STATUS } from "@/common/utils/status";
@@ -34,7 +38,6 @@ export default function InventoryPage() {
 	const { colors } = useTheme();
 	const can = useCan();
 	const scope = useScope();
-	const branch = useBranch();
 	const scoped = useScopedGarments();
 	const inBranch = useInScope();
 	const bookings = useAllBookings();
@@ -44,8 +47,11 @@ export default function InventoryPage() {
 	const allGarments = useAppSelector((s) => s.inventory.garments);
 	const filters = useAppSelector((s) => s.inventory.filters);
 	const branches = useAppSelector((s) => s.branches.branches);
-	const [tab, setTab] = useState("garments");
-	const swipe = useTabSwipe(["garments", "summary", "movements", "usage", "setup"], tab, setTab);
+	// The Setup tab (categories and accessories) is for roles that have Inventory access; a role without it (the sales team) never gets it.
+	const seeSetup = can("Inventory");
+	const [picked, setTab] = useState("garments");
+	const tab = picked === "setup" && !seeSetup ? "garments" : picked;
+	const swipe = useTabSwipe(seeSetup ? ["garments", "summary", "movements", "usage", "setup"] : ["garments", "summary", "movements", "usage"], tab, setTab);
 	const [status, setStatus] = useState("all");
 	const [q, setQ] = useState("");
 	const [mq, setMq] = useState("");
@@ -92,7 +98,7 @@ export default function InventoryPage() {
 	const gfCount = [filters.size, filters.color, filters.cat, filters.branch].filter(Boolean).length;
 
 	const usable = scoped.filter((g) => (removed ? true : g.active && g.status !== "retired") && (!sumBranch || g.branch === sumBranch));
-	const byUse = (dir: 1 | -1) => usable.slice().sort((a, b) => dir * (a.rents - b.rents) || a.bc.localeCompare(b.bc)).slice(0, 10);
+	const byUse = (dir: 1 | -1) => usable.filter((g) => dir === 1 || g.rents > 0).sort((a, b) => dir * (a.rents - b.rents) || a.bc.localeCompare(b.bc)).slice(0, 10);
 	const branchTotals = branches.filter((b) => inBranch(b.id) && (!sumBranch || b.id === sumBranch)).map((b) => {
 		const own = usable.filter((g) => g.branch === b.id);
 		const total = own.reduce((s, g) => s + g.rents, 0);
@@ -104,7 +110,7 @@ export default function InventoryPage() {
 	const accInUse = (a: AccessoryItem) => bookings.some((b) => b.items.some((it) => it.acc.some((id) => allGarments.find((g) => g.id === it.gid)?.acc.some((x) => x.id === id && x.name === a.name && x.price === a.price))));
 
 	const header = (
-		<Segmented value={tab} onChange={setTab} options={[["garments", "Garments"], ["summary", "Stock"], ["movements", "Moves"], ["usage", "Usage"], ["setup", "Setup"]]} />
+		<Segmented value={tab} onChange={setTab} options={[["garments", "Garments"], ["summary", "Stock"], ["movements", "Moves"], ["usage", "Usage"], ...(seeSetup ? [["setup", "Setup"] as [string, string]] : [])]} />
 	);
 
 	const branchChips = scope.all ? (
@@ -150,6 +156,7 @@ export default function InventoryPage() {
 			{tab === "garments" ? (
 				<Screen swipe={swipe}
 					title="Inventory"
+					right={<ExportAction path="/garment" name="inventory" title="Download inventory" query={exportQuery({ search: q.trim(), status: status === "all" ? "" : status, branch_id: filters.branch, category_id: filters.cat ? categoryIds.get(filters.cat) : "", size: filters.size, color: filters.color })} />}
 					fab={mayChange ? { label: "Add stock", onPress: () => setSheet("stock") } : undefined}
 					list={{ data: listRows, keyOf: (g) => g.id, joined: true, render: rowOf, empty: <Empty text="No garments found" /> }}
 				>
@@ -267,10 +274,6 @@ export default function InventoryPage() {
 										) : null}
 									</View>
 								)) : <Empty text="No accessories yet" />}
-							</Card>
-							<Card title="Barcode">
-								<Kv label="Prefix" value={branch.prefix} />
-								<Kv label="Number length" value={(branch.barcodeDigits ?? 4) + " digits"} last />
 							</Card>
 						</>
 					) : null}

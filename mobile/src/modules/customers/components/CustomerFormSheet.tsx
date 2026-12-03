@@ -106,7 +106,7 @@ export function CustomerFormSheet({ visible, customer, sale, onClose }: Props) {
 					<Button label="Save" block onPress={save} />
 				</>
 			} visible={visible} title={customer ? "Edit customer" : sale ? "Add sale customer" : "Add customer"} onClose={onClose}>
-			<SelectField label="Branch" req disabled={scope.isBound} value={branchId} onChange={setBranchId} options={branches.map((b) => [b.id, b.name])} />
+			<SelectField label="Branch" req disabled={!scope.all} value={branchId} onChange={setBranchId} options={branches.map((b) => [b.id, b.name])} />
 			<TextField label="Name" req value={f.name} autoCapitalize="words" onChange={(v) => patch({ name: toTitleCase(v) })} />
 			<TextField label="Phone" req keyboard="phone-pad" maxLength={10} placeholder="10-digit mobile number" value={f.phone} onChange={(v) => patch({ phone: v.replace(/\D/g, "") })} />
 			{sale ? null : (
