@@ -48,7 +48,7 @@ export default function VoucherDetailPage() {
 	return (
 		<>
 			<Screen title={v.no}>
-				<Card title="Payment voucher">
+				<Card collapsible title="Payment voucher">
 					<KvList rows={[["Voucher no", v.no], ["Date", dfmt(v.date)], ["Category", e.cat], ["Expense", e.code]]} />
 				</Card>
 
@@ -68,7 +68,7 @@ export default function VoucherDetailPage() {
 					</View>
 				</Card>
 
-				<Card title="Item">
+				<Card collapsible title="Item">
 					<View style={{ flexDirection: "row", justifyContent: "space-between", gap: 12 }}>
 						<View style={{ flex: 1 }}>
 							<AppText weight="bold">{e.cat}</AppText>
@@ -83,11 +83,11 @@ export default function VoucherDetailPage() {
 					<AppText size="sm" color="muted" style={{ marginTop: 8 }}>Amount in words: <AppText size="sm" weight="bold">{amountInWords(e.amount)}</AppText></AppText>
 				</Card>
 
-				<Card title="Payment details" actions={change ? <Button label="Edit" size="sm" variant="ghost" onPress={() => { setDetails(v.details); setEditing(true); }} /> : undefined}>
+				<Card collapsible title="Payment details" actions={change ? <Button label="Edit" size="sm" variant="ghost" onPress={() => { setDetails(v.details); setEditing(true); }} /> : undefined}>
 					<AppText>{v.details || "-"}</AppText>
 				</Card>
 				<Card title="Remarks"><AppText>{e.notes || "-"}</AppText></Card>
-				<Card title="Supporting bill / receipt">
+				<Card collapsible title="Supporting bill / receipt">
 					<AppText>{v.receipt ?? "No receipt uploaded"}</AppText>
 					{change ? <View style={{ marginTop: 10 }}><Button label={v.receipt ? "Replace receipt" : "Upload receipt"} variant="ghost" size="sm" onPress={pickReceipt} /></View> : null}
 				</Card>

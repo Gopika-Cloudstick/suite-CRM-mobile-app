@@ -1,4 +1,5 @@
 import { useEffect } from "react";
+import { yieldToTable } from "@/common/utils/tableTouch";
 import { usePanGesture } from "react-native-gesture-handler";
 import { useSharedValue } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
@@ -24,6 +25,7 @@ export function useTabSwipe(keys: string[], value: string, onChange: (key: strin
 	const gesture = usePanGesture({
 		activeOffsetX: [-14, 14],
 		failOffsetY: [-12, 12],
+		onTouchesMove: yieldToTable,
 		onDeactivate: (e) => {
 			"worklet";
 			const i = cur.get();

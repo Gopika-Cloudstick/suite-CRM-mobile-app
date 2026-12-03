@@ -1,5 +1,4 @@
 import { refreshLists } from "@/common/api/sync";
-import { saleCategoryActiveOnServer, saleCategoryDeleteOnServer } from "@/common/api/writes";
 import { saleCatIds } from "@/common/api/mappers";
 import { exportQuery } from "@/common/api/exporter";
 import { ExportAction } from "@/common/components/ui/ExportAction";
@@ -11,22 +10,17 @@ import { Screen } from "@/common/components/layout/Screen";
 import { useTabSwipe } from "@/common/hooks/useTabSwipe";
 import { AppText } from "@/common/components/ui/AppText";
 import { Badge, Pill } from "@/common/components/ui/Badge";
-import { Button } from "@/common/components/ui/Button";
-import { Card } from "@/common/components/ui/Card";
 import { ChipRow, Segmented, ToggleChip } from "@/common/components/ui/Chips";
 import { Empty } from "@/common/components/ui/Empty";
-import { ConfirmSheet } from "@/common/components/ui/ReasonSheet";
 import { Half, Kpi, KpiGrid, ListItem } from "@/common/components/ui/Rows";
 import { SearchFilter } from "@/common/components/ui/FindList";
 import { useCan, useInScope, useScope } from "@/common/hooks/useLookups";
 import { useTheme } from "@/common/theme/ThemeProvider";
 import { dfmt, money, plural } from "@/common/utils/format";
-import { toast } from "@/common/utils/toast";
 import { GarmentThumb } from "@/modules/inventory/components/GarmentVisuals";
 import { useAppSelector } from "@/store/hooks";
 import { ProductFormSheet } from "../components/ProductFormSheet";
-import { blankSaleFilters, SaleCategorySheet, SaleFiltersSheet, type SaleFilters } from "../components/SaleSheets";
-import type { SaleCategory } from "../types/sale.types";
+import { blankSaleFilters, SaleFiltersSheet, type SaleFilters } from "../components/SaleSheets";
 import { payLabel, productMatches, saleCategories, saleTotal } from "../utils/saleMath";
 
 export default function SalesPage() {
@@ -40,19 +34,16 @@ export default function SalesPage() {
 	const allProducts = useAppSelector((s) => s.sales.products);
 	const categories = useAppSelector((s) => s.sales.categories);
 	const branches = useAppSelector((s) => s.branches.branches);
-	// Categories are shop-wide master data that belong to Inventory: a role without Inventory access (the sales team) has no Categories page.
-	const seeCategories = can("Inventory");
-	const [picked, setTab] = useState("sales");
-	const tab = picked === "categories" && !seeCategories ? "sales" : picked;
-	const swipe = useTabSwipe(seeCategories ? ["sales", "products", "categories"] : ["sales", "products"], tab, setTab);
+	// Like the website, the Sales page has two tabs only: Sales and Products. There is no Categories page here for anyone (sale categories
+	// are added from the product form, for roles that may manage categories), so it can never be reached by the sales team.
+	const [tab, setTab] = useState("sales");
+	const swipe = useTabSwipe(["sales", "products"], tab, setTab);
 	const [q, setQ] = useState("");
 	const [inStock, setInStock] = useState(false);
 	const [cat, setCat] = useState("");
 	const [branchSel, setBranchSel] = useState("");
 	const [sf, setSf] = useState<SaleFilters>(blankSaleFilters);
-	const [sheet, setSheet] = useState<"" | "product" | "filter" | "category">("");
-	const [editCat, setEditCat] = useState<SaleCategory | null>(null);
-	const [delCat, setDelCat] = useState<SaleCategory | null>(null);
+	const [sheet, setSheet] = useState<"" | "product" | "filter">("");
 	const mayChange = can("Sales", "change");
 	const close = () => setSheet("");
 
@@ -82,7 +73,7 @@ export default function SalesPage() {
 	const productRows = base.filter((p) => !cat || p.cat === cat);
 	const catNames = [...new Set([...categories.filter((c) => c.active).map((c) => c.name), ...base.map((p) => p.cat)])].sort((a, b) => a.localeCompare(b));
 
-	const tabs = <Segmented value={tab} onChange={setTab} options={seeCategories ? [["sales", "Sales"], ["products", "Products"], ["categories", "Categories"]] : [["sales", "Sales"], ["products", "Products"]]} />;
+	const tabs = <Segmented value={tab} onChange={setTab} options={[["sales", "Sales"], ["products", "Products"]]} />;
 	const search = tab === "sales"
 		? <SearchFilter value={q} onChange={setQ} placeholder="Sale no., name or phone" onFilter={() => setSheet("filter")} active={sfCount > 0} />
 		: <SearchFilter value={q} onChange={setQ} placeholder="Name, SKU or brand" />;
@@ -157,39 +148,9 @@ export default function SalesPage() {
 					</View>
 					<View style={{ marginBottom: 8 }}><ToggleChip label="In stock only" on={inStock} onPress={() => setInStock((v) => !v)} /></View>
 				</Screen>
-			) : (
-				<Screen swipe={swipe} title="Sales">
-					{header}
-					<Card title="Categories" actions={mayChange ? <Button label="Add category" icon="plus" size="sm" variant="ghost" onPress={() => { setEditCat(null); setSheet("category"); }} /> : undefined}>
-						{categories.length ? categories.map((c, i) => {
-							const used = allProducts.filter((p) => p.cat === c.name).length;
-							return (
-								<View key={c.name} style={{ paddingVertical: 10, borderBottomWidth: i === categories.length - 1 ? 0 : 1, borderBottomColor: colors.border, gap: 8 }}>
-									<View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
-										<GarmentThumb image={c.image} hex={colors.muted} size={40} />
-										<View style={{ flex: 1 }}>
-											<AppText weight="bold">{c.name}</AppText>
-											<AppText size="sm" color="muted">{plural(used, "product")} · Sale</AppText>
-										</View>
-										{c.active ? null : <Pill label="Inactive" color="statusRetired" />}
-									</View>
-									{mayChange ? (
-										<View style={{ flexDirection: "row", gap: 8 }}>
-											<Button label={c.active ? "Deactivate" : "Activate"} size="sm" variant="ghost" flex={1} onPress={() => void saleCategoryActiveOnServer(c.name, !c.active)} />
-											<Button label="Edit" size="sm" variant="ghost" flex={1} onPress={() => { setEditCat(c); setSheet("category"); }} />
-											<Button label="Delete" size="sm" variant="danger" flex={1} onPress={() => (used ? toast("This category is used by products, deactivate it instead") : setDelCat(c))} />
-										</View>
-									) : null}
-								</View>
-							);
-						}) : <Empty text="No categories yet" />}
-					</Card>
-				</Screen>
-			)}
+			) : null}
 			<SaleFiltersSheet visible={sheet === "filter"} onClose={close} value={sf} onApply={setSf} />
 			<ProductFormSheet visible={sheet === "product"} onClose={close} />
-			<SaleCategorySheet visible={sheet === "category"} category={editCat} onClose={close} />
-			<ConfirmSheet visible={!!delCat} title="Delete category" text={`Delete the category ${delCat?.name ?? ""}? This cannot be undone.`} label="Delete" onClose={() => setDelCat(null)} onConfirm={() => { if (delCat) void saleCategoryDeleteOnServer(delCat.name); setDelCat(null); }} />
 		</>
 	);
 }

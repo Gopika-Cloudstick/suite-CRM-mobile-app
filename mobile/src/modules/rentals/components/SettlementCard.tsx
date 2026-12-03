@@ -64,7 +64,7 @@ export function SettlementCard({ booking: b }: { booking: Booking }) {
 
 	return (
 		<>
-			<Card title="Deposit settlement">
+			<Card collapsible title="Deposit settlement">
 				<Stack>
 					<SettlementRows s={s} />
 					{s.status === "settled" ? (
@@ -82,7 +82,7 @@ export function SettlementCard({ booking: b }: { booking: Booking }) {
 					{!open && s.status !== "settled" ? <AppText size="sm" color="muted">{closedText(b, s)}</AppText> : null}
 				</Stack>
 			</Card>
-			<Card title="How settlement works">
+			<Card collapsible title="How settlement works">
 				<Stack gap={6}>
 					<AppText size="sm" color="muted">• The late fee is recovered from the security deposit first, then any damage cost.</AppText>
 					<AppText size="sm" color="muted">• Whatever is left of the deposit is refunded to the customer.</AppText>

@@ -14,13 +14,14 @@ export const activeItems = (b: Booking) => b.items.filter((i) => i.status !== "r
  * Settings AND the branch collects it, and it is the branch's own percentage (there is no fallback to the general one).
  * 0 means no deposit is asked for on new bookings.
  */
-export const depositPctOf = (branch: Branch | undefined, cfg: AppSettings) => (cfg.deposit && branch?.deposit ? Number(branch.depositPct) || 0 : 0);
+// Each branch decides this for itself: switching it on or off in one branch never changes another.
+export const depositPctOf = (branch: Branch | undefined, _cfg?: AppSettings) => (branch?.deposit ? Number(branch.depositPct) || 0 : 0);
 
 /**
- * Whether a booking's deposit is relevant. With the deposit switched on, every booking that has one. Switched off, only a booking
+ * Whether a booking's deposit is relevant. With its own branch's deposit switched on, every booking that has one. Switched off, only a booking
  * that already holds money: that has to be settled or refunded however the setting is now.
  */
-export const depositActive = (b: Booking, cfg: AppSettings) => !!b.deposit && (cfg.deposit || b.deposit.collected > 0);
+export const depositActive = (b: Booking, branches: Branch[]) => !!b.deposit && (!!branches.find((x) => x.id === b.branch)?.deposit || b.deposit.collected > 0);
 
 // A booking holds its garments from the day it is made until they come back.
 export const HOLDING = ["booked", "ready_to_deliver", "delivered"];

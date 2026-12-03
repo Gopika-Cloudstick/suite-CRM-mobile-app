@@ -1,5 +1,4 @@
 import { transfersCreateOnServer } from "@/common/api/writes";
-import { productMatches } from "@/modules/sales/utils/saleMath";
 import { useState } from "react";
 import { View } from "react-native";
 
@@ -25,6 +24,19 @@ interface Props {
 }
 
 const MOVABLE = ["available", "booked", "ready_to_deliver"];
+
+interface Item { id: string; title: string; code: string; branch: string; max: number; sub: string; fields: string[] }
+
+const squash = (v: string) => String(v ?? "").toLowerCase().replace(/[\s\-_/]+/g, "");
+// Whether the text is found in any of the fields, ignoring case, spaces and dashes; several words must each be found somewhere.
+const matches = (fields: string[], text: string) => {
+	const t = text.trim().toLowerCase();
+	if (!t) return true;
+	const flat = squash(t);
+	if (fields.some((f) => squash(f).includes(flat))) return true;
+	const words = t.split(/\s+/).filter(Boolean);
+	return words.length > 1 && words.every((w) => fields.some((f) => String(f ?? "").toLowerCase().includes(w)));
+};
 
 // Garments or products to send to another branch, the way the website does it: pick as many as are needed (search, scan, or tick
 // from the list), the same source for all of them, and one destination, type, date and note for the whole transfer.
@@ -52,34 +64,45 @@ export function TransferFormSheet({ visible, kind, onClose }: Props) {
 	const src = scope.all ? from : branch.id;
 	const isGarment = kind === "garment";
 	const busy = new Set(transfers.filter((t) => t.status === "active" || t.status === "scheduled").map((t) => t.garment ?? t.code));
-	const query = q.trim().toLowerCase();
+	const branchName = (id: string) => branches.find((x) => x.id === id)?.name ?? "";
 
-	// What can be chosen: garments at the source branch that are in stock or booked (not out with a customer, not already moving).
-	const garmentRows = garments.filter((g) => g.branch === src && MOVABLE.includes(g.status) && !busy.has(g.id) && !busy.has(g.bc) && (g.name + " " + g.bc + " " + g.id + " " + g.brand).toLowerCase().includes(query));
-	const productRows = products.filter((p) => p.stock > 0 && productMatches(p, query));
-	const rows = (isGarment ? garmentRows : productRows).map((x) => ({ id: x.id, title: x.name, sub: isGarment ? `${(x as (typeof garmentRows)[number]).bc} · ${(x as (typeof garmentRows)[number]).size} · ${(x as (typeof garmentRows)[number]).color}` : `${(x as (typeof productRows)[number]).sku} · ${(x as (typeof productRows)[number]).stock} in stock`, max: isGarment ? 1 : (x as (typeof productRows)[number]).stock }));
+	// Everything that can be chosen. With a source branch it is that branch's stock; before one is chosen (all-branches view) it is
+	// every branch's, and picking one sets the source. Garments: in stock or booked, not out with a customer, not already moving.
+	// Products: active and in stock.
+	const pool: Item[] = isGarment
+		? garments.filter((g) => g.active !== false && MOVABLE.includes(g.status) && !busy.has(g.id) && !busy.has(g.bc) && (!src || g.branch === src)).map((g) => ({ id: g.id, title: g.name, code: g.bc ?? "", branch: g.branch, max: 1, sub: [g.bc, g.size, g.color, src ? "" : branchName(g.branch)].filter(Boolean).join(" · "), fields: [g.name, g.bc ?? "", g.id, g.brand, g.size, g.color, g.cat] }))
+		: products.filter((p) => p.active !== false && p.stock > 0 && (!src || p.branch === src)).map((p) => ({ id: p.id, title: p.name, code: p.sku, branch: p.branch, max: p.stock, sub: [p.sku, p.stock + " in stock", src ? "" : branchName(p.branch)].filter(Boolean).join(" · "), fields: [p.name, p.sku, p.id, p.brand, p.size, p.color, p.cat] }));
+	const rows = pool.filter((r) => matches(r.fields, q));
 	const shown = rows.slice(0, 60);
+	const suggest = scan.trim() ? pool.filter((r) => matches(r.fields, scan)).slice(0, 6) : [];
 
 	const toggle = (id: string) => {
 		if (!picked.includes(id) && picked.length >= MAX_TRANSFER_ITEMS) return toast("A transfer can hold at most " + MAX_TRANSFER_ITEMS);
 		setPicked((cur) => (cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id]));
 		if (!isGarment) setQty((cur) => ({ ...cur, [id]: cur[id] ?? "1" }));
 	};
+	// Choosing from the list: the first item picked in the all-branches view fixes the source branch.
+	const choose = (r: Item) => {
+		if (scope.all && !from) { setFrom(r.branch); setTo((t) => (t === r.branch ? "" : t)); }
+		toggle(r.id);
+	};
 	const selectAll = () => {
 		const ids = shown.map((r) => r.id);
 		const all = ids.every((id) => picked.includes(id));
 		setPicked(all ? picked.filter((id) => !ids.includes(id)) : [...new Set([...picked, ...ids])].slice(0, MAX_TRANSFER_ITEMS));
+		if (!isGarment && !all) setQty((cur) => ({ ...cur, ...Object.fromEntries(ids.map((id) => [id, cur[id] ?? "1"])) }));
 	};
+	// Typed or scanned code: the exact barcode / SKU / ID, or the only item the text matches.
 	const addByCode = (code: string) => {
-		const c = code.trim().toUpperCase();
+		const c = squash(code);
 		if (!c) return;
-		if (!src) return toast("Choose the source branch first");
-		const hit = isGarment ? garments.find((g) => g.bc === c && g.branch === src && MOVABLE.includes(g.status) && !busy.has(g.id) && !busy.has(g.bc)) : products.find((p) => p.sku.toUpperCase() === c && p.stock > 0);
-		if (!hit) return toast(isGarment ? "No garment with that barcode can be transferred from this branch" : "No product with that SKU is in stock");
+		const found = pool.filter((r) => squash(r.code) === c || squash(r.id) === c);
+		const hit = found[0] ?? (suggest.length === 1 ? suggest[0] : undefined);
+		if (!hit) return toast(suggest.length > 1 ? "Several match: pick one from the list below" : isGarment ? "No garment with that barcode or ID can be transferred" : "No product with that SKU or ID is in stock");
 		if (picked.includes(hit.id)) return toast("Already in the list");
-		toggle(hit.id);
+		choose(hit);
 		setScan("");
-		toast(hit.name + " added");
+		toast(hit.title + " added");
 	};
 
 	const save = () => {
@@ -102,20 +125,23 @@ export function TransferFormSheet({ visible, kind, onClose }: Props) {
 				<SelectField label="Destination branch" req value={to} onChange={setTo} options={branches.filter((b) => b.id !== src).map((b) => [b.id, b.name])} placeholder="Choose branch" />
 
 				<Row>
-					<View style={{ flex: 1 }}><TextField label={isGarment ? "Scan a barcode" : "Scan a SKU"} value={scan} onChange={setScan} autoCapitalize="characters" placeholder="Type it, then press done" onSubmit={() => addByCode(scan)} /></View>
+					<View style={{ flex: 1 }}><TextField label={isGarment ? "Search or scan a barcode" : "Search or scan a Product ID / SKU"} value={scan} onChange={setScan} autoCapitalize="characters" placeholder={isGarment ? "Barcode, ID or name" : "Product ID, SKU or name"} onSubmit={() => addByCode(scan)} /></View>
 					<View style={{ paddingTop: 22 }}><Button icon="scan" square accessibilityLabel="Scan with camera" onPress={() => setCamera(true)} /></View>
 				</Row>
+				{suggest.length ? (
+					<View style={{ gap: 8 }}>
+						{suggest.map((r) => <PickRow key={r.id} title={r.title} subtitle={r.sub} on={picked.includes(r.id)} onPress={() => { choose(r); setScan(""); }} />)}
+					</View>
+				) : scan.trim() ? <AppText size="sm" color="muted">{isGarment ? "No available garment matches that." : "No product in stock matches that."}</AppText> : null}
 				<Button label={listOpen ? (isGarment ? "Hide Garment List" : "Hide Product List") : "Select Multiple Products"} variant="ghost" block onPress={() => setListOpen((v) => !v)} />
 				{listOpen ? <SearchBox flat value={q} onChangeText={setQ} placeholder={isGarment ? "Search name, barcode or brand" : "Search name or SKU"} /> : null}
-				{!listOpen ? null : !src && isGarment ? (
-					<AppText size="sm" color="muted">Choose the source branch first to see its garments.</AppText>
-				) : (
+				{!listOpen ? null : (
 					<View style={{ gap: 8 }}>
 						<Row between>
 							<AppText size="sm" weight="bold" color="muted">{shown.length ? `Select all (${shown.length})` : isGarment ? "No available garments found" : "No products in stock found"}</AppText>
-							{shown.length ? <Button label={shown.every((r) => picked.includes(r.id)) ? "Clear shown" : "Select shown"} size="sm" variant="ghost" onPress={selectAll} /> : null}
+							{shown.length && src ? <Button label={shown.every((r) => picked.includes(r.id)) ? "Clear shown" : "Select shown"} size="sm" variant="ghost" onPress={selectAll} /> : null}
 						</Row>
-						{shown.map((r) => <PickRow key={r.id} title={r.title} subtitle={r.sub} on={picked.includes(r.id)} onPress={() => toggle(r.id)} />)}
+						{shown.map((r) => <PickRow key={r.id} title={r.title} subtitle={r.sub} on={picked.includes(r.id)} onPress={() => choose(r)} />)}
 						{rows.length > shown.length ? <AppText size="sm" color="muted">Showing the first {shown.length} of {rows.length}. Search to narrow the list.</AppText> : null}
 					</View>
 				)}
@@ -127,7 +153,7 @@ export function TransferFormSheet({ visible, kind, onClose }: Props) {
 							{picked.length > 1 ? <Button label="Clear all" size="sm" variant="ghost" onPress={() => setPicked([])} /> : null}
 						</Row>
 						{picked.map((id) => {
-							const r = rows.find((x) => x.id === id) ?? { id, title: (isGarment ? garments.find((g) => g.id === id)?.name : products.find((p) => p.id === id)?.name) ?? "", sub: "", max: isGarment ? 1 : products.find((p) => p.id === id)?.stock ?? 1 };
+							const r = pool.find((x) => x.id === id) ?? { id, title: (isGarment ? garments.find((g) => g.id === id)?.name : products.find((p) => p.id === id)?.name) ?? "", sub: "", max: isGarment ? 1 : products.find((p) => p.id === id)?.stock ?? 1 };
 							const sub = r.sub || (isGarment ? garments.find((g) => g.id === id)?.bc : products.find((p) => p.id === id)?.sku) || "";
 							return (
 								<Row key={id}>

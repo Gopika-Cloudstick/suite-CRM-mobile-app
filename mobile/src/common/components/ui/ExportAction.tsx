@@ -29,7 +29,8 @@ export function ExportAction({ path, query, name, title }: Props) {
 	const run = async (format: ExportFormat) => {
 		setBusy(format);
 		try {
-			await downloadExport(path, parse(query), format, name);
+			const how = await downloadExport(path, parse(query), format, name);
+			if (how === "saved") toast(`${format === "pdf" ? "PDF" : "Excel file"} saved to your device`);
 			setOpen(false);
 		} catch (e) {
 			toast(e instanceof Error ? e.message : "Download failed");

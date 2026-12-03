@@ -147,7 +147,7 @@ function StaffFilterSheet({ visible, value, showBranch, onClose, onApply }: { vi
 			}
 		>
 			{showBranch ? <SelectField label="Branch" value={f.branch} onChange={(v) => setF((p) => ({ ...p, branch: v }))} placeholder="All branches" options={[["", "All branches"], ...branches.map((b) => [b.id, b.name] as [string, string])]} /> : null}
-			<SelectField label="Role" value={f.type} onChange={(v) => setF((p) => ({ ...p, type: v }))} placeholder="All types" options={[["", "All types"], ...STAFF_TYPES]} />
+			<SelectField label="Role" value={f.type} onChange={(v) => setF((p) => ({ ...p, type: v }))} placeholder="All types" options={STAFF_TYPES} />
 		</Sheet>
 	);
 }

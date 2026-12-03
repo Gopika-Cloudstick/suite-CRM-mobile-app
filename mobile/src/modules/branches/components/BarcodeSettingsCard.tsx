@@ -34,7 +34,7 @@ export function BarcodeSettingsCard({ branch: b }: { branch: Branch }) {
 	};
 
 	return (
-		<Card title="Barcode settings">
+		<Card collapsible title="Barcode settings">
 			<Stack>
 				<TextField label="Barcode prefix" value={prefix} onChange={(v) => { setPrefix(v.toUpperCase()); setErr(""); }} placeholder={b.code} maxLength={10} autoCapitalize="characters" disabled={!mayChange} error={err} hint={`2 to 10 letters or digits. Empty uses the branch code (${b.code}).`} />
 				<SelectField label="Number length" value={digits} onChange={setDigits} disabled={!mayChange} options={BARCODE_DIGITS.map((n) => [String(n), n + " digits"] as [string, string])} />

@@ -13,14 +13,16 @@ interface BannerProps {
 	title: string;
 	text: string;
 	action?: ReactNode;
+	/** No space below, for a screen whose next card already spaces itself. */
+	flush?: boolean;
 }
 
-export function Banner({ color, title, text, action }: BannerProps) {
+export function Banner({ color, title, text, action, flush }: BannerProps) {
 	const { colors } = useTheme();
 	return (
-		<View style={{ borderRadius: radius.lg, padding: spacing.s4, paddingVertical: spacing.s3, borderWidth: 1, borderColor: colors[color] + "66", backgroundColor: colors[color] + "17", marginBottom: spacing.s4 }}>
+		<View style={{ borderRadius: radius.lg, padding: spacing.s4, paddingVertical: spacing.s4, borderWidth: 1, borderColor: colors[color] + "66", backgroundColor: colors[color] + "17", marginBottom: flush ? 0 : spacing.s4 }}>
 			<AppText weight="bold" style={{ color: colors[color] }}>{title}</AppText>
-			<AppText size="sm" style={{ marginTop: 2 }}>{text}</AppText>
+			<AppText size="sm" style={{ marginTop: spacing.s2, lineHeight: 20 }}>{text}</AppText>
 			{action}
 		</View>
 	);

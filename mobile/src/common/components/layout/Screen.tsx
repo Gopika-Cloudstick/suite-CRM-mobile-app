@@ -14,6 +14,7 @@ import { JoinedItem } from "@/common/components/ui/FindList";
 import { Toast } from "@/common/components/ui/Toast";
 import { tabBarHidden, useTabBarScroll } from "@/common/hooks/useTabBarScroll";
 import { registerRootHeader, setHeader } from "@/common/utils/header";
+import { SwipeGestureContext } from "@/common/utils/swipeContext";
 import { useKeyboardOpen, useKeyboardReveal, type ViewRef } from "@/common/hooks/useKeyboardReveal";
 import { useTheme } from "@/common/theme/ThemeProvider";
 import { sizes, spacing } from "@/common/theme/tokens";
@@ -197,11 +198,13 @@ function HeaderPublisher({ title, root, right }: { title: string; root: boolean;
 function SwipeBody({ swipe, top, children }: { swipe?: SwipeSpec; top?: ReactNode; children: ReactNode }) {
 	if (!swipe) return <>{top}{children}</>;
 	return (
-		<GestureDetector gesture={swipe.gesture}>
-			<View style={{ flex: 1 }}>
-				{top}
-				{children}
-			</View>
-		</GestureDetector>
+		<SwipeGestureContext.Provider value={swipe.gesture}>
+			<GestureDetector gesture={swipe.gesture}>
+				<View style={{ flex: 1 }}>
+					{top}
+					{children}
+				</View>
+			</GestureDetector>
+		</SwipeGestureContext.Provider>
 	);
 }

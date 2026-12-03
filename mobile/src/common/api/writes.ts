@@ -124,7 +124,7 @@ export const paymentOnServer = (no: string, amount: number, mode: string, refere
 		await api.post(`/invoice/${id}/payment`, { payments: [{ amount, mode, bank_name: bank, reference }] });
 	});
 
-export const deliverOnServer = (no: string, deposit: number | null, via?: { mode: string; ref: string; bank: string }) =>
+export const deliverOnServer = (no: string, deposit: number | null, via?: { mode: string; ref: string; bank: string }, handover?: { kind: "pickup" | "return"; name: string; phone: string; self: boolean; idOk: boolean; notes: string }) =>
 	writeThrough(async () => {
 		const b = store.getState().bookings.bookings.find((x) => x.id === no);
 		if (!b) return;
@@ -134,6 +134,8 @@ export const deliverOnServer = (no: string, deposit: number | null, via?: { mode
 			const g = garments.find((x) => x.id === it.gid);
 			if (g) await api.post(`/booking/${bid(no)}/scan-deliver`, { barcode: g.bc, accessory_ids: it.acc.map(numId) });
 		}
+		// The pickup handover is recorded after the garments are delivered, in the same run, so the two never race.
+		if (handover) await api.post(`/booking/${bid(no)}/handover`, { kind: handover.kind, person_name: handover.name, person_phone: handover.phone, is_customer: handover.self, id_verified: handover.idOk, notes: handover.notes });
 	}, `${no} delivered`);
 
 export const returnOnServer = (no: string, gid: string, date: string, damage: { desc: string; missing: string; repair: number; replace: number; missingIds?: string[] } | null, garmentOk: boolean) =>
@@ -597,7 +599,7 @@ export async function loadRolePermissions(roleId: string): Promise<void> {
 	} catch { /* the switches already shown stay */ }
 }
 const sendPerms = async (roleId: string, ids: number[], value: boolean) => {
-	if (!ids.length) throw new Error("This permission is not available for this role on the server.");
+	if (!ids.length) throw new Error("The server has no permission for this switch. Check the Roles & Permissions list on the server.");
 	await api.patch(`/permissions/${roleId}`, ids.map((id) => ({ permission_id: id, permission: value })));
 };
 // After a save, the role is read back: if the server really holds these permissions in the new state the screen is refreshed from it;
@@ -619,7 +621,15 @@ const permissionIdsFor = async (roleId: string, find: () => number[]): Promise<n
 	const r = (await api.get<any>("/permissions", { role_id: roleId })) as any;
 	const { perms, special } = mapRolePermissions(roleId, r?.data ?? {});
 	store.dispatch(rolePermsRestored({ role: roleId, perms: perms[roleId], special: special[roleId] }));
-	return find();
+	const own = find();
+	if (own.length) return own;
+	// This role's list does not carry it (for example a role that was just created): learn the ids from the other roles, which share them.
+	for (const other of store.getState().staff.roles.filter((x) => x.id !== roleId)) {
+		try { mapRolePermissions(other.id, ((await api.get<any>("/permissions", { role_id: other.id })) as any)?.data ?? {}); } catch { continue; }
+		const found = find();
+		if (found.length) return found;
+	}
+	return [];
 };
 // A role's switches as they are now, so a refused change can put them back exactly.
 const snapshotPerms = (roleId: string) => {
@@ -706,10 +716,12 @@ export const yearLockOnServer = async (id: string, locked: boolean, reason?: str
 // ---- Settings and profile ----
 export const settingsSaveOnServer = (c: AppSettings) =>
 	runAndSync(async () => {
+		// Security deposit is a per-branch setting (Branches > edit). The shop-wide settings call must never carry it, or the server applies it to every branch.
+		const { deposit_enabled: _de, deposit_percent: _dp, ...rest } = getRawSettings();
 		const body: Record<string, string> = {
-			...getRawSettings(),
+			...rest,
 			company_name: c.company, tax_percent: String(c.tax), advance_percent: String(c.advance), enforce_advance: String(c.enforceAdvance),
-			deposit_enabled: String(c.deposit), deposit_percent: String(c.depositPct), late_fee_type: c.lateFeeType, late_fee_daily_amount: String(c.lateFee),
+			late_fee_type: c.lateFeeType, late_fee_daily_amount: String(c.lateFee),
 			late_fee_grace_days: String(c.lateGraceDays), late_fee_cap: String(c.lateCap), late_fee_slabs: JSON.stringify(c.lateSlabs.map((s) => ({ from_day: s.from, to_day: s.to, amount: s.amount }))),
 			max_discount_percent: String(c.maxDiscountPct), buffer_days: String(c.bufferDays), bulk_threshold: String(c.bulkThreshold), bulk_assign_rule: c.bulkRule,
 			bulk_assign_staff_type: c.bulkStaffType, reminder_pickup_days_before: String(c.pickupReminderDays), reminder_return_days_before: String(c.returnReminderDays),

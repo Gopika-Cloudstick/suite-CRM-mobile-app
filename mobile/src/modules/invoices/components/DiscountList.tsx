@@ -1,13 +1,13 @@
 import { discountApproveOnServer, discountRejectOnServer } from "@/common/api/writes";
-import { useState } from "react";
+import { useCallback, useState } from "react";
 import { Pressable, View } from "react-native";
-import { router } from "expo-router";
+import { router, useFocusEffect } from "expo-router";
+import { refreshLists } from "@/common/api/sync";
 
 import { AppText } from "@/common/components/ui/AppText";
 import { Badge } from "@/common/components/ui/Badge";
 import { Button } from "@/common/components/ui/Button";
 import { Card } from "@/common/components/ui/Card";
-import { ChipRow } from "@/common/components/ui/Chips";
 import { Empty } from "@/common/components/ui/Empty";
 import { DateField, SelectField, TextField } from "@/common/components/ui/Fields";
 import { ReasonSheet } from "@/common/components/ui/ReasonSheet";
@@ -30,14 +30,16 @@ const reasonLabel = (key: string) => DISCOUNT_REASONS.find((r) => r[0] === key)?
 const stamp = (s: string) => dfmt(s.slice(0, 10)) + (s.length > 10 ? " " + s.slice(11) : "");
 
 interface Filters {
+	status: string;
 	staff: string;
 	from: string;
 	to: string;
 }
 
-const blank: Filters = { staff: "", from: "", to: "" };
+// Pending requests are what a manager needs first, so that is the starting status.
+const blank: Filters = { status: "pending", staff: "", from: "", to: "" };
 
-function FiltersSheet({ visible, onClose, value, onApply }: { visible: boolean; onClose: () => void; value: Filters; onApply: (f: Filters) => void }) {
+function FiltersSheet({ visible, onClose, value, onApply, counts }: { visible: boolean; onClose: () => void; value: Filters; onApply: (f: Filters) => void; counts: Record<string, number> }) {
 	const staff = useAppSelector((s) => s.staff.staff);
 	const requests = useAppSelector((s) => s.discounts.requests);
 	const [f, setF] = useState(value);
@@ -55,7 +57,8 @@ function FiltersSheet({ visible, onClose, value, onApply }: { visible: boolean; 
 				</Row>
 			}
 		>
-			<SelectField label="Staff" value={f.staff} onChange={(v) => setF({ ...f, staff: v })} options={names.map((n) => [n, n])} placeholder="All staff" />
+			<SelectField label="Status" value={f.status} onChange={(v) => setF({ ...f, status: v || "all" })} options={(["all", "pending", "approved", "rejected"] as const).map((s) => [s, s[0].toUpperCase() + s.slice(1) + " (" + (counts[s] ?? 0) + ")"] as [string, string])} />
+				<SelectField label="Staff" value={f.staff} onChange={(v) => setF({ ...f, staff: v })} options={names.map((n) => [n, n])} placeholder="All staff" />
 			<DateField label="From" max={f.to || undefined} value={f.from} onChange={(v) => setF({ ...f, from: v })} />
 			<DateField label="To" min={f.from || undefined} value={f.to} onChange={(v) => setF({ ...f, to: v })} />
 		</Sheet>
@@ -69,7 +72,6 @@ export function DiscountList() {
 	const tax = useAppSelector((s) => s.settings.tax);
 	const maxPct = useAppSelector((s) => s.settings.maxDiscountPct);
 	const { canApprove, user } = useDiscountRights();
-	const [tab, setTab] = useState("pending");
 	const [q, setQ] = useState("");
 	const [f, setF] = useState<Filters>(blank);
 	const [filter, setFilter] = useState(false);
@@ -77,14 +79,17 @@ export function DiscountList() {
 	const [note, setNote] = useState("");
 	useOnOpen(!!act, () => { setNote(""); });
 	const inBranch = useInScope();
+	// Read again from the server whenever this list comes into view, so the pending count is the website's, not a stale copy.
+	useFocusEffect(useCallback(() => { void refreshLists(["discounts"]); }, []));
 
 	// A request belongs to the branch of the invoice it is for.
 	const mine = requests.filter((d) => inBranch(bookings.find((x) => x.invoice?.no === d.invoice)?.branch));
 	const needle = q.trim().toLowerCase();
 	const base = mine.filter((d) => (!needle || (d.invoice + " " + d.cust).toLowerCase().includes(needle)) && (!f.staff || d.by === f.staff) && (!f.from || askedOn(d) >= f.from) && (!f.to || askedOn(d) <= f.to));
-	const rows = base.filter((d) => tab === "all" || d.status === tab).slice().sort((a, b) => b.at.localeCompare(a.at));
+	const rows = base.filter((d) => f.status === "all" || d.status === f.status).slice().sort((a, b) => b.at.localeCompare(a.at));
 	const count = (s: string) => base.filter((d) => s === "all" || d.status === s).length;
-	const fCount = Object.values(f).filter(Boolean).length;
+	const counts = { all: count("all"), pending: count("pending"), approved: count("approved"), rejected: count("rejected") };
+	const fCount = (Object.keys(f) as (keyof Filters)[]).filter((k) => f[k] !== blank[k]).length;
 
 	// Deciding is for a manager or admin, never on one's own request.
 	const start = (d: DiscountRequest, kind: "approve" | "reject") => {
@@ -116,7 +121,6 @@ export function DiscountList() {
 	return (
 		<>
 			<SearchFilter value={q} onChange={setQ} placeholder="Invoice or customer" onFilter={() => setFilter(true)} active={fCount > 0} />
-			<ChipRow bleed={false} value={tab} onChange={setTab} options={[["all", "All", count("all")], ["pending", "Pending", count("pending")], ["approved", "Approved", count("approved")], ["rejected", "Rejected", count("rejected")]]} />
 			<Stack>
 				{rows.length ? rows.map((d) => (
 					<Card key={d.id} style={{ marginTop: 0, gap: 8 }}>
@@ -155,7 +159,7 @@ export function DiscountList() {
 					</Card>
 				)) : <Empty text="No discounts found" />}
 			</Stack>
-			<FiltersSheet visible={filter} onClose={() => setFilter(false)} value={f} onApply={setF} />
+			<FiltersSheet visible={filter} onClose={() => setFilter(false)} value={f} onApply={setF} counts={counts} />
 			<Sheet footer={<Button label="Approve and apply" block onPress={approve} />} visible={act?.kind === "approve"} title="Approve discount" onClose={() => setAct(null)}>
 				<AppText color="muted">{act ? `${act.d.pct}% (${money(act.d.amount)}) on ${act.d.invoice} requested by ${act.d.by}. The invoice total goes down once you approve.` : ""}</AppText>
 				<TextField label="Note (optional)" multiline value={note} onChange={setNote} />

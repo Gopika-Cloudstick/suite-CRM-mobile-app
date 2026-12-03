@@ -49,7 +49,7 @@ export default function RolesPage() {
 
 	const role = roles.find((r) => r.id === rid) ?? roles[0];
 	// A role's switches are read from the server when it is opened.
-	useEffect(() => { if (role) void loadRolePermissions(role.id); }, [role]);
+	useEffect(() => { if (role) void loadRolePermissions(role.id); }, [role?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 	const users = (name: string) => staff.filter((s) => s.role === name).length;
 	const nUsers = users(role.name);
 	const locked = !!role.system || !mayChange;
@@ -85,7 +85,7 @@ export default function RolesPage() {
 			<Screen title="Roles & Permissions">
 				<AppText size="sm" color="muted" style={{ marginBottom: 12 }}>Choose what each role can see and do. A change is saved the moment you make it. People already signed in get it when they sign in again.</AppText>
 
-				<Card title="Roles" actions={mayChange ? <Button label="New role" size="sm" onPress={() => setForm("new")} /> : undefined}>
+				<Card collapsible title="Roles" actions={mayChange ? <Button label="New role" size="sm" onPress={() => setForm("new")} /> : undefined}>
 					<View style={{ gap: 8 }}>
 						{roles.map((r) => (
 							<PickRow key={r.id} title={r.name} subtitle={`${users(r.name)} ${users(r.name) === 1 ? "user" : "users"}${r.system ? " · system" : ""}${!r.active ? " · inactive" : ""}`} on={r.id === role.id} onPress={() => { setRid(r.id); setUndo(null); }} />
@@ -93,7 +93,7 @@ export default function RolesPage() {
 					</View>
 				</Card>
 
-				<Card title={role.name + " permissions"}>
+				<Card collapsible title={role.name + " permissions"}>
 					<View style={{ gap: 12 }}>
 						<Row gap={8}>
 							<Pill label={tag} color={tag === "Active" ? "success" : tag === "Inactive" ? "danger" : "muted"} />

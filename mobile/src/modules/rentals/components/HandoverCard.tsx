@@ -62,17 +62,19 @@ export function HandoverCard({ booking: b, kind }: Props) {
 		setErr(e);
 		if (e.name || e.phone) return;
 		dispatch(handoverSaved({ id: b.id, handover: { kind, name, phone, self: f.self, idOk: f.idOk, notes: f.notes.trim(), staff: user } }));
-		handoverOnServer(b.id, { kind, name, phone, self: f.self, idOk: f.idOk, notes: f.notes.trim() });
+		const payload = { kind, name, phone, self: f.self, idOk: f.idOk, notes: f.notes.trim() };
 		setEditing(false);
+		// Confirming the pickup handover is the only thing that delivers: the server gets the delivery first, then the handover.
 		if (delivering && b.verified) {
-			dispatch(deliverBooking(b.id, b.verified.deposit, b.verified.via));
+			dispatch(deliverBooking(b.id, b.verified.deposit, b.verified.via, payload));
 			return;
 		}
+		handoverOnServer(b.id, payload);
 		toast(copy.title + (h ? " updated" : " saved"));
 	};
 
 	return (
-		<Card title={copy.title}>
+		<Card collapsible title={copy.title}>
 			<Stack>
 				{h ? (
 					<Banner color="success" title={`${copy.who} ${h.name}`} text={`${h.self ? "The customer" : "A representative"}, ID ${h.idOk ? "checked" : "not checked"}. Confirmed by ${h.staff || "staff"}${h.at ? " on " + stamp(h.at) : ""}.`} />

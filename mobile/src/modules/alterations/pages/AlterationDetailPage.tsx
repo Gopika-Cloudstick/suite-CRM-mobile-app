@@ -1,4 +1,4 @@
-import { useAppDispatch } from "@/store/hooks";
+import { useAppDispatch, useAppSelector } from "@/store/hooks";
 import { useState } from "react";
 import { Pressable, View } from "react-native";
 import { router, useLocalSearchParams } from "expo-router";
@@ -15,7 +15,7 @@ import { KvList } from "@/common/components/ui/Kv";
 import { ConfirmSheet } from "@/common/components/ui/ReasonSheet";
 import { PickRow } from "@/common/components/ui/Rows";
 import { Sheet } from "@/common/components/ui/Sheet";
-import { useBooking, useCustomers, useGarments } from "@/common/hooks/useLookups";
+import { useBooking, useCfg, useCustomers, useGarments } from "@/common/hooks/useLookups";
 import { useTheme } from "@/common/theme/ThemeProvider";
 import { dfmt, titleCase } from "@/common/utils/format";
 import { toast } from "@/common/utils/toast";
@@ -24,6 +24,7 @@ import { setAlterationStatus } from "@/modules/bookings/store/bookingThunks";
 import { altGroupStatus, altOverdue, itemAlts } from "@/modules/bookings/utils/bookingMath";
 import { AlterationFormSheet, type AlterationTarget } from "../components/AlterationFormSheet";
 import { altLabel } from "../utils/alterationGroups";
+import { printAlteration } from "../utils/printAlteration";
 
 // "2026-11-23 11:05" -> "23 Nov 2026, 11:05"
 const stamp = (s: string) => {
@@ -41,6 +42,8 @@ export default function AlterationDetailPage() {
 	const b = useBooking(bid);
 	const garments = useGarments();
 	const customers = useCustomers();
+	const cfg = useCfg();
+	const branches = useAppSelector((s) => s.branches.branches);
 	const [form, setForm] = useState<AlterationTarget | null>(null);
 	const [del, setDel] = useState<number | null>(null);
 	const [menu, setMenu] = useState(false);
@@ -72,6 +75,20 @@ export default function AlterationDetailPage() {
 		setDel(null);
 		void alterationDeleteOnServer(b.id, gid, index).then((r) => { if (r !== undefined && last) router.back(); });
 	};
+	const print = () => {
+		printAlteration({
+			company: cfg.company,
+			branch: branches.find((x) => x.id === b.branch)?.name,
+			booking: b.id,
+			customer: c?.name ?? "",
+			phone: c?.phone ?? "",
+			garment: g?.name ?? "",
+			code: g?.bc ?? "",
+			pickup: b.pickup,
+			list,
+			history: history.map(({ h, who }) => ({ text: (who ? who + ": " : "") + (h[0] ? titleCase(h[0].replace(/_/g, " ")) + " to " : "") + titleCase(h[1].replace(/_/g, " ")), by: h[3] || "System", at: stamp(h[2]) }))
+		}).catch(() => toast("Could not open the print dialog"));
+	};
 	const editable = open.length > 0;
 	const deletable = list.some((a) => a.status === "pending");
 
@@ -88,7 +105,7 @@ export default function AlterationDetailPage() {
 					</View>
 				</Card>
 
-				<Card title="Details">
+				<Card collapsible title="Details">
 					<KvList rows={[
 						["Booking", (
 							<Pressable key="b" onPress={() => router.push({ pathname: "/booking/[id]", params: { id: b.id } })}>
@@ -106,7 +123,7 @@ export default function AlterationDetailPage() {
 				</Card>
 
 				{several ? (
-					<Card title={`Alterations on this garment (${list.length})`}>
+					<Card collapsible title={`Alterations on this garment (${list.length})`}>
 						{list.map((a, i) => (
 							<View key={i} style={{ paddingVertical: 12, borderBottomWidth: i === list.length - 1 ? 0 : 1, borderBottomColor: colors.border, gap: 4 }}>
 								<View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
@@ -128,7 +145,7 @@ export default function AlterationDetailPage() {
 						))}
 					</Card>
 				) : first.status !== "completed" ? (
-					<Card title="Update status">
+					<Card collapsible title="Update status">
 						<View style={{ gap: 12 }}>
 							{first.status === "pending" ? <Button label="Start work" block onPress={() => run(0, "in_progress")} /> : null}
 							<Button label="Mark completed" variant={first.status === "pending" ? "ghost" : "solid"} block onPress={() => run(0, "completed")} />
@@ -136,7 +153,9 @@ export default function AlterationDetailPage() {
 					</Card>
 				) : null}
 
-				<Card title="History">
+				<Button label="Print alteration" icon="receipt" variant="ghost" block onPress={print} />
+
+				<Card collapsible title="History">
 					{history.length ? (
 						<View>
 							{history.map(({ h, who }, i) => (
@@ -159,7 +178,7 @@ export default function AlterationDetailPage() {
 			</Screen>
 
 			<Sheet visible={menu} title="Alteration" onClose={() => setMenu(false)}>
-				<PickRow title="Print alteration" leading={<Icon name="receipt" size={16} color={colors.text} />} onPress={() => { setMenu(false); toast("Printing is not available in the demo build"); }} />
+				<PickRow title="Print alteration" leading={<Icon name="receipt" size={16} color={colors.text} />} onPress={() => { setMenu(false); print(); }} />
 				<PickRow title="Open booking" leading={<Icon name="chevron" size={16} color={colors.text} />} onPress={() => { setMenu(false); router.push({ pathname: "/booking/[id]", params: { id: b.id } }); }} />
 				{editable && !several ? <PickRow title="Edit" leading={<Icon name="edit" size={16} color={colors.text} />} onPress={() => { setMenu(false); setForm(at(0)); }} /> : null}
 				{deletable && !several ? <PickRow title="Delete" leading={<Icon name="x" size={16} color={colors.danger} />} onPress={() => { setMenu(false); setDel(0); }} /> : null}

@@ -101,6 +101,7 @@ export default function FinancialYearsPage() {
 					{active ? <Pill label={`FY ${active.label} (${dfmt(active.start)} to ${dfmt(active.end)})${active.locked ? " - Locked" : ""}`} color={active.locked ? "warning" : "success"} /> : <Pill label="No active financial year" color="danger" />}
 				</Card>
 				{!active ? <View style={{ marginTop: 12 }}><Banner color="danger" title="Billing is blocked" text="Billing, sales and expenses are blocked until a financial year covers today." /></View> : null}
+				<View style={{ height: 16 }} />
 			</Screen>
 
 			<Sheet

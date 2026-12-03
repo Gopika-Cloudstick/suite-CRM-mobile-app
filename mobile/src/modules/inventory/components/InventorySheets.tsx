@@ -119,7 +119,7 @@ export function AccessorySheet({ visible, onClose, accessory, onSaved }: SheetPr
 		const n = toTitleCase(name.trim());
 		if (!n) return toast("Enter a name");
 		if (price.trim() === "" || !(Number(price) >= 0)) return toast("Enter the rental price");
-		if (!/^d+$/.test(qty.trim()) || Number(qty) < 1) return toast("Enter the total quantity (a whole number, at least 1)");
+		if (!/^\d+$/.test(qty.trim()) || Number(qty) < 1) return toast("Enter the total quantity (a whole number, at least 1)");
 		if (list.some((a) => a.name.toLowerCase() === n.toLowerCase() && a.id !== accessory?.id)) return toast("This accessory already exists");
 		void accessorySaveOnServer(n, Number(price), Number(qty), accessory?.id).then((a) => { if (a) onSaved?.(a); });
 		onClose();

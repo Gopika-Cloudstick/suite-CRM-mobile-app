@@ -59,7 +59,7 @@ export function PaymentSheet({ booking, visible, onClose }: Props) {
 			{lines.map((l, i) => (
 				<Stack key={i}>
 					<Row>
-						<Flex><TextField label="Amount" value={l.amt} onChange={(v) => patch(i, { amt: v.replace(/[^d.]/g, "") })} keyboard="decimal-pad" /></Flex>
+						<Flex><TextField label="Amount" value={l.amt} onChange={(v) => patch(i, { amt: v.replace(/[^\d.]/g, "") })} keyboard="decimal-pad" /></Flex>
 						<Flex><SelectField label="Mode" value={l.mode} onChange={(v) => patch(i, { mode: v })} options={PAY_MODES} /></Flex>
 					</Row>
 					{l.mode !== "cash" ? (

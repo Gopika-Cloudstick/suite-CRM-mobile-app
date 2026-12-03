@@ -301,6 +301,12 @@ export function mapBooking(b: any, invoiceDetail?: any): Booking {
 	};
 }
 
+// Only a request the server calls "pending" is pending (the same test the website's pending filter makes); a missing or unknown status is never
+// counted as pending, so the pending count cannot be higher than the website's.
+const discountStatus = (raw: unknown): DiscountRequest["status"] => {
+	const v = String(raw ?? "").trim().toLowerCase();
+	return v === "pending" ? "pending" : v === "approved" ? "approved" : "rejected";
+};
 export const mapDiscount = (d: any): DiscountRequest => ({
 	id: String(d.id),
 	invoice: d.invoice_number ?? "",
@@ -315,7 +321,8 @@ export const mapDiscount = (d: any): DiscountRequest => ({
 	reason: d.reason ?? "",
 	careOf: d.care_of ?? "",
 	at: stamp(d.created_at),
-	status: d.status === "approved" || d.status === "rejected" ? d.status : "pending",
+	// Only a request the server calls pending is pending; anything else that is not approved (rejected, cancelled, expired ...) is decided.
+	status: discountStatus(d.status),
 	decidedBy: d.decided_by_name || d.approved_by_name || undefined,
 	decidedOn: d.decided_at ? stamp(d.decided_at) : undefined,
 	note: d.decision_note || undefined
@@ -458,6 +465,9 @@ export const specialPermissionName = (key: SpecialKey) => SPECIAL_BY_KEY[key];
 // Every permission the server listed for a role, by its own name (can_view_booking -> id). Switches that cannot be matched by module
 // group are still found through these names, so a switch never depends on how the server happens to group or spell a module.
 const permissionNameIds = new Map<string, number>(); // `${role}|${permission name}` -> permission id
+// The same ids without the role: a permission has one id for every role, so a role whose own list lacks it (a new role, a partial list)
+// can still be switched by the id learned from any other role.
+const permissionCatalog = new Map<string, number>(); // permission name -> permission id
 const normName = (s: string) => s.trim().toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "");
 const stem = (s: string) => normName(s).split("_").map((w) => (w.length > 3 && w.endsWith("s") ? w.slice(0, -1) : w)).join("_");
 const MODULE_ALIASES: Record<string, string[]> = { Role: ["role_and_permission", "role_permission", "role"], Sales: ["sale", "sales"], Setting: ["setting", "settings"], "Stock transfer": ["stock_transfer", "transfer"], "Financial year": ["financial_year", "year"] };
@@ -470,12 +480,15 @@ export function findModulePermissionIds(roleId: string, module: string, kind: "v
 	const prefix = `${roleId}|can_${kind}_`;
 	const ids: number[] = [];
 	permissionNameIds.forEach((id, k) => { if (k.startsWith(prefix) && wanted.has(stem(k.slice(prefix.length)))) ids.push(id); });
+	if (ids.length) return ids;
+	const head = `can_${kind}_`;
+	permissionCatalog.forEach((id, name) => { if (name.startsWith(head) && wanted.has(stem(name.slice(head.length)))) ids.push(id); });
 	return ids;
 }
 export const findSpecialPermissionIds = (roleId: string, key: SpecialKey): number[] => {
 	const exact = permissionIds.get(`${roleId}|special|${key}`);
 	if (exact?.length) return exact;
-	const id = permissionNameIds.get(`${roleId}|${SPECIAL_BY_KEY[key]}`);
+	const id = permissionNameIds.get(`${roleId}|${SPECIAL_BY_KEY[key]}`) ?? permissionCatalog.get(SPECIAL_BY_KEY[key]);
 	return id != null ? [id] : [];
 };
 
@@ -491,6 +504,7 @@ export function mapRolePermissions(roleId: string, data: Record<string, any[]>) 
 			byModule[group][key] = !!p.permission;
 			if (!key || !Number.isFinite(pid)) return;
 			permissionNameIds.set(`${roleId}|${key}`, pid);
+			permissionCatalog.set(key, pid);
 			const kind = key.startsWith("can_view_") ? "view" : key.startsWith("can_change_") ? "change" : SPECIALS[key] ? "special|" + SPECIALS[key] : "";
 			if (!kind) return;
 			const k = kind.startsWith("special") ? `${roleId}|${kind}` : `${roleId}|${name}|${kind}`;

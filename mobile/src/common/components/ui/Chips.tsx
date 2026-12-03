@@ -1,5 +1,7 @@
 import { useEffect, useRef } from "react";
 import { Pressable, ScrollView, View, type ScrollViewInstance } from "react-native";
+import { ScrollView as GestureScrollView } from "react-native-gesture-handler";
+import { useScreenSwipe } from "@/common/utils/swipeContext";
 
 import { AppText } from "./AppText";
 import { GradientFill } from "./Gradient";
@@ -69,15 +71,26 @@ interface SegProps {
 export function Segmented({ options, value, onChange, pill, boxy, solid = true }: SegProps) {
 	const { colors, gradients } = useTheme();
 	// The strip scrolls sideways, so when the tab changes (a tap, or a swipe on the content) the selected one is brought into view.
+	const swipe = useScreenSwipe();
 	const scroller = useRef<ScrollViewInstance>(null);
 	const spots = useRef<Record<string, { x: number; w: number }>>({});
 	const viewW = useRef(0);
+	const contentW = useRef(0);
+	const latest = useRef(value);
 	const reveal = () => {
-		const s = spots.current[value];
-		if (s && viewW.current) scroller.current?.scrollTo({ x: Math.max(0, s.x + s.w / 2 - viewW.current / 2), animated: true });
+		const s = spots.current[latest.current];
+		if (!s || !viewW.current) return;
+		const max = Math.max(0, contentW.current - viewW.current);
+		scroller.current?.scrollTo({ x: Math.min(max || Infinity, Math.max(0, s.x + s.w / 2 - viewW.current / 2)), y: 0, animated: true });
 	};
-	// eslint-disable-next-line react-hooks/exhaustive-deps
-	useEffect(reveal, [value]);
+	// Again a moment later, so a tab that has only just been laid out is found.
+	useEffect(() => {
+		latest.current = value;
+		reveal();
+		const t = setTimeout(reveal, 60);
+		return () => clearTimeout(t);
+		// eslint-disable-next-line react-hooks/exhaustive-deps
+	}, [value]);
 	const body = options.map(([k, l, n, c]) => {
 		const on = value === k;
 		return (
@@ -101,7 +114,7 @@ export function Segmented({ options, value, onChange, pill, boxy, solid = true }
 				// Two segments always fit, so no scroll view: a sideways scroll view would swallow swipes meant for the page pager.
 				<View style={{ flexDirection: "row" }}>{body}</View>
 			) : (
-				<ScrollView ref={scroller} onLayout={(e) => { viewW.current = e.nativeEvent.layout.width; reveal(); }} horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ flexGrow: 1 }}>{body}</ScrollView>
+				<GestureScrollView ref={scroller} block={swipe ?? undefined} nestedScrollEnabled directionalLockEnabled bounces={false} onLayout={(e) => { viewW.current = e.nativeEvent.layout.width; reveal(); }} onContentSizeChange={(w) => { contentW.current = w; reveal(); }} horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ flexGrow: 1 }}>{body}</GestureScrollView>
 			)}
 		</View>
 	);

@@ -32,7 +32,7 @@ export function BillingStep({ draft, set }: Props) {
 	return (
 		<>
 			<DraftSummary draft={draft} />
-			<Card title="Booking billing & advance payment">
+			<Card collapsible title="Booking billing & advance payment">
 				<Stack>
 					<SelectField label="Discount type" value={draft.discMode} onChange={(v) => set("discMode", v as BookingDraft["discMode"])} options={[["percent", "Percent (%)"], ["amount", "Amount (₹)"]]} />
 					<TextField label={`Discount ${draft.discMode === "percent" ? "(%)" : "(₹)"}`} keyboard="decimal-pad" placeholder="0" value={draft.disc} onChange={(v) => set("disc", v)} hint={t.pend ? `${t.pend.pct}% is above your limit of ${limit}%. It is NOT taken off now: the booking is created at full price and the discount is sent for approval.` : `Your limit is ${limit}%. Above it the discount is sent for approval and applies once approved.`} />
@@ -42,7 +42,7 @@ export function BillingStep({ draft, set }: Props) {
 					{t.depPct > 0 ? <TextField label="Security deposit" keyboard="decimal-pad" placeholder={String(t.depDefault)} value={draft.deposit} onChange={(v) => set("deposit", v)} hint={`Leave empty for the default (${money(t.depDefault)})`} /> : null}
 				</Stack>
 			</Card>
-			<Card title={t.paid >= t.total && t.total > 0 ? "Full Amount Paid" : "Advance payment received"}>
+			<Card collapsible title={t.paid >= t.total && t.total > 0 ? "Full Amount Paid" : "Advance payment received"}>
 				<AppText size="sm" color="muted" style={{ marginBottom: 10 }}>
 					{cfg.enforceAdvance ? "Required" : "Suggested"} advance <AppText size="sm" weight="bold">{money(t.req)}</AppText>. {cfg.enforceAdvance ? "Collect at least this now; the rest is due at pickup." : "Collect any amount up to the total now; the rest is due at pickup."}
 				</AppText>

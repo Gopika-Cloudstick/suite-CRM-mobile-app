@@ -8,6 +8,7 @@ import { Avatar } from "@/common/components/ui/Avatar";
 import { StatStrip } from "@/common/components/ui/Pipeline";
 import { Badge, Pill } from "@/common/components/ui/Badge";
 import { Button } from "@/common/components/ui/Button";
+import { CustomerFormSheet } from "@/modules/customers/components/CustomerFormSheet";
 import { HeaderAction } from "@/common/components/ui/HeaderAction";
 import { Card } from "@/common/components/ui/Card";
 import { Banner, Progress, Stepper } from "@/common/components/ui/Feedback";
@@ -49,6 +50,7 @@ export default function BookingDetailPage() {
 	const dispatch = useAppDispatch();
 	const cfg = useCfg();
 	const branch = useBranch();
+	const branches = useAppSelector((s) => s.branches.branches);
 	const garments = useGarments();
 	const customers = useCustomers();
 	const b = useBooking(id);
@@ -56,6 +58,7 @@ export default function BookingDetailPage() {
 	const [tab, setTab] = useState("garments");
 	const [sheet, setSheet] = useState<Sheets>("");
 	const [edit, setEdit] = useState({ pickup: "", ptime: "", ret: "", staff: "", notes: "", deposit: "", reason: "", name: "", phone: "", email: "", address: "", city: "", idType: "", idNo: "" });
+	const [editCust, setEditCust] = useState(false);
 	const [tailorFor, setTailorFor] = useState("");
 	// An alteration being edited, or "new" for one added to this booking.
 	const [altForm, setAltForm] = useState<AlterationTarget | "new" | null>(null);
@@ -108,7 +111,7 @@ export default function BookingDetailPage() {
 			if (clash) return toast(clash.name + " is already booked for these dates");
 		}
 		const dep = Number(edit.deposit) || 0;
-		if (cfg.deposit && b.deposit && b.status !== "delivered" && dep < depCollected) return toast("The deposit cannot be less than the " + money(depCollected) + " already collected");
+		if (depositActive(b, branches) && b.deposit && b.status !== "delivered" && dep < depCollected) return toast("The deposit cannot be less than the " + money(depCollected) + " already collected");
 		const changed = edit.pickup !== b.pickup || edit.ret !== b.ret || edit.staff !== b.staff || (b.deposit && b.status !== "delivered" ? dep !== b.deposit.required : false);
 		if (changed && !edit.reason.trim()) return toast("Enter the reason for the change");
 		void bookingEditOnServer(b.id, {
@@ -228,6 +231,7 @@ export default function BookingDetailPage() {
 					</View>
 					<Icon name="chevron" size={16} color={colors.muted} />
 				</Pressable>
+				{mayChange ? <View style={{ marginTop: 10 }}><Button label="Edit customer" icon="edit" variant="ghost" size="sm" onPress={() => setEditCust(true)} /></View> : null}
 				<View style={{ marginTop: 14 }}>
 					<StatStrip items={[
 						{ label: "Balance", value: bal > 0 ? money(bal) : "Settled", color: bal > 0 ? "danger" : undefined },
@@ -240,7 +244,7 @@ export default function BookingDetailPage() {
 					<View style={{ marginTop: spacing.s4 }}><NextStepNote booking={b} /></View>
 				</Card>
 
-				<Card title="Booking details" actions={<Badge status={effStatus(b, cfg)} />}>
+				<Card collapsible title="Booking details" actions={<Badge status={effStatus(b, cfg)} />}>
 					<KvList rows={[
 						["Customer", (
 							<Pressable key="c" onPress={() => router.push({ pathname: "/customer/[id]", params: { id: c.id } })}>
@@ -265,7 +269,7 @@ export default function BookingDetailPage() {
 					{tab === "alterations" && editItems && live.length && can("Alteration", "change") ? <View style={{ marginTop: spacing.s3 }}><Button label="Add alteration" icon="plus" variant="ghost" size="sm" onPress={() => setAltForm("new")} /></View> : null}
 				</Card>
 
-				<Card title="Payment">
+				<Card collapsible title="Payment">
 					<KvList rows={[
 						["Rental", money(rentOnly)],
 						["Accessories", money(accTotal)],
@@ -313,7 +317,7 @@ export default function BookingDetailPage() {
 						)}
 					</View>
 
-					{depositActive(b, cfg) ? (
+					{depositActive(b, branches) ? (
 						<View style={{ marginTop: spacing.s4, paddingTop: spacing.s4, borderTopWidth: 1, borderTopColor: colors.border }}>
 							<Row between>
 								<AppText weight="bold">Security deposit</AppText>
@@ -326,7 +330,7 @@ export default function BookingDetailPage() {
 					) : null}
 				</Card>
 
-				<Card title="Timeline">
+				<Card collapsible title="Timeline">
 					<View>
 						{events.map((h, i) => (
 							<View key={h.k} style={{ flexDirection: "row", gap: 12 }}>
@@ -343,6 +347,8 @@ export default function BookingDetailPage() {
 					</View>
 				</Card>
 			</Screen>
+
+			<CustomerFormSheet visible={editCust} customer={c} onClose={() => setEditCust(false)} />
 
 			<Sheet visible={sheet === "actions"} title="Booking actions" onClose={close}>
 				{canEdit ? <PickRow title="Edit booking" leading={<Icon name="edit" size={16} color={colors.text} />} onPress={openEdit} /> : null}
@@ -364,11 +370,11 @@ export default function BookingDetailPage() {
 				<TextField label="ID proof number" value={edit.idNo} disabled={!edit.idType} placeholder={edit.idType ? ID_RULES[edit.idType].ph : ""} maxLength={edit.idType ? ID_RULES[edit.idType].len : 20} autoCapitalize="characters" hint={edit.idType ? ID_RULES[edit.idType].hint : "Select the ID proof type first"} onChange={(v) => setEdit((e) => { const r = e.idType ? ID_RULES[e.idType] : null; return { ...e, idNo: r ? (r.digits ? v.replace(/\D/g, "") : v.toUpperCase()).slice(0, r.len) : v }; })} />
 				<AppText weight="bold">Booking</AppText>
 				{b.status !== "delivered" ? (
-					<DateField label="Pickup date" value={edit.pickup} onChange={(v) => setEdit((e) => ({ ...e, pickup: v }))} />
+					<DateField label="Pickup date" value={edit.pickup} onChange={(v) => setEdit((e) => ({ ...e, pickup: v, ret: !e.ret || e.ret <= e.pickup || e.ret < v ? v : e.ret }))} />
 				) : null}
 				<DateField label="Expected return" min={edit.pickup} value={edit.ret} onChange={(v) => setEdit((e) => ({ ...e, ret: v }))} />
 				<SelectField label="Sales person" value={edit.staff} onChange={(v) => setEdit((e) => ({ ...e, staff: v }))} options={staff.map((s) => [s.name, s.name])} />
-				{depositActive(b, cfg) && b.deposit ? (
+				{depositActive(b, branches) && b.deposit ? (
 					b.status === "delivered"
 						? <AppText color="muted">Security deposit {money(b.deposit.required)} is locked after handover.</AppText>
 						: <TextField label={"Security deposit (₹), at least " + money(depCollected)} keyboard="decimal-pad" value={edit.deposit} onChange={(v) => setEdit((e) => ({ ...e, deposit: v.replace(/[^\d.]/g, "") }))} />

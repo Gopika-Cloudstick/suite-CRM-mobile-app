@@ -48,14 +48,14 @@ export default function SaleDetailPage() {
 						<Badge status={s.status} />
 					</Row>
 				</Card>
-				{s.status === "cancelled" ? <Banner color="danger" title="This sale was cancelled" text={`Cancelled${s.cancelledAt ? " on " + dfmt(s.cancelledAt) : ""}${(s.cancelReason ?? "").trim() ? ": " + s.cancelReason : ""}. The items are back in stock${refunded ? " and " + money(refunded) + " was paid back" : ""}.`} /> : null}
-				<Card title="Sale">
+				{s.status === "cancelled" ? <View style={{ marginTop: 16 }}><Banner flush color="danger" title="This sale was cancelled" text={`Cancelled${s.cancelledAt ? " on " + dfmt(s.cancelledAt) : ""}${(s.cancelReason ?? "").trim() ? ": " + s.cancelReason : ""}. The items are back in stock${refunded ? " and " + money(refunded) + " was paid back" : ""}.`} /></View> : null}
+				<Card collapsible title="Sale">
 					<Kv label="Sales person" value={s.staff || "-"} />
 					<Kv label="Payment" value={payLabel(s) + (taken.length === 1 && taken[0].bank ? " (" + taken[0].bank + ")" : "")} />
 					<Kv label="Branch" value={branch ? [branch.name, branch.city.trim().toLowerCase() === branch.name.trim().toLowerCase() ? "" : branch.city, branch.phone].filter(Boolean).join(", ") : "-"} last={!s.notes} />
 					{s.notes ? <Kv label="Notes" value={s.notes} last /> : null}
 				</Card>
-				<Card title="Items" actions={<Pill label={`${plural(s.items.length, "item")} · ${units} pcs`} color="statusReady" />}>
+				<Card collapsible title="Items" actions={<Pill label={`${plural(s.items.length, "item")} · ${units} pcs`} color="statusReady" />}>
 					<Stack>
 						{s.items.map((i, k) => {
 							const p = products.find((x) => x.id === i[3]);
@@ -72,13 +72,13 @@ export default function SaleDetailPage() {
 						})}
 					</Stack>
 				</Card>
-				<Card title="Summary">
+				<Card collapsible title="Summary">
 					<Kv label="Subtotal" value={money(saleSubtotal(s))} />
 					<Kv label="Discount" value={"−" + money(s.discount ?? 0)} />
 					<Kv label={`Tax (${s.taxPct ?? 0}%)`} value={money(s.tax ?? 0)} />
 					<Kv label="Total" value={money(total)} total last />
 				</Card>
-				<Card title="Payments" actions={<Pill label={state.label} color={state.color} />}>
+				<Card collapsible title="Payments" actions={<Pill label={state.label} color={state.color} />}>
 					{taken.map((p, k) => <Kv key={"in" + k} label={`${p.mode}${p.bank ? " · " + p.bank : ""}${p.ref ? " · Ref " + p.ref : ""} · ${dfmt(p.at ?? s.date)}`} value={"+ " + money(p.amt)} last={k === taken.length - 1 && !s.refunds?.length} />)}
 					{(s.refunds ?? []).map((p, k, a) => <Kv key={"out" + k} label={`${p.mode} (refund) · ${dfmt(p.at ?? s.cancelledAt ?? s.date)}`} value={"− " + money(p.amt)} last={k === a.length - 1} />)}
 				</Card>

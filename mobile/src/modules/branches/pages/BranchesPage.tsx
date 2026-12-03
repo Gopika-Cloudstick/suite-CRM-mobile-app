@@ -25,7 +25,7 @@ export default function BranchesPage() {
 	const [q, setQ] = useState("");
 	// A branch user sees only their own branch; a super admin sees them all.
 	const query = q.trim().toLowerCase();
-	const branches = all.filter((b) => (scope.isBound ? b.id === scope.branchId : true) && (b.name + " " + b.code + " " + b.city).toLowerCase().includes(query));
+	const branches = all.filter((b) => (scope.all || b.id === scope.branchId) && (b.name + " " + b.code + " " + b.city).toLowerCase().includes(query));
 	const current = scope.branchId;
 	const mayChange = can("Branch", "change");
 	const [form, setForm] = useState(false);

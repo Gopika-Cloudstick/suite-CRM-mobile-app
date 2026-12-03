@@ -1,4 +1,5 @@
 import { useEffect } from "react";
+import { yieldToTable } from "@/common/utils/tableTouch";
 import { useWindowDimensions } from "react-native";
 import { usePanGesture } from "react-native-gesture-handler";
 import { useAnimatedStyle, useSharedValue, withTiming, Easing } from "react-native-reanimated";
@@ -44,6 +45,7 @@ export function useSwipeTabs(index: number, count: number, onChange: (next: numb
 	const gesture = usePanGesture({
 		activeOffsetX: [-6, 6],
 		failOffsetY: [-12, 12],
+		onTouchesMove: yieldToTable,
 		onUpdate: (e) => {
 			"worklet";
 			const i = cur.get();

@@ -79,7 +79,7 @@ export default function InvoiceDetailPage() {
 					</Card>
 				) : null}
 
-				<Card title="Items">
+				<Card collapsible title="Items">
 					{lines.map((l, i) => (
 						<View key={l.key} style={{ flexDirection: "row", gap: 10, paddingVertical: 8 }}>
 							<AppText size="sm" color="muted" style={{ width: 18 }}>{i + 1}</AppText>
@@ -104,7 +104,7 @@ export default function InvoiceDetailPage() {
 					]} />
 				</Card>
 
-				<Card title="Payments">
+				<Card collapsible title="Payments">
 					{inv.payments.length ? inv.payments.map((x, i) => (
 						<Kv key={i} label={`${dfmt(x.date)}${x.at && x.at.length > 10 ? ", " + tfmt(x.at.slice(11)) : ""} · ${titleCase(x.mode)} · ${payLabel(b, i)}${x.ref ? " · Ref " + x.ref : ""}${x.by ? " · " + x.by : ""}`} value={money(x.amt)} last={i === inv.payments.length - 1} />
 					)) : <AppText color="muted">No payments yet.</AppText>}

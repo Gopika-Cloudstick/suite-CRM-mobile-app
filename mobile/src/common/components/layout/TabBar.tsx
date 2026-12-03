@@ -14,7 +14,7 @@ import { showTabBar, tabBarHidden } from "@/common/hooks/useTabBarScroll";
 import { useTheme } from "@/common/theme/ThemeProvider";
 import { shadow } from "@/common/theme/shadows";
 import { openTab } from "@/common/utils/openTab";
-import { FOOTER_OF_PAGE, TAB_NAMES, holdTabs, isProgrammaticMove, pressTab, registerPager, reportPosition, reportSettled, setLanded, useActiveTabBy } from "@/common/utils/tabState";
+import { FOOTER_OF_PAGE, TAB_NAMES, holdTabs, isProgrammaticMove, jumpToPage, pressTab, registerPager, reportPosition, reportSettled, setLanded, useActiveTabBy } from "@/common/utils/tabState";
 
 // The four swipeable pages. "More" is its own screen outside the pager, opened from the header menu.
 // The footer is a floating pill: two pages, the round scan button in the middle, then two more pages.
@@ -154,8 +154,8 @@ export function PagerBridge({ state, position, navigateToTab }: MaterialTopTabBa
 			pages.pop();
 			// Header, footer and pager are moved together, exactly the way a footer tap does it.
 			pressTab(target);
-			// Near or far, back slides the pager there, the same as a footer tap.
-			go(route.key);
+			// Near moves slide; far ones cut straight there (jumpToPage), the same as a footer tap, so no page on the way is shown.
+			if (!jumpToPage(target)) go(route.key);
 			return true;
 		}); }, 0);
 		return () => { clearTimeout(timer); sub?.remove(); };

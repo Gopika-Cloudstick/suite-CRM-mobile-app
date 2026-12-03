@@ -1,4 +1,5 @@
 import { useEffect, type ReactNode } from "react";
+import { yieldToTable } from "@/common/utils/tableTouch";
 import { useWindowDimensions, View } from "react-native";
 import { GestureDetector, usePanGesture } from "react-native-gesture-handler";
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
@@ -50,6 +51,7 @@ export function SwipePanel({ keys, value, onChange, children }: Props) {
 	const gesture = usePanGesture({
 		activeOffsetX: [-10, 10],
 		failOffsetY: [-12, 12],
+		onTouchesMove: yieldToTable,
 		onUpdate: (e) => {
 			"worklet";
 			const dx = e.translationX;

@@ -1,7 +1,8 @@
-import { createContext, useContext, type ReactNode } from "react";
-import { StyleSheet, View, type StyleProp, type ViewStyle } from "react-native";
+import { createContext, useContext, useState, type ReactNode } from "react";
+import { Pressable, StyleSheet, View, type StyleProp, type ViewStyle } from "react-native";
 
 import { AppText } from "./AppText";
+import { Icon } from "./Icon";
 import { Panel } from "./Pipeline";
 import { useTheme } from "@/common/theme/ThemeProvider";
 import { shadow } from "@/common/theme/shadows";
@@ -12,6 +13,10 @@ interface Props {
 	actions?: ReactNode;
 	children?: ReactNode;
 	flush?: boolean;
+	/** Adds an up arrow beside the title that folds the card down to its heading, and a down arrow to open it again. */
+	collapsible?: boolean;
+	/** A collapsible card that starts folded. */
+	collapsed?: boolean;
 	style?: StyleProp<ViewStyle>;
 }
 
@@ -21,19 +26,38 @@ export const useInPanel = () => useContext(PanelContext);
 
 // A section of a page, drawn like the dashboard: a bold heading, then the content in one white rounded panel.
 // "flush" keeps a bordered group with no inner padding, for lists of tappable rows.
-export function Card({ title, actions, children, flush, style }: Props) {
+// The arrow at the end of a collapsible card's heading.
+function Fold({ title, open, onPress }: { title: string; open: boolean; onPress: () => void }) {
 	const { colors } = useTheme();
+	return (
+		<Pressable accessibilityRole="button" accessibilityLabel={(open ? "Collapse " : "Expand ") + title} accessibilityState={{ expanded: open }} hitSlop={8} onPress={onPress} style={{ width: 32, height: 32, borderRadius: 16, alignItems: "center", justifyContent: "center", backgroundColor: colors.surface2 }}>
+			<Icon name={open ? "up" : "down"} size={16} color={colors.text} />
+		</Pressable>
+	);
+}
+
+export function Card({ title, actions, children, flush, collapsible, collapsed, style }: Props) {
+	const { colors } = useTheme();
+	const [folded, setFolded] = useState(!!collapsed);
+	const canFold = !!collapsible && !!title;
+	const shown = !(canFold && folded);
+	const head = (
+		<View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+			{actions}
+			{canFold ? <Fold title={title!} open={shown} onPress={() => setFolded((f) => !f)} /> : null}
+		</View>
+	);
 	if (flush) {
 		const box = { backgroundColor: colors.surface, borderColor: colors.border, borderWidth: 1, borderRadius: radius.lg, ...shadow("sm") };
 		return (
 			<View style={[{ marginTop: spacing.s4 }, box, style]}>
 				{title ? (
 					<View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: spacing.s3, gap: 8, paddingHorizontal: 16, paddingTop: 14 }}>
-						<AppText size="lg" weight="bold">{title}</AppText>
-						{actions}
+						<AppText size="lg" weight="bold" style={{ flex: 1 }}>{title}</AppText>
+						{head}
 					</View>
 				) : null}
-				<View style={{ overflow: "hidden", borderBottomLeftRadius: radius.lg - 1, borderBottomRightRadius: radius.lg - 1 }}>{children}</View>
+				<View style={{ display: shown ? "flex" : "none", overflow: "hidden", borderBottomLeftRadius: radius.lg - 1, borderBottomRightRadius: radius.lg - 1 }}>{children}</View>
 			</View>
 		);
 	}
@@ -44,12 +68,12 @@ export function Card({ title, actions, children, flush, style }: Props) {
 		<View style={outer}>
 			{title ? (
 				<View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 10, minHeight: 32, gap: 8 }}>
-					<AppText size="xxl" weight="bold">{title}</AppText>
-					{actions}
+					<AppText size="xxl" weight="bold" style={{ flex: 1 }}>{title}</AppText>
+					{head}
 				</View>
 			) : null}
 			<PanelContext.Provider value>
-				<Panel style={inner}>{children}</Panel>
+				<View style={{ display: shown ? "flex" : "none" }}><Panel style={inner}>{children}</Panel></View>
 			</PanelContext.Provider>
 		</View>
 	);

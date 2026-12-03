@@ -36,11 +36,11 @@ export default function ProfilePage() {
 						<AppText size="sm" color="muted">{me.role} · {branch?.name ?? "All branches"}</AppText>
 					</View>
 				</Card>
-				<Card title="Your details">
+				<Card collapsible title="Your details">
 					<KvList rows={[["Staff ID", me.code], ["Email (login)", me.email], ["Phone", me.phone || "-"], ["Role", me.role], ["Branch", branch?.name ?? "All"], ["Joined", dfmt(me.joined)]]} />
 					<View style={{ marginTop: 12 }}><Button label="Edit details" icon="edit" variant="ghost" block onPress={() => setSheet("edit")} /></View>
 				</Card>
-				<Card title="Security">
+				<Card collapsible title="Security">
 					<AppText size="sm" color="muted">Change the password you use to sign in.</AppText>
 					<View style={{ marginTop: 12 }}><Button label="Change password" icon="shield" variant="ghost" block onPress={() => setSheet("password")} /></View>
 				</Card>
