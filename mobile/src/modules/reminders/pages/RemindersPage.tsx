@@ -12,7 +12,7 @@ import { Empty } from "@/common/components/ui/Empty";
 import { useBookings, useCan, useCfg, useCustomers, useScopedReminders } from "@/common/hooks/useLookups";
 import { dfmt, titleCase } from "@/common/utils/format";
 import { toast } from "@/common/utils/toast";
-import { Button } from "@/common/components/ui/Button";
+import { HeaderAction } from "@/common/components/ui/HeaderAction";
 import { reminderLink, reminderStatusOnServer, remindersRunOnServer } from "@/common/api/writes";
 import { ReminderFilterSheet, reminderFilterCount, type ReminderFilters } from "../components/ReminderFilterSheet";
 
@@ -24,12 +24,12 @@ export default function RemindersPage() {
 	const customers = useCustomers();
 	const reminders = useScopedReminders();
 	const params = useLocalSearchParams<{ status?: string }>();
-	const [filters, setFilters] = useState<ReminderFilters>({ status: ["pending", "sent", "skipped", "failed"].includes(params.status ?? "") ? params.status! : "", type: "" });
+	const [filters, setFilters] = useState<ReminderFilters>({ status: ["pending", "sent", "skipped", "failed"].includes(params.status ?? "") ? params.status! : "", type: "", channel: "", from: "", to: "" });
 	const [sheet, setSheet] = useState(false);
 	const n = reminderFilterCount(filters);
 
 	const [q, setQ] = useState("");
-	const rows = reminders.filter((r) => (!filters.status || r.status === filters.status) && (!filters.type || r.type === filters.type) && (r.booking + r.to + r.msg + r.type).toLowerCase().includes(q.trim().toLowerCase()));
+	const rows = reminders.filter((r) => (!filters.status || r.status === filters.status) && (!filters.type || r.type === filters.type) && (!filters.channel || r.channel === filters.channel) && (!filters.from || r.on >= filters.from) && (!filters.to || r.on <= filters.to) && (r.booking + r.to + r.msg + r.type).toLowerCase().includes(q.trim().toLowerCase()));
 
 	const send = (id: string, booking: string, msg: string) => {
 		const b = bookings.find((x) => x.id === booking);
@@ -44,6 +44,7 @@ export default function RemindersPage() {
 		<>
 		<Screen
 			title="Reminders"
+			right={can("Rental", "change") ? <HeaderAction icon="bell" label="Generate reminders" onPress={() => void remindersRunOnServer()} /> : undefined}
 			list={{
 				data: rows,
 				keyOf: (r) => r.id,
@@ -68,7 +69,6 @@ export default function RemindersPage() {
 			}}
 		>
 			<SearchFilter value={q} onChange={setQ} placeholder="Booking, name or message" onFilter={() => setSheet(true)} active={n > 0} />
-			{can("Rental", "change") ? <Button label="Generate reminders" icon="bell" variant="ghost" size="sm" block onPress={() => void remindersRunOnServer()} /> : null}
 		</Screen>
 		<ReminderFilterSheet visible={sheet} value={filters} onClose={() => setSheet(false)} onApply={setFilters} />
 		</>

@@ -11,10 +11,11 @@ import { Button } from "@/common/components/ui/Button";
 import { HeaderAction } from "@/common/components/ui/HeaderAction";
 import { Card } from "@/common/components/ui/Card";
 import { Banner, Progress, Stepper } from "@/common/components/ui/Feedback";
+import { BankField } from "@/common/components/ui/BankField";
 import { DateField, SelectField, TextField } from "@/common/components/ui/Fields";
 import { Icon } from "@/common/components/ui/Icon";
 import { KvList } from "@/common/components/ui/Kv";
-import { BANKS, ID_RULES, PAY_MODES } from "@/common/config/appConfig";
+import { ID_RULES, PAY_MODES } from "@/common/config/appConfig";
 import { Row, Swatch, PickRow } from "@/common/components/ui/Rows";
 import { Segmented } from "@/common/components/ui/Chips";
 import { SwipePanel } from "@/common/components/ui/SwipePanel";
@@ -394,7 +395,7 @@ export default function BookingDetailPage() {
 				{refundDue ? (
 					<>
 						<SelectField label="Refund deposit by" value={refund.mode} onChange={(v) => setRefund((r) => ({ ...r, mode: v }))} options={PAY_MODES} />
-						{refund.mode !== "cash" ? <SelectField label="Bank" req value={refund.bank} onChange={(v) => setRefund((r) => ({ ...r, bank: v }))} options={BANKS.map((x) => [x, x])} placeholder="Select bank" /> : null}
+						{refund.mode !== "cash" ? <BankField req value={refund.bank} onChange={(v) => setRefund((r) => ({ ...r, bank: v }))} /> : null}
 					</>
 				) : null}
 			</Sheet>

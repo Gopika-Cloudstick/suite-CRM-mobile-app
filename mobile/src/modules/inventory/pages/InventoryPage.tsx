@@ -254,7 +254,7 @@ export default function InventoryPage() {
 										<View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
 											<View style={{ flex: 1 }}>
 												<AppText weight="bold">{a.name}</AppText>
-												<AppText size="sm" color="muted">Rental price {money(a.price)}</AppText>
+												<AppText size="sm" color="muted">Rental price {money(a.price)}{a.quantity != null ? ` · Qty ${a.quantity}${a.available != null && a.available !== a.quantity ? ` (${a.available} available)` : ""}` : ""}</AppText>
 											</View>
 											{a.active ? null : <Pill label="Inactive" color="statusRetired" />}
 										</View>

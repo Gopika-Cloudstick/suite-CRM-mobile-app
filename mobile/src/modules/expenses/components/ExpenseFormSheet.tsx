@@ -2,9 +2,10 @@ import { expenseSaveOnServer } from "@/common/api/writes";
 import { useRef, useState } from "react";
 
 import { Button } from "@/common/components/ui/Button";
+import { BankField } from "@/common/components/ui/BankField";
 import { DateField, SelectField, TextField } from "@/common/components/ui/Fields";
 import { Sheet } from "@/common/components/ui/Sheet";
-import { BANKS, PAY_MODES, TODAY } from "@/common/config/appConfig";
+import { PAY_MODES, TODAY } from "@/common/config/appConfig";
 import { useBranch, useCan, useScope } from "@/common/hooks/useLookups";
 import { useOnOpen } from "@/common/hooks/useOnOpen";
 import { toast } from "@/common/utils/toast";
@@ -72,7 +73,7 @@ export function ExpenseFormSheet({ visible, expense, onClose }: Props) {
 				<SelectField label="Category" req value={f.cat} onChange={(v) => (v === NEW ? setNewCat(true) : p("cat")(v))} options={catOptions} placeholder="Select category" />
 				<TextField label="Amount" req keyboard="decimal-pad" value={f.amount} onChange={(v) => p("amount")(v.replace(/[^\d.]/g, ""))} />
 				<SelectField label="Payment mode" value={f.mode} onChange={p("mode")} options={PAY_MODES} />
-				{f.mode !== "cash" ? <SelectField label="Bank" req value={f.bank} onChange={p("bank")} options={BANKS.map((b) => [b, b])} placeholder="Select bank" /> : null}
+				{f.mode !== "cash" ? <BankField req value={f.bank} onChange={p("bank")} /> : null}
 				<TextField label="Remarks" multiline value={f.notes} onChange={p("notes")} />
 			</Sheet>
 			<CategoryFormSheet visible={newCat} onClose={() => setNewCat(false)} onSaved={(n) => setF((x) => ({ ...x, cat: n }))} />

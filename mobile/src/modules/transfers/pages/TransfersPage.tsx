@@ -1,5 +1,6 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { View } from "react-native";
+import { useLocalSearchParams } from "expo-router";
 
 import { Screen } from "@/common/components/layout/Screen";
 import { useTabSwipe } from "@/common/hooks/useTabSwipe";
@@ -37,7 +38,10 @@ export default function TransfersPage() {
 	const [q, setQ] = useState("");
 	const [filters, setFilters] = useState<TransferFilters>(NO_TRANSFER_FILTERS);
 	const [filterOpen, setFilterOpen] = useState(false);
-	const [openId, setOpenId] = useState("");
+	// Arriving from the dashboard with ?open=<id> shows that transfer's details straight away.
+	const { open: openParam } = useLocalSearchParams<{ open?: string }>();
+	const [openId, setOpenId] = useState(typeof openParam === "string" ? openParam : "");
+	useEffect(() => { if (typeof openParam === "string" && openParam) setOpenId(openParam); }, [openParam]);
 	const [form, setForm] = useState(false);
 	const [returning, setReturning] = useState<Transfer | null>(null);
 	const [unitsFor, setUnitsFor] = useState<Transfer | null>(null);

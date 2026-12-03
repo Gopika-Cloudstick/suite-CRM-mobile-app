@@ -7,10 +7,11 @@ import { Screen } from "@/common/components/layout/Screen";
 import { AppText } from "@/common/components/ui/AppText";
 import { Button } from "@/common/components/ui/Button";
 import { Card } from "@/common/components/ui/Card";
+import { BankField } from "@/common/components/ui/BankField";
 import { SelectField, TextField } from "@/common/components/ui/Fields";
 import { Kv } from "@/common/components/ui/Kv";
 import { Flex, PickRow, Row, Stack } from "@/common/components/ui/Rows";
-import { BANKS, PAY_MODES, TODAY } from "@/common/config/appConfig";
+import { PAY_MODES, TODAY } from "@/common/config/appConfig";
 import { useBranch, useCfg, useSalesStaff, useScope } from "@/common/hooks/useLookups";
 import { SearchBox } from "@/common/components/ui/SearchBox";
 import { CameraScanner } from "@/modules/bookings/components/wizard/CameraScanner";
@@ -186,7 +187,7 @@ export default function NewSalePage() {
 							</Row>
 							{p.mode !== "cash" ? (
 								<Row>
-									<Flex><SelectField label="Bank" req value={p.bank} placeholder="Select bank" onChange={(v) => patch(i, { bank: v })} options={BANKS.map((b) => [b, b])} /></Flex>
+									<Flex><BankField req value={p.bank} onChange={(v) => patch(i, { bank: v })} /></Flex>
 									<Flex><TextField label="Reference" value={p.ref} onChange={(v) => patch(i, { ref: v })} /></Flex>
 								</Row>
 							) : null}

@@ -6,7 +6,7 @@ import { Screen } from "@/common/components/layout/Screen";
 import { AppText } from "@/common/components/ui/AppText";
 import { Button } from "@/common/components/ui/Button";
 import { Banner } from "@/common/components/ui/Feedback";
-import { useSpecial, useAllBookings, useBranch, useCfg, useCustomers, useDiscountRights, useGarments } from "@/common/hooks/useLookups";
+import { useSpecial, useAllBookings, useBranch, useCfg, useCustomers, useAccessoryStock, useDiscountRights, useGarments } from "@/common/hooks/useLookups";
 import { useTheme } from "@/common/theme/ThemeProvider";
 import { toast } from "@/common/utils/toast";
 import { useAppSelector } from "@/store/hooks";
@@ -26,6 +26,7 @@ export default function NewBookingPage() {
 	const { colors } = useTheme();
 	const cfg = useCfg();
 	const garments = useGarments();
+	const accStock = useAccessoryStock();
 	const customers = useCustomers();
 	const branches = useAppSelector((s) => s.branches.branches);
 	const years = useAppSelector((s) => s.branches.years);
@@ -52,7 +53,7 @@ export default function NewBookingPage() {
 	const { limit } = useDiscountRights();
 	const allBookings = useAllBookings();
 	const can = useSpecial();
-	const check = (s: number) => checkStep(s, draft, garments, cfg, branch, limit, allBookings, can("skip_advance"));
+	const check = (s: number) => checkStep(s, draft, garments, cfg, branch, limit, allBookings, can("skip_advance"), accStock);
 
 	const goTo = (i: number) => {
 		for (let s = step; s < i; s++) { const m = check(s); if (m) return toast(m); }
@@ -93,7 +94,7 @@ export default function NewBookingPage() {
 		>
 			<View style={{ flexDirection: "row", gap: 6, marginBottom: 4 }}>
 				{STEPS.map((l, i) => {
-					const done = i < reached || i < step;
+					const done = i < step;
 					return (
 						<Pressable key={l} onPress={() => goTo(i)} accessibilityRole="button" style={{ flex: 1, minHeight: 36, paddingTop: 8, borderTopWidth: 4, borderTopColor: i === step ? colors.primary : done ? colors.success : colors.border }}>
 							<AppText size="xs" weight="bold" align="center" color={i === step || done ? "text" : "muted"}>{i + 1}. {l}</AppText>

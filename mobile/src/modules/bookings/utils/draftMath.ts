@@ -56,7 +56,7 @@ export function nbTotals(d: BookingDraft, garments: Garment[], cfg: AppSettings,
 
 export const isBulk = (d: BookingDraft, cfg: AppSettings) => cfg.bulkThreshold > 0 && d.items.length >= cfg.bulkThreshold;
 
-export function checkStep(step: number, d: BookingDraft, garments: Garment[], cfg: AppSettings, branch: Branch, limit: number = cfg.discountLimit, bookings: Booking[] = [], canSkipAdvance = false): string {
+export function checkStep(step: number, d: BookingDraft, garments: Garment[], cfg: AppSettings, branch: Branch, limit: number = cfg.discountLimit, bookings: Booking[] = [], canSkipAdvance = false, stock: Record<string, number> = {}): string {
 	if (step === 0) {
 		if (!d.branch) return "Select a branch";
 		// A bulk booking is handed to a staff member automatically, so no sales person has to be chosen for it.
@@ -65,6 +65,12 @@ export function checkStep(step: number, d: BookingDraft, garments: Garment[], cf
 		for (const it of d.items) {
 			const g = garments.find((x) => x.id === it.gid);
 			if (!g || g.branch !== d.branch || !canBook(g, d.pickup, d.ret, bookings, cfg.bufferDays)) return (g?.name ?? "A chosen garment") + " is already booked for these dates. Change the dates or remove it";
+		}
+		const taken: Record<string, number> = {};
+		for (const it of d.items) for (const a of it.acc) taken[a] = (taken[a] ?? 0) + 1;
+		for (const id of Object.keys(taken)) if (stock[id] != null && taken[id] > stock[id]) {
+			const nm = garments.flatMap((g) => g.acc).find((a) => a.id === id)?.name ?? "An accessory";
+			return nm + ": only " + stock[id] + " available, but " + taken[id] + " selected";
 		}
 		if (!d.pickup) return "Select the pickup date";
 		if (d.pickup < TODAY) return "Pickup date cannot be in the past";
@@ -82,11 +88,22 @@ export function checkStep(step: number, d: BookingDraft, garments: Garment[], cf
 	}
 	if (step === 2) {
 		for (const it of d.items) {
+			const gname = garments.find((g) => g.id === it.gid)?.name ?? "";
+			for (const [aid, a] of Object.entries(it.accAlt ?? {})) {
+				if (!a.on || !it.acc.includes(aid)) continue;
+				const an = (garments.find((g) => g.id === it.gid)?.acc.find((x) => x.id === aid)?.name ?? "accessory") + " of " + gname;
+				if (!a.loc.trim()) return "Enter the alteration location for " + an;
+				if (!a.tailor) return "Select a tailor for " + an;
+				if (!a.due) return "Enter the expected completion date for " + an;
+				if (a.due < TODAY) return "Expected completion date cannot be in the past";
+				if (a.due > d.pickup) return "Alteration must finish on or before the pickup date";
+			}
 			if (!it.alt.on) continue;
 			const name = garments.find((g) => g.id === it.gid)?.name ?? "";
 			if (!it.alt.loc.trim()) return "Enter the alteration location for " + name;
 			if (!it.alt.tailor) return "Select a tailor for " + name;
 			if (!it.alt.due) return "Enter the expected completion date";
+			if (it.alt.due < TODAY) return "Expected completion date cannot be in the past";
 			if (it.alt.due > d.pickup) return "Alteration must finish on or before the pickup date";
 		}
 	}

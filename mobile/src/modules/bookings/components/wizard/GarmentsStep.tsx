@@ -10,7 +10,7 @@ import { Icon } from "@/common/components/ui/Icon";
 import { PickRow, Row, Stack, Swatch } from "@/common/components/ui/Rows";
 import { SearchBox } from "@/common/components/ui/SearchBox";
 import { TODAY } from "@/common/config/appConfig";
-import { useAllBookings, useCfg, useGarments, useSalesStaff, useScope } from "@/common/hooks/useLookups";
+import { useAccessoryStock, useAllBookings, useCfg, useGarments, useSalesStaff, useScope } from "@/common/hooks/useLookups";
 import { useTheme } from "@/common/theme/ThemeProvider";
 import { money } from "@/common/utils/format";
 import { toast } from "@/common/utils/toast";
@@ -30,6 +30,7 @@ export function GarmentsStep({ draft, set }: Props) {
 	const cfg = useCfg();
 	const { colors } = useTheme();
 	const garments = useGarments();
+	const stock = useAccessoryStock();
 	const staff = useSalesStaff(undefined, draft.branch);
 	const branches = useAppSelector((s) => s.branches.branches);
 	const [q, setQ] = useState("");
@@ -40,7 +41,10 @@ export function GarmentsStep({ draft, set }: Props) {
 	// A garment can be chosen when nothing else holds it on the pickup to return days (and the days between rentals).
 	const free = (x: (typeof garments)[number]) => canBook(x, draft.pickup, draft.ret, bookings, cfg.bufferDays);
 	const clash = draft.items.map((i) => g(i.gid)).filter((x) => x && !free(x));
-	const avail = garments.filter((x) => x.branch === draft.branch && free(x) && !draft.items.some((i) => i.gid === x.id) && (x.name + x.bc + x.color).toLowerCase().includes(q.toLowerCase()));
+	const LIMIT = 5;
+	const matches = garments.filter((x) => x.branch === draft.branch && free(x) && !draft.items.some((i) => i.gid === x.id) && (x.name + x.bc + x.color).toLowerCase().includes(q.toLowerCase()));
+	const searching = q.trim().length > 0;
+	const avail = searching ? matches : matches.slice(0, LIMIT);
 	const add = (gid: string) => { set("items", [...draft.items, { gid, acc: [], alt: { on: false, loc: "", req: "", desc: "", tailor: "", due: "" } }]); setQ(""); };
 	const onScanned = (code: string) => {
 		setScan(false);
@@ -66,13 +70,16 @@ export function GarmentsStep({ draft, set }: Props) {
 					<Stack gap={8}>
 						{avail.length ? avail.map((x) => (
 							<PickRow key={x.id} title={x.name} subtitle={`${x.bc} · ${x.size} · ${x.color}`} leading={<Swatch hex={x.hex} size={36} />} right={<AppText weight="bold">{money(x.rent)}</AppText>} onPress={() => add(x.id)} />
-						)) : <AppText size="sm" color="muted">No garments are available in this branch for these dates.</AppText>}
+						)) : <AppText size="sm" color="muted">{searching ? "No garments match your search." : "No garments are available in this branch for these dates."}</AppText>}
+						{!searching && matches.length > LIMIT ? <AppText size="sm" color="muted">Showing {LIMIT} of {matches.length} garments. Search by name or barcode to find others.</AppText> : null}
 					</Stack>
 				</Stack>
 			</Card>
 
+			<View style={{ marginTop: clash.length || (cfg.bulkThreshold > 0 && draft.items.length >= cfg.bulkThreshold) ? 16 : 0 }}>
 			{cfg.bulkThreshold > 0 && draft.items.length >= cfg.bulkThreshold ? <Banner color="info" title="Bulk booking" text={"With " + cfg.bulkThreshold + " or more garments the booking is assigned automatically to " + ({ sales: "a sales person", manager: "a manager", tailor: "a tailor", accountant: "an accountant" } as Record<string, string>)[cfg.bulkStaffType] + " (" + (cfg.bulkRule === "round_robin" ? "the one longest without a booking" : "the one with the fewest open bookings") + ")."} /> : null}
 			{clash.length ? <Banner color="warning" title="Already booked for these dates" text={clash.map((x) => x.name + " (" + x.bc + ")").join(", ") + (clash.length === 1 ? " is" : " are") + " held by another booking on these days, so can't be rented. Change the dates or remove " + (clash.length === 1 ? "it" : "them") + "."} /> : null}
+			</View>
 			<Card title={`Selected garments (${draft.items.length})`}>
 				{draft.items.length ? draft.items.map((it, i) => {
 					const gm = g(it.gid);
@@ -87,7 +94,7 @@ export function GarmentsStep({ draft, set }: Props) {
 									<Icon name="x" size={16} color={colors.text} />
 								</Pressable>
 							</Row>
-							{gm.acc.length ? <AccessoryStepper garment={gm} value={it.acc} onChange={(acc) => set("items", draft.items.map((x, k) => (k === i ? { ...x, acc } : x)))} /> : null}
+							{gm.acc.length ? <AccessoryStepper garment={gm} value={it.acc} max={(id) => (stock[id] == null ? Infinity : Math.max(0, stock[id] - draft.items.reduce((n, x, k) => n + (k === i ? 0 : x.acc.filter((y) => y === id).length), 0)))} onChange={(acc) => set("items", draft.items.map((x, k) => (k === i ? { ...x, acc, accAlt: Object.fromEntries(Object.entries(x.accAlt ?? {}).filter(([id]) => acc.includes(id))) } : x)))} /> : null}
 						</View>
 					);
 				}) : <AppText color="muted">No garments added yet.</AppText>}

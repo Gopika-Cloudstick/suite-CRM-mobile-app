@@ -108,7 +108,7 @@ export const mapEnquiry = (e: any, detail?: any): Enquiry => {
 		booking: e.booking_number ?? undefined
 	};
 };
-export const mapAccessory = (a: any): AccessoryItem => ({ id: String(a.id), name: a.name, price: Number(a.rental_price) || 0, active: a.is_active !== false });
+export const mapAccessory = (a: any): AccessoryItem => ({ id: String(a.id), name: a.name, price: Number(a.rental_price) || 0, quantity: Number(a.quantity ?? a.total_quantity) || 0, available: a.available != null ? Number(a.available) : a.quantity != null ? Number(a.quantity) : undefined, active: a.is_active !== false });
 
 export const mapGarment = (g: any, acc: any[] = g.accessories ?? []): Garment => ({
 	id: String(g.id),

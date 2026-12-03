@@ -67,6 +67,12 @@ export const useCustomers = () => useAppSelector((s) => s.customers.customers);
 
 export const useGarments = () => useAppSelector((s) => s.inventory.garments);
 
+/** Pieces in stock for each accessory (by id). An accessory the server gave no stock for is left out, so it is not limited. */
+export function useAccessoryStock() {
+	const list = useAppSelector((s) => s.inventory.accessories);
+	return useMemo(() => Object.fromEntries(list.filter((a) => a.available != null).map((a) => [a.id, a.available as number])) as Record<string, number>, [list]);
+}
+
 // The records of the branch(es) being worked in. Use these for lists and totals; use the plain hooks above to look a
 // record up by its id.
 export function useScopedGarments() {

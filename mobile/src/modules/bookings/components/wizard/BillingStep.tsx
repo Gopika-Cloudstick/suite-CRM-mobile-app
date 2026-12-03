@@ -1,10 +1,12 @@
+import { View } from "react-native";
 import { AppText } from "@/common/components/ui/AppText";
 import { Button } from "@/common/components/ui/Button";
 import { Card } from "@/common/components/ui/Card";
+import { BankField } from "@/common/components/ui/BankField";
 import { SelectField, TextField } from "@/common/components/ui/Fields";
 import { Kv } from "@/common/components/ui/Kv";
 import { Flex, Row, Stack } from "@/common/components/ui/Rows";
-import { BANKS, DISCOUNT_REASONS, PAY_MODES } from "@/common/config/appConfig";
+import { DISCOUNT_REASONS, PAY_MODES } from "@/common/config/appConfig";
 import { useBranch, useCfg, useDiscountRights, useGarments } from "@/common/hooks/useLookups";
 import { money } from "@/common/utils/format";
 import { useAppSelector } from "@/store/hooks";
@@ -52,14 +54,14 @@ export function BillingStep({ draft, set }: Props) {
 						</Row>
 						{p.mode !== "cash" ? (
 							<Row>
-								<Flex><SelectField label="Bank" value={p.bank} placeholder="Select bank" onChange={(v) => payPatch(i, { bank: v })} options={BANKS.map((b) => [b, b])} /></Flex>
+								<Flex><BankField value={p.bank} onChange={(v) => payPatch(i, { bank: v })} /></Flex>
 								<Flex><TextField label="Reference" value={p.ref} onChange={(v) => payPatch(i, { ref: v })} /></Flex>
 							</Row>
 						) : null}
 						{draft.pays.length > 1 ? <Button label="Remove payment" variant="ghost" size="sm" onPress={() => set("pays", draft.pays.filter((_, k) => k !== i))} /> : null}
 					</Stack>
 				))}
-				<Button label="Add payment line" icon="plus" variant="ghost" size="sm" onPress={() => set("pays", [...draft.pays, { amt: "", mode: "cash", bank: "", ref: "" }])} />
+				<View style={{ marginTop: 12, marginBottom: 8 }}><Button label="Add payment line" icon="plus" variant="ghost" size="sm" onPress={() => set("pays", [...draft.pays, { amt: "", mode: "cash", bank: "", ref: "" }])} /></View>
 				<Kv label="Collected now" value={money(t.paid)} />
 				<Kv label="Balance due at pickup" value={money(t.bal)} last />
 			</Card>

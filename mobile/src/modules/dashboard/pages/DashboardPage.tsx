@@ -114,7 +114,7 @@ export default function DashboardPage() {
 		<>
 			{loansDue.length ? (
 				<View style={{ marginBottom: 12 }}>
-					<AlertList title="garments to return" subtitle="tap to view" items={loansDue.map((t) => ({ title: t.name, code: t.code, route: `${t.from} → ${t.to}`, late: !isDueToday(t), tag: isDueToday(t) ? "Due today" : "Overdue " + dshort(t.expected) }))} />
+					<AlertList title="Garment Transfers to Return" subtitle="tap to view" items={loansDue.map((t) => ({ title: t.name, code: t.code, onPress: () => router.push({ pathname: "/transfers", params: { open: t.id } }), route: `${t.from} → ${t.to}`, late: !isDueToday(t), tag: isDueToday(t) ? "Due today" : "Overdue " + dshort(t.expected) }))} />
 				</View>
 			) : null}
 			<Funnel

@@ -13,6 +13,10 @@ export interface AccessoryItem {
 	id: string;
 	name: string;
 	price: number;
+	/** Total pieces of this accessory in inventory. */
+	quantity?: number;
+	/** Pieces not out on a booking right now (the most that can be taken). Missing when the server does not say. */
+	available?: number;
 	active: boolean;
 }
 

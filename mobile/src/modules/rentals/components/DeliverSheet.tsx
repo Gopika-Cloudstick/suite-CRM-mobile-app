@@ -5,20 +5,21 @@ import { AppText } from "@/common/components/ui/AppText";
 import { Avatar } from "@/common/components/ui/Avatar";
 import { Button } from "@/common/components/ui/Button";
 import { Card } from "@/common/components/ui/Card";
+import { BankField } from "@/common/components/ui/BankField";
 import { SelectField, TextField } from "@/common/components/ui/Fields";
 import { Icon } from "@/common/components/ui/Icon";
 import { IconTile } from "@/common/components/ui/IconTile";
 import { Pill } from "@/common/components/ui/Badge";
 import { Row, Stack, Swatch } from "@/common/components/ui/Rows";
 import { Sheet } from "@/common/components/ui/Sheet";
-import { BANKS, PAY_MODES } from "@/common/config/appConfig";
+import { PAY_MODES } from "@/common/config/appConfig";
 import { useCfg, useCustomers, useGarments } from "@/common/hooks/useLookups";
 import { useTheme } from "@/common/theme/ThemeProvider";
 import { dfmt, money, plural } from "@/common/utils/format";
 import { toast } from "@/common/utils/toast";
 import { useAppDispatch } from "@/store/hooks";
 import { CameraScanner } from "@/modules/bookings/components/wizard/CameraScanner";
-import { deliverBooking } from "@/modules/bookings/store/bookingThunks";
+import { verifyDelivery } from "@/modules/bookings/store/bookingThunks";
 import type { Booking } from "@/modules/bookings/types/booking.types";
 import { PaymentSheet } from "@/modules/bookings/components/PaymentSheet";
 import { accGroups, activeItems, balOf, invTotal, paidOf } from "@/modules/bookings/utils/bookingMath";
@@ -66,15 +67,16 @@ export function DeliverSheet({ booking: b, visible, onClose }: Props) {
 	};
 
 	const confirm = () => {
-		if (left) return toast("Check every garment before delivering");
+		if (left) return toast("Check every garment before verifying");
 		if (accPending.length) return toast("Verify all accessories of " + gOf(accPending[0].gid).name + " before handing it over");
 		// The full security deposit is collected before handover; a part payment is not accepted.
 		const deposit = depNeed ? +dep || b.deposit!.required : null;
 		if (deposit !== null && deposit < b.deposit!.required) return toast("Collect the full security deposit of " + money(b.deposit!.required));
 		if (deposit !== null && dmode !== "cash" && !dbank) return toast("Select the bank");
-		dispatch(deliverBooking(b.id, deposit, deposit !== null ? { mode: dmode, bank: dmode === "cash" ? "" : dbank, ref: dref.trim() } : undefined));
+		// Only verifies: the booking becomes Delivered when the pickup handover is confirmed.
+		dispatch(verifyDelivery(b.id, deposit, deposit !== null ? { mode: dmode, bank: dmode === "cash" ? "" : dbank, ref: dref.trim() } : undefined));
 		onClose();
-		toast(b.id + " delivered");
+		toast("Garments verified. Confirm the pickup handover to deliver.");
 	};
 
 	const row = (icon: "wallet" | "shield", t: string, s: string, ok: boolean, no: string) => (
@@ -93,10 +95,10 @@ export function DeliverSheet({ booking: b, visible, onClose }: Props) {
 			<Sheet footer={
 					<>
 						{bal > 0 ? <Button label={"Add payment " + money(bal)} icon="wallet" variant="ghost" block onPress={() => setPayOpen(true)} /> : null}
-						<Button label="Hand over garments" icon="hanger" block disabled={left > 0 || bal > 0 || accPending.length > 0} onPress={confirm} />
-						<AppText size="xs" color="muted" align="center">{bal > 0 ? "Collect the balance of " + money(bal) + " first." : left ? `${plural(left, "garment")} left to check.` : accPending.length ? "Tick every accessory of " + gOf(accPending[0].gid).name + "." : "All set. The booking moves to Delivered."}</AppText>
+						<Button label="Verify Garment" icon="check" block disabled={left > 0 || bal > 0 || accPending.length > 0} onPress={confirm} />
+						<AppText size="xs" color="muted" align="center">{bal > 0 ? "Collect the balance of " + money(bal) + " first." : left ? `${plural(left, "garment")} left to check.` : accPending.length ? "Tick every accessory of " + gOf(accPending[0].gid).name + "." : "All set. Verify, then confirm the pickup handover to deliver."}</AppText>
 					</>
-				} visible={visible} title={"Hand over " + b.id} onClose={onClose}>
+				} visible={visible} title={"Verify garments " + b.id} onClose={onClose}>
 				<Row>
 					<View style={{ flex: 1, flexDirection: "row", alignItems: "center", gap: 12, padding: 12, borderRadius: 16, backgroundColor: colors.surface2 }}>
 						<Avatar name={c.name} />
@@ -107,7 +109,7 @@ export function DeliverSheet({ booking: b, visible, onClose }: Props) {
 					</View>
 				</Row>
 				<View>
-					<AppText size="sm" weight="bold" color="muted">Before you hand over</AppText>
+					<AppText size="sm" weight="bold" color="muted">Before you verify</AppText>
 					{row("wallet", "Balance collected", (b.invoice ? b.invoice.no + ": " : "") + (bal ? money(bal) + " still due" : money(paidOf(b)) + " of " + money(invTotal(b))), !bal, "Due")}
 					{cfg.deposit && b.deposit ? row("shield", "Security deposit", money(b.deposit.required) + ", refunded after return", !depNeed, "To collect") : null}
 				</View>
@@ -155,7 +157,7 @@ export function DeliverSheet({ booking: b, visible, onClose }: Props) {
 						<Stack>
 							<TextField label="Amount" keyboard="decimal-pad" placeholder={String(b.deposit!.required)} hint={"Required " + money(b.deposit!.required)} value={dep} onChange={setDep} />
 							<SelectField label="Mode" value={dmode} onChange={setDmode} options={PAY_MODES} />
-							{dmode !== "cash" ? <SelectField label="Bank" value={dbank} onChange={setDbank} options={BANKS.map((x) => [x, x])} placeholder="Select bank" /> : null}
+							{dmode !== "cash" ? <BankField value={dbank} onChange={setDbank} /> : null}
 							<TextField label="Reference" value={dref} onChange={setDref} />
 							<AppText size="sm" color="muted">Entered {money(entered)} of {money(b.deposit!.required)}</AppText>
 						</Stack>

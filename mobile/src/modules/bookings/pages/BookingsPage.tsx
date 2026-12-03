@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Pressable, View } from "react-native";
+import { View } from "react-native";
 import { router, useLocalSearchParams } from "expo-router";
 
 import { Screen } from "@/common/components/layout/Screen";
@@ -15,7 +15,6 @@ import { useAppDispatch, useAppSelector } from "@/store/hooks";
 import { BookingRow } from "../components/BookingRow";
 import { statusOf } from "@/common/utils/status";
 import { useActiveTabBy } from "@/common/utils/tabState";
-import { AppText } from "@/common/components/ui/AppText";
 import { BookingFiltersSheet } from "../components/BookingFiltersSheet";
 import { defaultFilters, setFilters } from "../store/bookingSlice";
 import type { Booking } from "../types/booking.types";
@@ -119,21 +118,15 @@ export default function BookingsPage() {
 	const pinned = (
 		<View style={{ gap: 8 }}>
 			<SearchFilter value={query} onChange={setQuery} placeholder="Name, code or garment" onFilter={() => setOpen(true)} active={filterCount > 0 || status !== "all"} />
-			{status !== "all" ? (
-				<Pressable onPress={() => setStatus("all")} accessibilityRole="button" accessibilityLabel="Clear status filter" style={{ alignSelf: "flex-start", flexDirection: "row", alignItems: "center", gap: 6, paddingVertical: 6, paddingLeft: 12, paddingRight: 8, borderRadius: 999, backgroundColor: colors.accentSoft, borderWidth: 1, borderColor: colors.border }}>
-					<AppText size="sm" weight="semibold" style={{ color: colors.primary }}>{status === "active" ? "Active" : statusOf(status)[0]}</AppText>
-					<Icon name="x" size={14} color={colors.primary} />
-				</Pressable>
-			) : null}
 		</View>
 	);
 
 	const tiles = (
 		<View style={{ marginBottom: 4 }}>
 			<StatTiles items={[
-				{ label: "Booked", value: count("booked"), icon: "calendar", color: "primary", onPress: () => setStatus((c) => (c === "booked" ? "all" : "booked")) },
-				{ label: "Ready", value: count("ready_to_deliver"), icon: "check", color: "primary", onPress: () => setStatus((c) => (c === "ready_to_deliver" ? "all" : "ready_to_deliver")) },
-				{ label: "Overdue", value: count("overdue"), icon: "alert", color: "primary", onPress: () => setStatus((c) => (c === "overdue" ? "all" : "overdue")) }
+				{ label: "Booked", value: count("booked"), icon: "calendar", color: "primary", active: status === "booked", onPress: () => setStatus((c) => (c === "booked" ? "all" : "booked")) },
+				{ label: "Ready", value: count("ready_to_deliver"), icon: "check", color: "primary", active: status === "ready_to_deliver", onPress: () => setStatus((c) => (c === "ready_to_deliver" ? "all" : "ready_to_deliver")) },
+				{ label: "Overdue", value: count("overdue"), icon: "alert", color: "primary", active: status === "overdue", onPress: () => setStatus((c) => (c === "overdue" ? "all" : "overdue")) }
 			]} />
 		</View>
 	);

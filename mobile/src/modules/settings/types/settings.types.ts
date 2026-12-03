@@ -35,6 +35,8 @@ export interface AppSettings {
 	lateFeeType: "daily" | "slab";
 	countryCode: string;
 	terms: string;
+	/** Banks offered when a payment is taken by card, UPI or transfer. Added and removed from the bank picker. */
+	banks: string[];
 }
 
 export type ThemePref = "system" | "light" | "dark";
