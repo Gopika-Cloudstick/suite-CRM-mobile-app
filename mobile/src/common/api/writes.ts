@@ -77,11 +77,20 @@ export async function createBookingOnServer(draft: BookingDraft): Promise<string
 		expected_return_date: draft.ret,
 		notes: draft.notes,
 		assigned_staff_id: staffId(draft.staff),
-		items: draft.items.map((it) => ({
-			garment_id: numId(it.gid),
-			accessory_ids: it.acc.map(numId),
-			...(it.alt.on ? { alteration: { location: it.alt.loc, requirement: it.alt.req, description: it.alt.desc, assigned_staff_id: staffId(it.alt.tailor), expected_completion_date: it.alt.due } } : {})
-		}))
+		items: draft.items.map((it) => {
+			// The garment's own alteration first, then one for each accessory (named in its location, as the website does).
+			const g = s.inventory.garments.find((x) => x.id === it.gid);
+			const alts = [
+				...(it.alt.on ? [it.alt] : []),
+				...Object.entries(it.accAlt ?? {}).filter(([id, a]) => a.on && it.acc.includes(id)).map(([id, a]) => ({ ...a, loc: (g?.acc.find((x) => x.id === id)?.name ?? "Accessory") + " - " + a.loc.trim() }))
+			].map((a) => ({ location: a.loc, requirement: a.req, description: a.desc, assigned_staff_id: staffId(a.tailor), expected_completion_date: a.due }));
+			return {
+				garment_id: numId(it.gid),
+				accessory_ids: it.acc.map(numId),
+				...(alts.length ? { alteration: alts[0] } : {}),
+				...(alts.length > 1 ? { alterations: alts.slice(1) } : {})
+			};
+		})
 	};
 	if (draft.deposit !== "" && !isNaN(+draft.deposit)) body.deposit_amount = +draft.deposit;
 	if (known) body.customer_id = known;
@@ -263,11 +272,11 @@ export const categoryActiveOnServer = (name: string, active: boolean) =>
 	flip(() => { store.dispatch(setCategoryActive({ name, active })); }, () => { store.dispatch(setCategoryActive({ name, active: !active })); }, async () => { await api.patch(`/category/${catId(name)}/is_active`, { status: active }); });
 export const categoryDeleteOnServer = (name: string) => runAndSync(() => api.del(`/category/${catId(name)}/delete`), "Category deleted", ["garmentCategories"]);
 
-export const accessorySaveOnServer = (name: string, price: number, editId?: string) =>
+export const accessorySaveOnServer = (name: string, price: number, quantity: number, editId?: string) =>
 	runAndSync(async () => {
-		const body = { name, rental_price: price };
+		const body = { name, rental_price: price, quantity };
 		const made = editId ? (await api.patch(`/accessory/${editId}/update`, body)).data : (await api.post("/accessory", body)).data;
-		return { id: String(made?.id ?? editId), name, price, active: true };
+		return { id: String(made?.id ?? editId), name, price, quantity, active: true };
 	}, editId ? "Accessory updated" : "Accessory added", ["accessories"]);
 export const accessoryActiveOnServer = (id: string, active: boolean) =>
 	flip(() => { store.dispatch(setAccessoryActive({ id, active })); }, () => { store.dispatch(setAccessoryActive({ id, active: !active })); }, async () => { await api.patch(`/accessory/${id}/is_active`, { status: active }); });

@@ -43,7 +43,7 @@ export function Button({ label, onPress, variant = "solid", size = "md", icon, t
 			hitSlop={square ? 0 : size === "sm" ? 6 : 2}
 			style={({ pressed }) => [
 				styles.base,
-				{ minHeight: h, backgroundColor: map.bg, borderColor: map.border, opacity: disabled ? 0.4 : pressed ? 0.85 : 1 },
+				{ minHeight: h, backgroundColor: map.bg, borderColor: map.border, borderWidth: variant === "solid" ? 0 : 1, overflow: "hidden", opacity: disabled ? 0.4 : pressed ? 0.85 : 1 },
 				square ? { width: sizes.control, paddingHorizontal: 0 } : { paddingHorizontal: size === "sm" ? 12 : 14 },
 				block && { alignSelf: "stretch" },
 				flex !== undefined && { flex }

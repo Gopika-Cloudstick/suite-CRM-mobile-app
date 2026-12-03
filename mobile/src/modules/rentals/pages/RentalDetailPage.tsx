@@ -85,7 +85,8 @@ export default function RentalDetailPage() {
 						</Card>
 						<Card title="Garments">
 							<GarmentChecklist booking={b} track="delivered" />
-							<View style={{ marginTop: 10 }}><Button label="Deliver garments" block disabled={bal > 0 || !inv} onPress={() => setSheet("deliver")} /></View>
+							<View style={{ marginTop: 10 }}><Button label={b.verified ? "Garments verified" : "Verify Garment"} block disabled={bal > 0 || !inv || !!b.verified} onPress={() => setSheet("deliver")} />
+							{b.verified ? <AppText size="sm" color="muted" style={{ marginTop: 6 }}>Verified. Confirm the pickup handover below to mark the garments Delivered.</AppText> : null}</View>
 							{bal > 0 ? <AppText size="sm" color="muted" style={{ marginTop: 6 }}>Collect the balance of {money(bal)} first.</AppText> : null}
 						</Card>
 						<HandoverCard booking={b} kind="pickup" />

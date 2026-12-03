@@ -40,7 +40,7 @@ export function InvoiceFilterSheet({ visible, value, onApply, onClose }: Props) 
 		>
 			<SelectField label="Status" value={f.status} onChange={(v) => set("status", v)} placeholder="All statuses" options={INVOICE_STATUSES} />
 			<SelectField label="Payment mode" value={f.mode} onChange={(v) => set("mode", v)} placeholder="Any payment mode" options={PAY_MODES} />
-			{scope.isBound ? null : <SelectField label="Branch" value={f.branch} onChange={(v) => set("branch", v)} placeholder="All branches" options={branches.map((b) => [b.id, b.name] as [string, string])} />}
+			{!scope.all ? null : <SelectField label="Branch" value={f.branch} onChange={(v) => set("branch", v)} placeholder="All branches" options={branches.map((b) => [b.id, b.name] as [string, string])} />}
 			<DateField label="From" value={f.from} max={f.to || undefined} onChange={(v) => set("from", v)} />
 			<DateField label="To" value={f.to} min={f.from || undefined} onChange={(v) => set("to", v)} />
 			<SwitchRow label="Pending balance only" value={f.pending} onChange={(v) => set("pending", v)} />

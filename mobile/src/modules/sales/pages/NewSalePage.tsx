@@ -7,10 +7,11 @@ import { Screen } from "@/common/components/layout/Screen";
 import { AppText } from "@/common/components/ui/AppText";
 import { Button } from "@/common/components/ui/Button";
 import { Card } from "@/common/components/ui/Card";
+import { BankField } from "@/common/components/ui/BankField";
 import { SelectField, TextField } from "@/common/components/ui/Fields";
 import { Kv } from "@/common/components/ui/Kv";
 import { Flex, PickRow, Row, Stack } from "@/common/components/ui/Rows";
-import { BANKS, PAY_MODES, TODAY } from "@/common/config/appConfig";
+import { PAY_MODES, TODAY } from "@/common/config/appConfig";
 import { useBranch, useCfg, useSalesStaff, useScope } from "@/common/hooks/useLookups";
 import { SearchBox } from "@/common/components/ui/SearchBox";
 import { CameraScanner } from "@/modules/bookings/components/wizard/CameraScanner";
@@ -19,7 +20,7 @@ import { toast } from "@/common/utils/toast";
 import { useAppSelector } from "@/store/hooks";
 import { yearBlock } from "@/modules/branches/utils/financialYear";
 import type { CartLine } from "../types/sale.types";
-import { computeSale, round2 } from "../utils/saleMath";
+import { computeSale, productMatches, round2 } from "../utils/saleMath";
 
 interface PayLine {
 	amt: string;
@@ -56,7 +57,7 @@ export default function NewSalePage() {
 	const [notes, setNotes] = useState("");
 	const stockOf = (id: string) => all.find((p) => p.id === id)?.stock ?? 0;
 	const needle = find.trim().toLowerCase();
-	const shown = products.filter((p) => p.active && p.stock > 0 && (!needle || (p.name + " " + p.sku + " " + p.brand).toLowerCase().includes(needle))).slice(0, 24);
+	const shown = products.filter((p) => p.active && p.stock > 0 && productMatches(p, find)).slice(0, 24);
 	const matches = phone.length >= 1 && !picked ? customers.filter((c) => c.phone.startsWith(phone) && c.phone !== phone).slice(0, 5) : [];
 	const chooseBranch = (id: string) => { setBranchId(id); setCart([]); setWho(""); };
 
@@ -129,7 +130,7 @@ export default function NewSalePage() {
 					{branchId ? (
 						<>
 							<View style={{ flexDirection: "row", gap: 8 }}>
-								<SearchBox flat value={find} onChangeText={setFind} placeholder="Search by name, SKU or brand" />
+								<SearchBox flat value={find} onChangeText={setFind} placeholder="Search by product ID, name or brand" />
 								<Button icon="scan" variant="ghost" square accessibilityLabel="Scan a barcode" onPress={() => setScan(true)} />
 							</View>
 							{shown.map((p) => {
@@ -186,7 +187,7 @@ export default function NewSalePage() {
 							</Row>
 							{p.mode !== "cash" ? (
 								<Row>
-									<Flex><SelectField label="Bank" req value={p.bank} placeholder="Select bank" onChange={(v) => patch(i, { bank: v })} options={BANKS.map((b) => [b, b])} /></Flex>
+									<Flex><BankField req value={p.bank} onChange={(v) => patch(i, { bank: v })} /></Flex>
 									<Flex><TextField label="Reference" value={p.ref} onChange={(v) => patch(i, { ref: v })} /></Flex>
 								</Row>
 							) : null}

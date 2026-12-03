@@ -36,3 +36,18 @@ export const payLabel = (s: Sale) => {
 
 /** The categories of the products on a sale (sales made before products were tracked by id have none). */
 export const saleCategories = (s: Sale, products: Product[]) => [...new Set(s.items.map((i) => products.find((p) => p.id === i[3])?.cat).filter((c): c is string => !!c))];
+
+const squash = (s: string) => s.toLowerCase().replace(/[\s\-_/]+/g, "");
+
+/** Whether a product answers a search: by its product ID (the SKU printed on it, or its record number), name, brand, size or colour.
+ *  Case, spaces and dashes are ignored, so "ps 0012" finds "PS-0012". */
+export function productMatches(p: { id: string; sku: string; name: string; brand?: string; size?: string; color?: string }, search: string): boolean {
+	const text = search.trim().toLowerCase();
+	if (!text) return true;
+	const flat = squash(text);
+	const fields = [p.id, p.sku, p.name, p.brand ?? "", p.size ?? "", p.color ?? ""];
+	if (fields.some((f) => squash(f).includes(flat))) return true;
+	// Several words: each one has to be somewhere in the product ("blue kurta").
+	const words = text.split(/\s+/).filter(Boolean);
+	return words.length > 1 && words.every((w) => fields.some((f) => f.toLowerCase().includes(w)));
+}

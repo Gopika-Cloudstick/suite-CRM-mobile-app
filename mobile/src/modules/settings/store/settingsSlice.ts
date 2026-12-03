@@ -1,4 +1,5 @@
 import { createSlice, type PayloadAction } from "@reduxjs/toolkit";
+import { BANKS } from "@/common/config/appConfig";
 
 import type { AppSettings, SettingsState, ThemePref } from "../types/settings.types";
 
@@ -26,6 +27,7 @@ const initialState: SettingsState = {
 	lateFeeType: "daily",
 	countryCode: "91",
 	terms: "",
+	banks: [...BANKS],
 	theme: "light",
 	branchId: "b1",
 	user: "Karan Patel",

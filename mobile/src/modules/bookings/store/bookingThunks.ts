@@ -4,13 +4,13 @@ import { discountRights } from "@/common/utils/discount";
 import { specialAllowed } from "@/common/utils/permissions";
 import { money, nowStamp } from "@/common/utils/format";
 import type { AppDispatch, RootState } from "@/store";
-import { addCustomer } from "@/modules/customers/store/customerSlice";
+import { addCustomer, updateCustomer } from "@/modules/customers/store/customerSlice";
 import { enquiryConverted } from "@/modules/enquiries/store/enquirySlice";
 import { addRequest } from "@/modules/invoices/store/discountSlice";
 import { setGarmentStatus, countRental } from "@/modules/inventory/store/inventorySlice";
-import { alterationStatusSet, bookingCancelled, bookingCreated, bookingItemsChanged, delivered, garmentReturned, markedReady, paymentAdded } from "./bookingSlice";
+import { alterationStatusSet, deliveryVerified, bookingCancelled, bookingCreated, bookingItemsChanged, delivered, garmentReturned, markedReady, paymentAdded } from "./bookingSlice";
 import { nbTotals } from "../utils/draftMath";
-import type { Booking, BookingDraft, BookingItem, Damage } from "../types/booking.types";
+import type { AlterationInput, Booking, BookingDraft, BookingItem, Damage } from "../types/booking.types";
 import { HOLDING, activeItems, baseRent, canBook, itemRent, lateRulesOf, pendingAlts } from "../utils/bookingMath";
 import type { GarmentStatus } from "@/modules/inventory/types/inventory.types";
 import type { Customer } from "@/modules/customers/types/customer.types";
@@ -54,7 +54,9 @@ export const createBooking = (draft: BookingDraft): Thunk<string> => (dispatch, 
 	const branch = s.branches.branches.find((b) => b.id === draft.branch)!;
 	const { limit } = discountRights(s.staff.staff, cfg);
 	const t = nbTotals(draft, s.inventory.garments, cfg, branch, limit);
-	let cust: Customer | undefined = (draft.cust.id ? s.customers.customers.find((c) => c.id === draft.cust.id) : undefined) ?? s.customers.customers.find((c) => c.phone === draft.cust.phone && c.type === "rental");
+	let cust: Customer | undefined = (draft.cust.id ? s.customers.customers.find((c) => c.id === draft.cust.id) : undefined) ?? s.customers.customers.find((c) => c.phone === draft.cust.phone);
+	// A sale customer who books becomes a rental customer (the website does the same).
+	if (cust && cust.type === "sale") { cust = { ...cust, type: "rental" }; dispatch(updateCustomer(cust)); }
 	if (!cust) {
 		const n = s.customers.customers.length + 1;
 		cust = { id: "c" + n, code: "UC-C" + String(n).padStart(4, "0"), type: "rental", branch: draft.branch, since: TODAY, notes: [], name: draft.cust.name, phone: draft.cust.phone, email: draft.cust.email, city: draft.cust.city, address: draft.cust.address, idType: draft.cust.idType, idNo: draft.cust.idNo };
@@ -72,7 +74,15 @@ export const createBooking = (draft: BookingDraft): Thunk<string> => (dispatch, 
 		id,
 		cust: cust.id,
 		branch: draft.branch,
-		items: draft.items.map((it) => ({ gid: it.gid, acc: it.acc.slice(), alt: it.alt.on ? { loc: it.alt.loc, req: it.alt.req, desc: it.alt.desc, tailor: it.alt.tailor, due: it.alt.due, status: "pending" } : null, deliveredAt: null, returnedAt: null, status: "active" })),
+		items: draft.items.map((it) => {
+			const g = s.inventory.garments.find((x) => x.id === it.gid);
+			const mk = (a: AlterationInput, prefix = "") => ({ loc: prefix + a.loc, req: a.req, desc: a.desc, tailor: a.tailor, due: a.due, status: "pending" as const });
+			const alts = [
+				...(it.alt.on ? [mk(it.alt)] : []),
+				...Object.entries(it.accAlt ?? {}).filter(([aid, a]) => a.on && it.acc.includes(aid)).map(([aid, a]) => mk(a, (g?.acc.find((x) => x.id === aid)?.name ?? "Accessory") + " - "))
+			];
+			return { gid: it.gid, acc: it.acc.slice(), alt: alts[0] ?? null, ...(alts.length > 1 ? { more: alts.slice(1) } : {}), deliveredAt: null, returnedAt: null, status: "active" as const };
+		}),
 		booked: TODAY,
 		pickup: draft.pickup,
 		ptime: draft.ptime,
@@ -248,6 +258,15 @@ export const recordPayment = (id: string, amt: number, mode: string, ref: string
 	paymentOnServer(id, amt, mode, reference, bank);
 };
 
+// Step 1: the garments are scanned and checked. The booking stays ready to deliver.
+export const verifyDelivery = (id: string, deposit: number | null, via?: { mode: string; bank: string; ref: string }): Thunk => (dispatch, getState) => {
+	const s = getState();
+	const b = s.bookings.bookings.find((x) => x.id === id);
+	if (!b || b.status !== "ready_to_deliver") return;
+	dispatch(deliveryVerified({ id, deposit, via, by: s.settings.user }));
+};
+
+// Step 2, run when the pickup handover is confirmed: only now are the garments marked Delivered.
 export const deliverBooking = (id: string, deposit: number | null, via?: { mode: string; bank: string; ref: string }): Thunk => (dispatch, getState) => {
 	const s = getState();
 	const b = s.bookings.bookings.find((x) => x.id === id);

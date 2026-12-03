@@ -39,7 +39,7 @@ export function RentalsQueuePage({ queue }: { queue: RentalQueue }) {
 			list={{ data: rows, keyOf: (b) => b.id, joined: true, render: (b) => <RentalCard booking={b} queue={queue} />, empty: <Empty text={EMPTIES[queue]} /> }}
 		>
 			<View style={{ height: Math.max(0, topH - 16) }} />
-			{queues.overdue.length && queue !== "overdue" ? (
+			{queues.overdue.length && queue === "deliver" ? (
 				<Note color="danger" icon="alert" chevron onPress={() => openTab("overdue")} title={`${plural(queues.overdue.length, "rental")} ${queues.overdue.length > 1 ? "are" : "is"} past the return date`} text={`Late fee ${money(cfg.lateFee)} a day. Call to arrange the return.`} />
 			) : null}
 			<GroupHead title={HEADS[queue]} count={rows.length} first />

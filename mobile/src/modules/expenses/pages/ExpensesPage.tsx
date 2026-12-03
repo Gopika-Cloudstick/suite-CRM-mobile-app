@@ -1,4 +1,7 @@
 import { expenseCategoryActiveOnServer, expenseCategoryDeleteOnServer, expenseDeleteOnServer } from "@/common/api/writes";
+import { expenseCatIds } from "@/common/api/mappers";
+import { exportQuery } from "@/common/api/exporter";
+import { ExportAction } from "@/common/components/ui/ExportAction";
 import { useMemo, useState } from "react";
 import { View } from "react-native";
 import { router } from "expo-router";
@@ -171,6 +174,7 @@ export default function ExpensesPage() {
 		<>
 			<Screen swipe={swipe}
 				title="Expenses"
+				right={tab === "categories" ? undefined : <ExportAction path="/expense" name="expenses" title="Download expenses" query={exportQuery({ search: q.trim(), from: f.from, to: f.to, branch_id: f.branch, category_id: f.cat ? expenseCatIds.get(f.cat) : "", payment_mode: f.mode })} />}
 				fab={change && tab === "expenses" ? { label: "Add expense", onPress: () => setForm("new") } : change && tab === "categories" ? { label: "Add category", onPress: () => setCat("new") } : undefined}
 				list={listProps as never}
 			>

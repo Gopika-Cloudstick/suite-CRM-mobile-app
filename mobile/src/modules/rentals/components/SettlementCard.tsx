@@ -4,10 +4,11 @@ import { AppText } from "@/common/components/ui/AppText";
 import { Button } from "@/common/components/ui/Button";
 import { Card } from "@/common/components/ui/Card";
 import { Banner } from "@/common/components/ui/Feedback";
+import { BankField } from "@/common/components/ui/BankField";
 import { SelectField, TextField } from "@/common/components/ui/Fields";
 import { KvList } from "@/common/components/ui/Kv";
 import { Stack } from "@/common/components/ui/Rows";
-import { BANKS, PAY_MODES } from "@/common/config/appConfig";
+import { PAY_MODES } from "@/common/config/appConfig";
 import { useCan, useCfg, useUser } from "@/common/hooks/useLookups";
 import { money } from "@/common/utils/format";
 import { toast } from "@/common/utils/toast";
@@ -72,7 +73,7 @@ export function SettlementCard({ booking: b }: { booking: Booking }) {
 					{open && can("Rental", "change") ? (
 						<>
 							<SelectField label="Refund mode" value={mode} onChange={setMode} options={PAY_MODES} />
-							{needBank ? <SelectField label="Bank" value={bank} onChange={setBank} options={BANKS.map((x) => [x, x])} placeholder="Select bank" /> : null}
+							{needBank ? <BankField value={bank} onChange={setBank} /> : null}
 							<TextField label="Reference" value={ref} onChange={setRef} />
 							<AppText size="sm" color="muted">{s.refundable > 0 ? money(s.refundable) + " will be refunded to the customer." : "The deposit is fully used, nothing will be refunded."}{s.extraDue > 0 ? " " + money(s.extraDue) + " will stay due on the invoice." : ""}</AppText>
 							<Button label="Settle deposit" block onPress={settle} />

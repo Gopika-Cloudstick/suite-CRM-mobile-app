@@ -1,16 +1,19 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { exportQuery } from "@/common/api/exporter";
+import { ExportAction } from "@/common/components/ui/ExportAction";
 import { View } from "react-native";
+import { useLocalSearchParams } from "expo-router";
 
 import { Screen } from "@/common/components/layout/Screen";
 import { useTabSwipe } from "@/common/hooks/useTabSwipe";
 import { Badge, Pill } from "@/common/components/ui/Badge";
 import { Button } from "@/common/components/ui/Button";
-import { ChipRow, Segmented } from "@/common/components/ui/Chips";
+import { Segmented } from "@/common/components/ui/Chips";
 import { Empty } from "@/common/components/ui/Empty";
 import { TextField } from "@/common/components/ui/Fields";
 import { Kv } from "@/common/components/ui/Kv";
 import { ConfirmSheet, ReasonSheet } from "@/common/components/ui/ReasonSheet";
-import { Half, Kpi, KpiGrid, ListItem } from "@/common/components/ui/Rows";
+import { Half, Kpi, KpiGrid, ListItem, Third } from "@/common/components/ui/Rows";
 import { SearchFilter } from "@/common/components/ui/FindList";
 import { Sheet } from "@/common/components/ui/Sheet";
 import { AppText } from "@/common/components/ui/AppText";
@@ -37,7 +40,10 @@ export default function TransfersPage() {
 	const [q, setQ] = useState("");
 	const [filters, setFilters] = useState<TransferFilters>(NO_TRANSFER_FILTERS);
 	const [filterOpen, setFilterOpen] = useState(false);
-	const [openId, setOpenId] = useState("");
+	// Arriving from the dashboard with ?open=<id> shows that transfer's details straight away.
+	const { open: openParam } = useLocalSearchParams<{ open?: string }>();
+	const [openId, setOpenId] = useState(typeof openParam === "string" ? openParam : "");
+	useEffect(() => { if (typeof openParam === "string" && openParam) setOpenId(openParam); }, [openParam]);
 	const [form, setForm] = useState(false);
 	const [returning, setReturning] = useState<Transfer | null>(null);
 	const [unitsFor, setUnitsFor] = useState<Transfer | null>(null);
@@ -77,6 +83,7 @@ export default function TransfersPage() {
 		<>
 			<Screen swipe={swipe}
 				title="Stock transfers"
+				right={<ExportAction path={tab === "garments" ? "/transfer" : "/product-transfer"} name={tab === "garments" ? "stock-transfers" : "product-transfers"} title="Download transfers" query={exportQuery({ search: q.trim(), transfer_type: filters.type, status: filters.status === DUE_TODAY || filters.status === OVERDUE ? "" : filters.status, overdue: filters.status === OVERDUE, branch_id: filters.branch, from: filters.from, to: filters.to })} />}
 				fab={canChange ? { label: "New transfer", onPress: () => setForm(true) } : undefined}
 				list={{
 					data: rows,
@@ -88,10 +95,7 @@ export default function TransfersPage() {
 							subtitle={t.code + (t.kind === "product" ? (t.type === "temporary" && t.status !== "returned" ? " · " + outstanding(t) + " of " + t.qty + " units out" : " · " + t.qty + " units") : "")}
 							lines={[
 								`${t.from} → ${t.to}`,
-								`${titleCase(t.type)} · ${t.status === "scheduled" ? "Scheduled " : ""}${dfmt(t.date)}`,
-								...(t.type === "temporary" ? [`Expected back ${t.expected ? dfmt(t.expected) : "-"}${t.returned ? " · Returned " + dfmt(t.returned) : ""}`] : []),
-								...(t.note ? [t.note] : []),
-								...(t.by ? ["By " + t.by] : [])
+								`${titleCase(t.type)} · ${t.status === "scheduled" ? "Scheduled " : ""}${dfmt(t.date)}${t.type === "temporary" ? " · Back " + (t.returned ? "on " + dfmt(t.returned) : t.expected ? dfmt(t.expected) : "-") : ""}`
 							]}
 							right={statusPill(t)}
 							onPress={() => setOpenId(t.id)}
@@ -102,14 +106,12 @@ export default function TransfersPage() {
 			>
 				<Segmented value={tab} onChange={setTab} options={[["garments", "Garments"], ["products", "Products"]]} />
 				<KpiGrid>
-					<Half><Kpi label="Garments on loan" value={summary.garmentsOnLoan} hint="Temporary, not yet returned" /></Half>
-					<Half><Kpi label="Product units on loan" value={summary.unitsOnLoan} /></Half>
-					<Half><Kpi label="Overdue returns" value={tabSummary.overdue} color={tabSummary.overdue ? "danger" : undefined} hint="Past the expected return" onPress={() => setQuick(OVERDUE)} /></Half>
-					<Half><Kpi label="Due today" value={tabSummary.dueToday} color={tabSummary.dueToday ? "warning" : undefined} hint={quick === DUE_TODAY ? "Showing these. Tap to clear" : "Tap to show only these"} onPress={() => setQuick(DUE_TODAY)} /></Half>
-					<Half><Kpi label={`Due in ${DUE_SOON_DAYS} days`} value={tabSummary.dueSoon} color="warning" hint="Expected back soon" /></Half>
+					<Third><Kpi compact label="Garments on loan" value={summary.garmentsOnLoan} /></Third>
+					<Third><Kpi compact label="Units on loan" value={summary.unitsOnLoan} /></Third>
+					<Third><Kpi compact label="Overdue" value={tabSummary.overdue} color={tabSummary.overdue ? "danger" : undefined} onPress={() => setQuick(OVERDUE)} /></Third>
+					<Half><Kpi compact label="Due today" value={tabSummary.dueToday} color={tabSummary.dueToday ? "warning" : undefined} onPress={() => setQuick(DUE_TODAY)} /></Half>
+					<Half><Kpi compact label={`Due in ${DUE_SOON_DAYS} days`} value={tabSummary.dueSoon} color="warning" /></Half>
 				</KpiGrid>
-				<View style={{ height: 12 }} />
-				<ChipRow value={quick} onChange={setQuick} bleed={false} options={[[DUE_TODAY, "Due today", tabSummary.dueToday], [OVERDUE, "Overdue", tabSummary.overdue]]} />
 				<View style={{ height: 12 }} />
 				<SearchFilter value={q} onChange={setQ} placeholder={tab === "garments" ? "Garment name or barcode" : "Product name or SKU"} onFilter={() => setFilterOpen(true)} active={filterCount > 0} />
 			</Screen>

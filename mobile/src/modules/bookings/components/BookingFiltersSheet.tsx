@@ -50,9 +50,9 @@ export function BookingFiltersSheet({ visible, value, status = "all", onStatus, 
 			</View>
 			<SelectField label="Sort by" value={f.sort} onChange={(v) => set("sort", v as BookingFilters["sort"])} options={[["day", "Pickup day, grouped"], ["newest", "Booking date, newest first"], ["oldest", "Booking date, oldest first"], ["pickup_asc", "Pickup date, earliest first"], ["pickup_desc", "Pickup date, latest first"], ["billing_new", "Billing date, newest first"], ["billing_old", "Billing date, oldest first"], ["customer", "Customer name, A to Z"], ["customer_desc", "Customer name, Z to A"], ["phone_asc", "Phone, low to high"], ["phone_desc", "Phone, high to low"]]} />
 			<SwitchGroup>
-			<SwitchRow label="Bulk only" value={f.bulk} onChange={(v) => set("bulk", v)} />
-			<SwitchRow label="Overdue" value={f.overdue} onChange={(v) => set("overdue", v)} />
-			<SwitchRow label="Pending returns" value={f.pending} onChange={(v) => set("pending", v)} />
+			<SwitchRow label="Bulk only" value={f.bulk} onChange={(v) => setF((p) => ({ ...p, bulk: v, overdue: false, pending: false }))} />
+			<SwitchRow label="Overdue" value={f.overdue} onChange={(v) => setF((p) => ({ ...p, overdue: v, bulk: false, pending: false }))} />
+			<SwitchRow label="Pending returns" value={f.pending} onChange={(v) => setF((p) => ({ ...p, pending: v, bulk: false, overdue: false }))} />
 			</SwitchGroup>
 		</Sheet>
 	);

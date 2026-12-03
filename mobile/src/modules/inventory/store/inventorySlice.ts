@@ -33,7 +33,8 @@ const inventorySlice = createSlice({
 	initialState,
 	reducers: {
 		// Garments, categories and accessories as the server has them.
-		inventoryLoaded(state, action: PayloadAction<{ garments: Garment[]; categories: Category[]; accessories: AccessoryItem[] }>) {
+		inventoryLoaded(state, action: PayloadAction<{ garments: Garment[]; categories: Category[]; accessories: AccessoryItem[]; movements?: Movement[] }>) {
+			if (action.payload.movements) state.movements = action.payload.movements;
 			state.garments = action.payload.garments;
 			state.categories = action.payload.categories;
 			state.accessories = action.payload.accessories;

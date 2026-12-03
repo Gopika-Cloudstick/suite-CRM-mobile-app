@@ -1,3 +1,5 @@
+import * as FileSystem from "expo-file-system/legacy";
+
 import { API_URL } from "./config";
 
 export class ApiError extends Error {
@@ -73,24 +75,29 @@ export const api = {
 };
 
 // Sends one picked photo or file (multipart), as the website does for garment, category and receipt images.
+// The phone's own uploader sends it: React Native's fetch + FormData fails on many Android/iOS file URIs with a bare
+// "Network request failed", which used to be reported as the server being unreachable.
 export async function uploadFile(path: string, uri: string, field = "files"): Promise<any> {
 	const name = uri.split("/").pop()?.split("?")[0] || "photo.jpg";
 	const ext = name.split(".").pop()?.toLowerCase();
-	const type = ext === "png" ? "image/png" : ext === "pdf" ? "application/pdf" : "image/jpeg";
-	const form = new FormData();
-	form.append(field, { uri, name, type } as unknown as Blob);
-	const ctrl = new AbortController();
-	const timer = setTimeout(() => ctrl.abort(), 60000);
+	const type = ext === "png" ? "image/png" : ext === "pdf" ? "application/pdf" : ext === "webp" ? "image/webp" : "image/jpeg";
 	try {
-		const res = await fetch(API_URL + mine(path), { method: "POST", signal: ctrl.signal, headers: { Accept: "application/json", ...(session ? { Authorization: "Bearer " + session.token } : {}) }, body: form });
-		const json = await res.json().catch(() => ({}));
-		if (!res.ok || json?.success === false) throw new ApiError(json?.error || json?.message || "The upload failed (" + res.status + ")", res.status);
+		const res = await FileSystem.uploadAsync(API_URL + mine(path), uri, {
+			httpMethod: "POST",
+			uploadType: FileSystem.FileSystemUploadType.MULTIPART,
+			fieldName: field,
+			mimeType: type,
+			headers: { Accept: "application/json", ...(session ? { Authorization: "Bearer " + session.token } : {}) }
+		});
+		let json: any = {};
+		try { json = JSON.parse(res.body); } catch { /* not JSON */ }
+		if (res.status === 401 && session) onUnauthorized?.();
+		if (res.status < 200 || res.status >= 300 || json?.success === false) throw new ApiError(json?.error || json?.message || "The upload failed (" + res.status + ")", res.status);
 		return json;
 	} catch (e) {
 		if (e instanceof ApiError) throw e;
-		throw new ApiError("Cannot reach the server to upload the file.");
-	} finally {
-		clearTimeout(timer);
+		const why = e instanceof Error && e.message ? " (" + e.message + ")" : "";
+		throw new ApiError("The file could not be uploaded" + why + ". Check your connection and try again.");
 	}
 }
 

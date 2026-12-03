@@ -12,6 +12,7 @@ import { useCustomers, useUser } from "@/common/hooks/useLookups";
 import { dfmt, money, tfmt } from "@/common/utils/format";
 import { toast } from "@/common/utils/toast";
 import { useAppDispatch } from "@/store/hooks";
+import { deliverBooking } from "@/modules/bookings/store/bookingThunks";
 import { handoverSaved } from "@/modules/bookings/store/bookingSlice";
 import type { Booking, Handover } from "@/modules/bookings/types/booking.types";
 import { balOf } from "@/modules/bookings/utils/bookingMath";
@@ -44,9 +45,11 @@ export function HandoverCard({ booking: b, kind }: Props) {
 
 	const bal = balOf(b);
 	const allBack = liveCount(b) > 0 && returnedCount(b) === liveCount(b);
-	const ready = kind === "pickup" ? b.status !== "booked" && b.status !== "cancelled" && bal <= 0.005 : allBack && bal <= 0.005;
+	// Confirming the pickup handover is what delivers the garments, and only after they have been verified.
+	const delivering = kind === "pickup" && b.status === "ready_to_deliver";
+	const ready = kind === "pickup" ? b.status !== "booked" && b.status !== "cancelled" && bal <= 0.005 && (!delivering || !!b.verified) : allBack && bal <= 0.005;
 	const blocked = ready ? "" : kind === "pickup"
-		? b.status === "booked" ? "Mark the booking ready to deliver first." : "The balance of " + money(bal) + " must be paid in full before the handover can be confirmed."
+		? b.status === "booked" ? "Mark the booking ready to deliver first." : delivering && bal <= 0.005 && !b.verified ? "Verify the garments first. The booking is marked Delivered once you confirm the pickup handover." : "The balance of " + money(bal) + " must be paid in full before the handover can be confirmed."
 		: !allBack ? "Receive all the garments first: the return handover can be confirmed only after every garment is received." : "The balance of " + money(bal) + " must be paid in full before the handover can be confirmed.";
 	const reset = () => { setF(blank(h)); setErr({}); setEditing(false); };
 
@@ -61,6 +64,10 @@ export function HandoverCard({ booking: b, kind }: Props) {
 		dispatch(handoverSaved({ id: b.id, handover: { kind, name, phone, self: f.self, idOk: f.idOk, notes: f.notes.trim(), staff: user } }));
 		handoverOnServer(b.id, { kind, name, phone, self: f.self, idOk: f.idOk, notes: f.notes.trim() });
 		setEditing(false);
+		if (delivering && b.verified) {
+			dispatch(deliverBooking(b.id, b.verified.deposit, b.verified.via));
+			return;
+		}
 		toast(copy.title + (h ? " updated" : " saved"));
 	};
 
@@ -72,7 +79,7 @@ export function HandoverCard({ booking: b, kind }: Props) {
 				) : (
 					<AppText size="sm" color={blocked ? "warningText" : "muted"}>{blocked || copy.hint}</AppText>
 				)}
-				{!h || editing ? (
+				{!h || editing || delivering ? (
 					<>
 						<TextField label={copy.who} value={f.name} onChange={(v) => { setF({ ...f, name: v }); setErr({ ...err, name: undefined }); }} autoCapitalize="words" disabled={!ready} error={err.name} />
 						<TextField label="Phone" keyboard="phone-pad" maxLength={10} placeholder="10-digit mobile number" value={f.phone} onChange={(v) => { setF({ ...f, phone: v.replace(/\D/g, "") }); setErr({ ...err, phone: undefined }); }} disabled={!ready} error={err.phone} />
@@ -81,8 +88,8 @@ export function HandoverCard({ booking: b, kind }: Props) {
 							<SwitchRow label="ID proof checked" value={f.idOk} onChange={(v) => ready && setF({ ...f, idOk: v })} />
 						</SwitchGroup>
 						<TextField label="Notes" multiline value={f.notes} onChange={(v) => setF({ ...f, notes: v })} disabled={!ready} />
-						<Button label={h ? "Save changes" : copy.confirm} disabled={!ready} onPress={save} block />
-						{h ? <Button label="Cancel" variant="ghost" onPress={reset} block /> : null}
+						<Button label={h && !delivering ? "Save changes" : copy.confirm} disabled={!ready} onPress={save} block />
+						{h && editing ? <Button label="Cancel" variant="ghost" onPress={reset} block /> : null}
 					</>
 				) : (
 					<>

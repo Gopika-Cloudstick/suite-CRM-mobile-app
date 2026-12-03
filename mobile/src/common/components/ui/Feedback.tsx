@@ -18,7 +18,7 @@ interface BannerProps {
 export function Banner({ color, title, text, action }: BannerProps) {
 	const { colors } = useTheme();
 	return (
-		<View style={{ borderRadius: radius.lg, padding: spacing.s4, paddingVertical: spacing.s3, borderWidth: 1, borderColor: colors[color] + "66", backgroundColor: colors[color] + "17", marginBottom: spacing.s3 }}>
+		<View style={{ borderRadius: radius.lg, padding: spacing.s4, paddingVertical: spacing.s3, borderWidth: 1, borderColor: colors[color] + "66", backgroundColor: colors[color] + "17", marginBottom: spacing.s4 }}>
 			<AppText weight="bold" style={{ color: colors[color] }}>{title}</AppText>
 			<AppText size="sm" style={{ marginTop: 2 }}>{text}</AppText>
 			{action}
@@ -32,6 +32,7 @@ export interface AlertItem {
 	route: string;
 	tag: string;
 	late: boolean;
+	onPress?: () => void;
 }
 
 // A compact warning: one tinted line (icon, summary, count) that opens to a short list of the items.
@@ -47,7 +48,7 @@ export function AlertList({ title, subtitle, items }: { title: string; subtitle:
 					<Icon name="alert" size={17} color="#ffffff" />
 				</View>
 				<View style={{ flex: 1, minWidth: 0 }}>
-					<AppText weight="bold" numberOfLines={1} style={{ color: accent }}>{items.length} {title}</AppText>
+					<AppText weight="bold" numberOfLines={1} style={{ color: accent }}>{title} ({items.length})</AppText>
 					<AppText size="xs" numberOfLines={1} style={{ color: colors.muted }}>{lateCount ? lateCount + " overdue" : "Due today"} · {subtitle}</AppText>
 				</View>
 				<View style={{ transform: [{ rotate: open ? "270deg" : "90deg" }] }}>
@@ -57,13 +58,13 @@ export function AlertList({ title, subtitle, items }: { title: string; subtitle:
 			{open ? (
 				<View style={{ paddingHorizontal: 12, paddingBottom: 10, gap: 8, borderTopWidth: 1, borderTopColor: accent + "33", paddingTop: 10 }}>
 					{items.map((it) => (
-						<View key={it.code + it.route} style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+						<Pressable key={it.code + it.route} accessibilityRole="button" accessibilityLabel={`Open ${it.title}`} onPress={it.onPress} disabled={!it.onPress} style={{ flexDirection: "row", alignItems: "center", gap: 8, minHeight: 44 }}>
 							<View style={{ flex: 1, minWidth: 0 }}>
 								<AppText size="md" weight="semibold" numberOfLines={1}>{it.title} <AppText size="sm" style={{ color: colors.muted }}>{it.code}</AppText></AppText>
 								<AppText size="xs" numberOfLines={1} style={{ color: colors.muted }}>{it.route}</AppText>
 							</View>
 							<AppText size="xs" weight="bold" style={{ color: it.late ? colors.danger : colors.primary }}>{it.tag}</AppText>
-						</View>
+						</Pressable>
 					))}
 				</View>
 			) : null}
@@ -86,7 +87,7 @@ interface NoteProps {
 export function Note({ color, icon, title, text, action, onPress, chevron, flush }: NoteProps) {
 	const { colors } = useTheme();
 	const body = (
-		<View style={{ flexDirection: "row", alignItems: action ? "flex-start" : "center", gap: 12, padding: 14, paddingLeft: 16, borderRadius: radius.lg, backgroundColor: colors[color] + "1a", borderWidth: 1, borderColor: colors[color] + "4d", marginBottom: flush ? 0 : spacing.s3 }}>
+		<View style={{ flexDirection: "row", alignItems: action ? "flex-start" : "center", gap: 12, padding: 14, paddingLeft: 16, borderRadius: radius.lg, backgroundColor: colors[color] + "1a", borderWidth: 1, borderColor: colors[color] + "4d", marginBottom: flush ? 0 : spacing.s4 }}>
 			<View style={{ width: 40, height: 40, borderRadius: 20, alignItems: "center", justifyContent: "center", backgroundColor: colors[color] + "29" }}>
 				<Icon name={icon} size={18} color={colors[color]} />
 			</View>

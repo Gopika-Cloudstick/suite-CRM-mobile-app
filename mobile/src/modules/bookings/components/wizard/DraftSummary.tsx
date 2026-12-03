@@ -1,3 +1,4 @@
+import { Fragment } from "react";
 import { Card } from "@/common/components/ui/Card";
 import { Kv } from "@/common/components/ui/Kv";
 import { useBranch, useCfg, useDiscountRights, useGarments } from "@/common/hooks/useLookups";
@@ -18,8 +19,14 @@ export function DraftSummary({ draft }: { draft: BookingDraft }) {
 		<Card title="Summary">
 			{draft.items.map((it) => {
 				const g = garments.find((x) => x.id === it.gid)!;
-				return <Kv key={it.gid} label={g.name} value={money(g.rent + it.acc.reduce((a, id) => a + accPrice(g, id), 0))} />;
+				return (
+					<Fragment key={it.gid}>
+						<Kv label={g.size ? `${g.name} · ${g.size}` : g.name} value={money(g.rent)} />
+						{it.acc.map((id) => <Kv key={id} label={`  + ${g.acc.find((a) => a.id === id)?.name ?? "Accessory"}`} value={money(accPrice(g, id))} />)}
+					</Fragment>
+				);
 			})}
+			{t.acc > 0 ? <Kv label="Accessories total" value={money(t.acc)} /> : null}
 			<Kv label="Subtotal" value={money(t.sub)} />
 			<Kv label="Discount" value={t.pend ? `${money(t.pend.amount)} waiting for approval` : "- " + money(t.d)} />
 			<Kv label={`Tax (${cfg.tax}%)`} value={money(t.tax)} />

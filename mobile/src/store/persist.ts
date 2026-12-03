@@ -19,7 +19,7 @@ interface Saved {
 }
 
 // What Settings can change. Who is signed in, the branch being worked in and the theme are kept out on purpose.
-const SETTING_KEYS = ["company", "tax", "advance", "enforceAdvance", "deposit", "depositPct", "lateFee", "lateFeeType", "lateGraceDays", "lateCap", "lateSlabs", "maxDiscountPct", "bufferDays", "bulkThreshold", "bulkRule", "bulkStaffType", "pickupReminderDays", "returnReminderDays", "requireId", "countryCode", "terms", "discountLimit"] as const;
+const SETTING_KEYS = ["company", "tax", "advance", "enforceAdvance", "deposit", "depositPct", "lateFee", "lateFeeType", "lateGraceDays", "lateCap", "lateSlabs", "maxDiscountPct", "bufferDays", "bulkThreshold", "bulkRule", "bulkStaffType", "pickupReminderDays", "returnReminderDays", "requireId", "countryCode", "terms", "discountLimit", "banks"] as const;
 const pickSettings = (s: AppSettings): Partial<AppSettings> => Object.fromEntries(SETTING_KEYS.map((k) => [k, s[k]]));
 const snapshot = (): Saved => { const st = store.getState().staff; return { v: 1, staff: st.staff, settings: pickSettings(store.getState().settings), roles: st.roles, perms: st.perms, special: st.special }; };
 

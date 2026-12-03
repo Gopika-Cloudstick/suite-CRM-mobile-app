@@ -7,7 +7,7 @@ import { TextField } from "@/common/components/ui/Fields";
 import { ReasonSheet } from "@/common/components/ui/ReasonSheet";
 import { PickRow, Row, Swatch } from "@/common/components/ui/Rows";
 import { Sheet } from "@/common/components/ui/Sheet";
-import { useAllBookings, useCfg, useGarments } from "@/common/hooks/useLookups";
+import { useAccessoryStock, useAllBookings, useCfg, useGarments } from "@/common/hooks/useLookups";
 import { useOnOpen } from "@/common/hooks/useOnOpen";
 import { money } from "@/common/utils/format";
 import { toast } from "@/common/utils/toast";
@@ -29,6 +29,7 @@ interface Props {
 export function BookingItemsEditor({ booking: b }: Props) {
 	const dispatch = useAppDispatch();
 	const garments = useGarments();
+	const stock = useAccessoryStock();
 	const allBookings = useAllBookings();
 	const cfg = useCfg();
 	const [op, setOp] = useState<Op>(null);
@@ -97,7 +98,7 @@ export function BookingItemsEditor({ booking: b }: Props) {
 				onClose={close}
 				footer={<Button label="Save accessories" block onPress={() => op && run(dispatch(setItemAccessories(b.id, op.gid, acc, reason)))} />}
 			>
-				{g ? <AccessoryStepper garment={g} value={acc} onChange={setAcc} /> : null}
+				{g ? <AccessoryStepper garment={g} value={acc} onChange={setAcc} max={(id) => (stock[id] == null ? Infinity : stock[id] + (item?.acc.filter((y) => y === id).length ?? 0))} /> : null}
 				<TextField label="Reason" req multiline value={reason} onChange={setReason} />
 			</Sheet>
 

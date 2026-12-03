@@ -106,6 +106,8 @@ interface Tile {
 	badge?: string;
 	color: ColorName;
 	onPress?: () => void;
+	/** The tile is the one currently applied as a filter: it gets a tinted background and border. */
+	active?: boolean;
 }
 
 // Stat tiles with a solid icon square, one big number and a label. Two tiles sit sideways (icon, text, arrow) so they stay slim;
@@ -130,7 +132,7 @@ export function StatTiles({ items }: { items: Tile[] }) {
 					</View>
 				);
 				return (
-					<Pressable key={it.label} disabled={!it.onPress} onPress={it.onPress} accessibilityRole="button" accessibilityLabel={`${it.label}, ${it.value}`} style={({ pressed }) => [{ flex: 1, minWidth: 0, borderRadius: radius.lg, paddingVertical: 12, paddingHorizontal: 12, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, opacity: pressed ? 0.75 : 1 }, shadow("sm")]}>
+					<Pressable key={it.label} disabled={!it.onPress} onPress={it.onPress} accessibilityRole="button" accessibilityLabel={`${it.label}, ${it.value}`} style={({ pressed }) => [{ flex: 1, minWidth: 0, borderRadius: radius.lg, paddingVertical: 12, paddingHorizontal: 12, backgroundColor: it.active ? colors.accentSoft : colors.surface, borderWidth: it.active ? 2 : 1, borderColor: it.active ? colors.primary : colors.border, opacity: pressed ? 0.75 : 1 }, shadow("sm")]} accessibilityState={{ selected: !!it.active }}>
 						{wide ? (
 							<View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
 								{icon}

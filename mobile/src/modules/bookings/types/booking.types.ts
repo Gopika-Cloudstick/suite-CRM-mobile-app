@@ -124,6 +124,8 @@ export interface Booking {
 	history: HistoryEntry[];
 	deposit: Deposit | null;
 	invoice: Invoice | null;
+	/** Set once the garments are scanned and checked for pickup. The booking only becomes Delivered when the pickup handover is confirmed. */
+	verified?: { deposit: number | null; via?: { mode: string; bank: string; ref: string } };
 }
 
 export interface BookingFilters {
@@ -153,6 +155,8 @@ export interface DraftItem {
 	gid: string;
 	acc: string[];
 	alt: AlterationInput;
+	/** Alterations on the accessories taken with this garment, by accessory id. */
+	accAlt?: Record<string, AlterationInput>;
 }
 
 export interface DraftPayment {

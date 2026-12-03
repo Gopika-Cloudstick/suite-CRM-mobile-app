@@ -108,24 +108,27 @@ export function CategorySheet({ visible, onClose, onAdded, category }: SheetProp
 	);
 }
 
-/** Adds an accessory to the shop's catalogue, or (with `accessory`) changes one: its name and rental price. */
+/** Adds an accessory to the shop's catalogue, or (with `accessory`) changes one: its name, rental price and total quantity. */
 export function AccessorySheet({ visible, onClose, accessory, onSaved }: SheetProps & { accessory: AccessoryItem | null; onSaved?: (a: AccessoryItem) => void }) {
 	const list = useAppSelector((s) => s.inventory.accessories);
 	const [name, setName] = useState("");
 	const [price, setPrice] = useState("");
-	useOnOpen(visible, () => { setName(accessory?.name ?? ""); setPrice(accessory ? String(accessory.price) : ""); });
+	const [qty, setQty] = useState("");
+	useOnOpen(visible, () => { setName(accessory?.name ?? ""); setPrice(accessory ? String(accessory.price) : ""); setQty(accessory?.quantity ? String(accessory.quantity) : ""); });
 	const save = () => {
 		const n = toTitleCase(name.trim());
 		if (!n) return toast("Enter a name");
 		if (price.trim() === "" || !(Number(price) >= 0)) return toast("Enter the rental price");
+		if (!/^d+$/.test(qty.trim()) || Number(qty) < 1) return toast("Enter the total quantity (a whole number, at least 1)");
 		if (list.some((a) => a.name.toLowerCase() === n.toLowerCase() && a.id !== accessory?.id)) return toast("This accessory already exists");
-		void accessorySaveOnServer(n, Number(price), accessory?.id).then((a) => { if (a) onSaved?.(a); });
+		void accessorySaveOnServer(n, Number(price), Number(qty), accessory?.id).then((a) => { if (a) onSaved?.(a); });
 		onClose();
 	};
 	return (
 		<Sheet footer={<Button label="Save" block onPress={save} />} visible={visible} title={accessory ? "Edit accessory" : "Add accessory"} onClose={onClose}>
 			<TextField label="Name" req autoCapitalize="words" value={name} onChange={setName} />
-			<TextField label="Rental price" req keyboard="decimal-pad" value={price} onChange={setPrice} onSubmit={save} />
+			<TextField label="Rental price" req keyboard="decimal-pad" value={price} onChange={setPrice} />
+			<TextField label="Quantity" req keyboard="number-pad" value={qty} onChange={setQty} onSubmit={save} />
 		</Sheet>
 	);
 }

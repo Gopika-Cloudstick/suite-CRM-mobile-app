@@ -1,4 +1,7 @@
 import { useMemo, useState } from "react";
+import { saleCatIds } from "@/common/api/mappers";
+import { exportQuery } from "@/common/api/exporter";
+import { ExportAction } from "@/common/components/ui/ExportAction";
 import { Pressable, ScrollView, Share, View } from "react-native";
 
 import { Screen } from "@/common/components/layout/Screen";
@@ -8,7 +11,6 @@ import { Card } from "@/common/components/ui/Card";
 import { Empty } from "@/common/components/ui/Empty";
 import { DateField, FieldShell, SelectField } from "@/common/components/ui/Fields";
 import { Icon } from "@/common/components/ui/Icon";
-import { RANGES, RangeChips } from "@/common/components/ui/RangeChips";
 import { Half, KpiGrid, Kpi, PickRow, Row } from "@/common/components/ui/Rows";
 import { SearchBox } from "@/common/components/ui/SearchBox";
 import { Sheet } from "@/common/components/ui/Sheet";
@@ -17,7 +19,6 @@ import { useBookings, useCfg, useCustomers, useInScope, useScope } from "@/commo
 import { useTheme } from "@/common/theme/ThemeProvider";
 import { radius, sizes, spacing } from "@/common/theme/tokens";
 import { dfmt, money } from "@/common/utils/format";
-import { rangeFrom } from "@/common/utils/range";
 import { toast } from "@/common/utils/toast";
 import { useAppSelector } from "@/store/hooks";
 import type { Cell, Col, ReportType } from "../types/report.types";
@@ -79,7 +80,6 @@ export default function ReportsPage() {
 	const extra = [f.status, f.transferType, f.productId, f.categoryId, f.staffId, f.paymentMode].filter(Boolean).length;
 	const hasMore = usesGroupPeriod || usesUsage || conf.hasSalesFilters || !!conf.statusLabel || conf.hasTransferType;
 	const dirty = JSON.stringify({ ...f, search: "" }) !== JSON.stringify({ ...defaultFilters(type, TODAY), search: "" });
-	const preset = RANGES.map(([k]) => k).find((k) => f.to === TODAY && f.from === rangeFrom(k)) ?? "";
 	const branchLabel = scope.isBound ? branches.find((b) => b.id === scope.branchId)?.name : f.branch ? branches.find((b) => b.id === f.branch)?.name : null;
 	const period = conf.hasDates ? dfmt(f.from) + " to " + dfmt(f.to) : "As of " + dfmt(TODAY);
 
@@ -145,7 +145,7 @@ export default function ReportsPage() {
 
 	return (
 		<>
-			<Screen title="Reports">
+			<Screen title="Reports" right={<ExportAction path={"/report/" + type} name={`${type}-${f.from}-${f.to}`} title={"Download " + meta.label.toLowerCase()} query={exportQuery({ from: f.from, to: f.to, branch_id: scope.isBound ? scope.branchId : f.branch, search: f.search.trim(), group: usesGroupPeriod ? f.group : "", group_by: f.groupBy, usage: usesUsage ? f.usage : "", status: f.status, transfer_type: f.transferType, product_id: f.productId, category_id: f.categoryId ? saleCatIds.get(f.categoryId) : "", staff_id: f.staffId ? staff.find((s) => s.name === f.staffId)?.id : "", payment_mode: f.paymentMode })} />}>
 				<FieldShell label="Report">
 					<Pressable accessibilityRole="button" onPress={() => setPick(true)} style={{ minHeight: sizes.control, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface, borderRadius: radius.md, paddingHorizontal: spacing.s3, flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
 						<AppText weight="bold">{meta.group} - {meta.label}</AppText>
@@ -157,7 +157,6 @@ export default function ReportsPage() {
 					<View style={{ gap: 12 }}>
 						{conf.hasDates ? (
 							<>
-								<RangeChips value={preset} onChange={(k) => change({ from: rangeFrom(k), to: TODAY })} bleed={false} />
 								<Row>
 									<View style={{ flex: 1 }}><DateField label="From" max={f.to} value={f.from} onChange={(v) => change({ from: v })} /></View>
 									<View style={{ flex: 1 }}><DateField label="To" min={f.from} max={TODAY} value={f.to} onChange={(v) => change({ to: v })} /></View>

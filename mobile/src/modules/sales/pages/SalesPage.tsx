@@ -1,7 +1,11 @@
+import { refreshLists } from "@/common/api/sync";
 import { saleCategoryActiveOnServer, saleCategoryDeleteOnServer } from "@/common/api/writes";
-import { useMemo, useState } from "react";
+import { saleCatIds } from "@/common/api/mappers";
+import { exportQuery } from "@/common/api/exporter";
+import { ExportAction } from "@/common/components/ui/ExportAction";
+import { useCallback, useMemo, useState } from "react";
 import { View } from "react-native";
-import { router } from "expo-router";
+import { router, useFocusEffect } from "expo-router";
 
 import { Screen } from "@/common/components/layout/Screen";
 import { useTabSwipe } from "@/common/hooks/useTabSwipe";
@@ -23,9 +27,11 @@ import { useAppSelector } from "@/store/hooks";
 import { ProductFormSheet } from "../components/ProductFormSheet";
 import { blankSaleFilters, SaleCategorySheet, SaleFiltersSheet, type SaleFilters } from "../components/SaleSheets";
 import type { SaleCategory } from "../types/sale.types";
-import { payLabel, saleCategories, saleTotal } from "../utils/saleMath";
+import { payLabel, productMatches, saleCategories, saleTotal } from "../utils/saleMath";
 
 export default function SalesPage() {
+	// Products and sales added elsewhere (the website) are read again each time this page comes into view.
+	useFocusEffect(useCallback(() => { void refreshLists(["products", "saleCategories"]); }, []));
 	const { colors } = useTheme();
 	const can = useCan();
 	const scope = useScope();
@@ -34,8 +40,11 @@ export default function SalesPage() {
 	const allProducts = useAppSelector((s) => s.sales.products);
 	const categories = useAppSelector((s) => s.sales.categories);
 	const branches = useAppSelector((s) => s.branches.branches);
-	const [tab, setTab] = useState("sales");
-	const swipe = useTabSwipe(["sales", "products", "categories"], tab, setTab);
+	// Categories are shop-wide master data that belong to Inventory: a role without Inventory access (the sales team) has no Categories page.
+	const seeCategories = can("Inventory");
+	const [picked, setTab] = useState("sales");
+	const tab = picked === "categories" && !seeCategories ? "sales" : picked;
+	const swipe = useTabSwipe(seeCategories ? ["sales", "products", "categories"] : ["sales", "products"], tab, setTab);
 	const [q, setQ] = useState("");
 	const [inStock, setInStock] = useState(false);
 	const [cat, setCat] = useState("");
@@ -69,11 +78,11 @@ export default function SalesPage() {
 	const sfCount = Object.values(sf).filter(Boolean).length;
 
 	const products = allProducts.filter((p) => inBranch(p.branch) && (!branchSel || p.branch === branchSel));
-	const base = products.filter((p) => (!query || (p.name + " " + p.sku + " " + p.brand).toLowerCase().includes(query)) && (!inStock || p.stock > 0));
+	const base = products.filter((p) => productMatches(p, query) && (!inStock || p.stock > 0));
 	const productRows = base.filter((p) => !cat || p.cat === cat);
 	const catNames = [...new Set([...categories.filter((c) => c.active).map((c) => c.name), ...base.map((p) => p.cat)])].sort((a, b) => a.localeCompare(b));
 
-	const tabs = <Segmented value={tab} onChange={setTab} options={[["sales", "Sales"], ["products", "Products"], ["categories", "Categories"]]} />;
+	const tabs = <Segmented value={tab} onChange={setTab} options={seeCategories ? [["sales", "Sales"], ["products", "Products"], ["categories", "Categories"]] : [["sales", "Sales"], ["products", "Products"]]} />;
 	const search = tab === "sales"
 		? <SearchFilter value={q} onChange={setQ} placeholder="Sale no., name or phone" onFilter={() => setSheet("filter")} active={sfCount > 0} />
 		: <SearchFilter value={q} onChange={setQ} placeholder="Name, SKU or brand" />;
@@ -94,6 +103,7 @@ export default function SalesPage() {
 			{tab === "sales" ? (
 				<Screen swipe={swipe}
 					title="Sales"
+					right={<ExportAction path="/sale" name="sales" title="Download sales" query={exportQuery({ search: q.trim(), status: sf.status, payment_mode: sf.mode, branch_id: sf.branch, category_id: sf.cat ? saleCatIds.get(sf.cat) : "", from: sf.from, to: sf.to })} />}
 					fab={mayChange ? { label: "New sale", onPress: () => router.push("/sale/new") } : undefined}
 					list={{
 						data: saleRows,
@@ -121,6 +131,7 @@ export default function SalesPage() {
 			) : tab === "products" ? (
 				<Screen swipe={swipe}
 					title="Sales"
+					right={<ExportAction path="/sale-product" name="sale-products" title="Download products" query={exportQuery({ search: q.trim(), in_stock: inStock, branch_id: branchSel, category_id: cat ? saleCatIds.get(cat) : "" })} />}
 					fab={mayChange ? { label: "Add product", onPress: () => setSheet("product") } : undefined}
 					list={{
 						data: productRows,

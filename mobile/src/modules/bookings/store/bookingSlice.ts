@@ -23,7 +23,9 @@ const bookingSlice = createSlice({
 	initialState,
 	reducers: {
 		bookingsLoaded(state, action: PayloadAction<Booking[]>) {
-			state.bookings = action.payload;
+			// A refresh must not undo a verification that is waiting for its pickup handover.
+			const verified = new Map(state.bookings.filter((b) => b.verified).map((b) => [b.id, b.verified]));
+			state.bookings = action.payload.map((b) => (b.status === "ready_to_deliver" && verified.has(b.id) ? { ...b, verified: verified.get(b.id) } : b));
 		},
 		staffRenamed(state, action: PayloadAction<{ from: string; to: string }>) {
 			state.bookings.forEach((b) => { if (b.staff === action.payload.from) b.staff = action.payload.to; });
@@ -129,10 +131,18 @@ const bookingSlice = createSlice({
 			else b.handovers.push(h);
 			log(b, (h.kind === "pickup" ? "Pickup" : "Return") + " handover " + (at >= 0 ? "updated" : "recorded"), h.staff);
 		},
+		// The garments were scanned and checked. Nothing is delivered yet: that waits for the pickup handover.
+		deliveryVerified(state, action: PayloadAction<{ id: string; deposit: number | null; via?: { mode: string; bank: string; ref: string }; by: string }>) {
+			const b = find(state, action.payload.id);
+			if (!b || b.status !== "ready_to_deliver") return;
+			b.verified = { deposit: action.payload.deposit, via: action.payload.via };
+			log(b, "Garments verified for pickup", action.payload.by);
+		},
 		delivered(state, action: PayloadAction<{ id: string; date: string; deposit: number | null; by: string; via?: { mode: string; bank: string; ref: string } }>) {
 			const b = find(state, action.payload.id);
 			if (!b) return;
 			b.status = "delivered";
+			b.verified = undefined;
 			b.items.forEach((i) => { if (i.status !== "removed") { i.deliveredAt = action.payload.date; i.deliveredBy = action.payload.by; } });
 			if (b.deposit && action.payload.deposit !== null) {
 				const v = action.payload.via;
@@ -250,5 +260,5 @@ const bookingSlice = createSlice({
 	}
 });
 
-export const { invoiceClosed, invoiceNotesSet, invoiceDeleted, staffRenamed, setFilters, bookingCreated, bookingEdited, bookingItemsChanged, bookingCancelled, markedReady, paymentAdded, discountApplied, handoverSaved, delivered, garmentReturned, depositSettled, alterationTailorSet, alterationStatusSet, alterationSaved, alterationDeleted , bookingsLoaded } = bookingSlice.actions;
+export const { invoiceClosed, invoiceNotesSet, invoiceDeleted, staffRenamed, setFilters, bookingCreated, bookingEdited, bookingItemsChanged, bookingCancelled, markedReady, paymentAdded, discountApplied, handoverSaved, deliveryVerified, delivered, garmentReturned, depositSettled, alterationTailorSet, alterationStatusSet, alterationSaved, alterationDeleted , bookingsLoaded } = bookingSlice.actions;
 export default bookingSlice.reducer;

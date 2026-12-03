@@ -113,7 +113,7 @@ export default function StaffPage() {
 				<SearchFilter value={q} onChange={setQ} placeholder="Name, email or phone" onFilter={() => setFilterSheet(true)} active={nFilters > 0} />
 			</Screen>
 
-			<StaffFilterSheet visible={filterSheet} value={filters} showBranch={!scope.isBound} onClose={() => setFilterSheet(false)} onApply={setFilters} />
+			<StaffFilterSheet visible={filterSheet} value={filters} showBranch={scope.all} onClose={() => setFilterSheet(false)} onApply={setFilters} />
 			<StaffFormSheet visible={form !== ""} staff={form === "edit" ? picked ?? undefined : undefined} onClose={() => { setForm(""); setPicked(null); }} onCreated={setCreds} />
 			<ResetPasswordSheet staff={reset} onClose={() => setReset(null)} onGenerated={setCreds} />
 			<CredentialsSheet credentials={creds} onClose={() => setCreds(null)} />

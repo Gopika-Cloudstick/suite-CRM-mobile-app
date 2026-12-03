@@ -13,7 +13,7 @@ import type { DiscountRequest } from "@/modules/invoices/types/discount.types";
 import type { Alteration, Booking, BookingItem, Damage, Handover, Invoice, Payment } from "@/modules/bookings/types/booking.types";
 import type { Enquiry, EnquiryStatus } from "@/modules/enquiries/types/enquiry.types";
 import type { Customer } from "@/modules/customers/types/customer.types";
-import type { Garment, AccessoryItem, Category } from "@/modules/inventory/types/inventory.types";
+import type { Garment, AccessoryItem, Category, Movement, MovementType } from "@/modules/inventory/types/inventory.types";
 import type { AppSettings } from "@/modules/settings/types/settings.types";
 import type { PermissionMap, Role, SpecialKey, SpecialMap, Staff, StaffType } from "@/modules/staff/types/staff.types";
 
@@ -108,7 +108,21 @@ export const mapEnquiry = (e: any, detail?: any): Enquiry => {
 		booking: e.booking_number ?? undefined
 	};
 };
-export const mapAccessory = (a: any): AccessoryItem => ({ id: String(a.id), name: a.name, price: Number(a.rental_price) || 0, active: a.is_active !== false });
+export const mapAccessory = (a: any): AccessoryItem => ({ id: String(a.id), name: a.name, price: Number(a.rental_price) || 0, quantity: Number(a.quantity ?? a.total_quantity) || 0, available: a.available != null ? Number(a.available) : a.quantity != null ? Number(a.quantity) : undefined, active: a.is_active !== false });
+
+const MOVE_TYPES: MovementType[] = ["stock_in", "stock_out", "retired", "transfer_out", "transfer_in", "inspection_result", "status_change", "damaged", "repair_started", "repaired", "written_off"];
+// One row of the server stock-movement history (what the website shows under Inventory > Movements).
+export const mapMovement = (m: any): Movement => ({
+	id: "m" + m.id,
+	gid: String(m.garment_id),
+	at: stamp(m.created_at),
+	type: MOVE_TYPES.includes(m.movement_type) ? m.movement_type : "status_change",
+	from: m.from_status || undefined,
+	to: m.to_status || undefined,
+	branch: String(m.branch_id ?? ""),
+	by: m.staff_name || "System",
+	note: m.note ?? ""
+});
 
 export const mapGarment = (g: any, acc: any[] = g.accessories ?? []): Garment => ({
 	id: String(g.id),

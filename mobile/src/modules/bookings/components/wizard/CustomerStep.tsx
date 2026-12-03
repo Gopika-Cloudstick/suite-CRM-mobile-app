@@ -19,7 +19,7 @@ export function CustomerStep({ draft, set }: Props) {
 	const locked = !!c.id;
 	const rule = c.idType ? ID_RULES[c.idType] : null;
 	const patch = (p: Partial<DraftCustomer>) => set("cust", { ...c, ...p });
-	const sug = /^\d{3,9}$/.test(c.phone) && !c.id ? customers.filter((x) => x.type === "rental" && x.phone.startsWith(c.phone)) : [];
+	const sug = /^\d{3,9}$/.test(c.phone) && !c.id ? customers.filter((x) => x.phone.startsWith(c.phone)) : [];
 
 	const onIdNo = (v: string) => {
 		if (!rule) return patch({ idNo: v });

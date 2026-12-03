@@ -6,7 +6,7 @@ import { Screen } from "@/common/components/layout/Screen";
 import { AppText } from "@/common/components/ui/AppText";
 import { Button } from "@/common/components/ui/Button";
 import { Banner } from "@/common/components/ui/Feedback";
-import { useSpecial, useAllBookings, useBranch, useCfg, useCustomers, useDiscountRights, useGarments } from "@/common/hooks/useLookups";
+import { useSpecial, useAllBookings, useBranch, useScope, useCfg, useCustomers, useAccessoryStock, useDiscountRights, useGarments } from "@/common/hooks/useLookups";
 import { useTheme } from "@/common/theme/ThemeProvider";
 import { toast } from "@/common/utils/toast";
 import { useAppSelector } from "@/store/hooks";
@@ -26,16 +26,18 @@ export default function NewBookingPage() {
 	const { colors } = useTheme();
 	const cfg = useCfg();
 	const garments = useGarments();
+	const accStock = useAccessoryStock();
 	const customers = useCustomers();
 	const branches = useAppSelector((s) => s.branches.branches);
 	const years = useAppSelector((s) => s.branches.years);
 	const allStaff = useAppSelector((s) => s.staff.staff);
 	const meId = useAppSelector((s) => s.settings.userId);
 	const current = useBranch();
+	const scope = useScope();
 	const params = useLocalSearchParams<{ garment?: string; customer?: string; phone?: string; name?: string; enquiry?: string; notes?: string; event?: string; branch?: string }>();
 
 	const [draft, setDraft] = useState<BookingDraft>(() => {
-		const d = newDraft(branches.some((b) => b.id === params.branch) ? params.branch! : current.id, { phone: params.phone, name: params.name, enquiry: params.enquiry, notes: params.notes, event: params.event });
+		const d = newDraft(scope.all && branches.some((b) => b.id === params.branch) ? params.branch! : current.id, { phone: params.phone, name: params.name, enquiry: params.enquiry, notes: params.notes, event: params.event });
 		// The signed-in person is the sales person when they are one at this branch, as on the website.
 		const me = allStaff.find((x) => x.id === meId);
 		if (me && me.active && me.branch === d.branch && (me.role === "Sales" || me.role === "Branch manager")) d.staff = me.name;
@@ -52,7 +54,7 @@ export default function NewBookingPage() {
 	const { limit } = useDiscountRights();
 	const allBookings = useAllBookings();
 	const can = useSpecial();
-	const check = (s: number) => checkStep(s, draft, garments, cfg, branch, limit, allBookings, can("skip_advance"));
+	const check = (s: number) => checkStep(s, draft, garments, cfg, branch, limit, allBookings, can("skip_advance"), accStock);
 
 	const goTo = (i: number) => {
 		for (let s = step; s < i; s++) { const m = check(s); if (m) return toast(m); }
@@ -93,7 +95,7 @@ export default function NewBookingPage() {
 		>
 			<View style={{ flexDirection: "row", gap: 6, marginBottom: 4 }}>
 				{STEPS.map((l, i) => {
-					const done = i < reached || i < step;
+					const done = i < step;
 					return (
 						<Pressable key={l} onPress={() => goTo(i)} accessibilityRole="button" style={{ flex: 1, minHeight: 36, paddingTop: 8, borderTopWidth: 4, borderTopColor: i === step ? colors.primary : done ? colors.success : colors.border }}>
 							<AppText size="xs" weight="bold" align="center" color={i === step || done ? "text" : "muted"}>{i + 1}. {l}</AppText>
