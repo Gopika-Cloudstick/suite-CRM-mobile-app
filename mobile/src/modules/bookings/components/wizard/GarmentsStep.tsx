@@ -12,12 +12,17 @@ import { SearchBox } from "@/common/components/ui/SearchBox";
 import { TODAY } from "@/common/config/appConfig";
 import { useAccessoryStock, useAllBookings, useCfg, useGarments, useSalesStaff, useScope } from "@/common/hooks/useLookups";
 import { useTheme } from "@/common/theme/ThemeProvider";
+import { spacing } from "@/common/theme/tokens";
 import { money } from "@/common/utils/format";
 import { toast } from "@/common/utils/toast";
 import { useAppSelector } from "@/store/hooks";
 import type { BookingDraft } from "../../types/booking.types";
 import { canBook } from "../../utils/bookingMath";
 import { AccessoryStepper } from "../AccessoryStepper";
+import { garmentAccessoriesOnServer } from "@/common/api/writes";
+import { AccessorySheet } from "@/modules/inventory/components/InventorySheets";
+import { Sheet } from "@/common/components/ui/Sheet";
+import { ConfirmSheet } from "@/common/components/ui/ReasonSheet";
 import { CameraScanner } from "./CameraScanner";
 
 interface Props {
@@ -35,6 +40,21 @@ export function GarmentsStep({ draft, set }: Props) {
 	const branches = useAppSelector((s) => s.branches.branches);
 	const [q, setQ] = useState("");
 	const [scan, setScan] = useState(false);
+	const catalogue = useAppSelector((s) => s.inventory.accessories);
+	const [pickFor, setPickFor] = useState<number | null>(null); // item the "Add existing accessory" picker is for
+	const [newFor, setNewFor] = useState<number | null>(null); // item the "Add new accessory" form is for
+	const [chosen, setChosen] = useState<string[]>([]);
+	const [confirming, setConfirming] = useState(false); // the picked accessories wait here for an explicit confirmation
+	// Links accessories to the garment itself (saved on the server, like the website's "Add accessory" on a garment), so they
+	// price, invoice and return like the garment's other accessories.
+	const addExtra = (i: number, list: { id: string; name: string }[]) => {
+		const it = draft.items[i];
+		const gm = it && garments.find((x) => x.id === it.gid);
+		if (!gm) return;
+		const fresh = list.filter((a) => !gm.acc.some((y) => y.id === a.id));
+		if (!fresh.length) return;
+		void garmentAccessoriesOnServer(gm.id, [...gm.acc.map((a) => a.id), ...fresh.map((a) => a.id)], fresh.length === 1 ? "Accessory " + fresh[0].name + " added to this garment" : fresh.length + " accessories added to this garment");
+	};
 
 	const bookings = useAllBookings();
 	const g = (id: string) => garments.find((x) => x.id === id)!;
@@ -42,8 +62,13 @@ export function GarmentsStep({ draft, set }: Props) {
 	const free = (x: (typeof garments)[number]) => canBook(x, draft.pickup, draft.ret, bookings, cfg.bufferDays);
 	const clash = draft.items.map((i) => g(i.gid)).filter((x) => x && !free(x));
 	const LIMIT = 5;
-	const matches = garments.filter((x) => x.branch === draft.branch && free(x) && !draft.items.some((i) => i.gid === x.id) && (x.name + x.bc + x.color).toLowerCase().includes(q.toLowerCase()));
-	const searching = q.trim().length > 0;
+	// Search matches every identifier a user may type (product id, barcode, name, colour, brand, category, size), ignoring case and
+	// punctuation; every word typed must match. While searching, only the results are listed, directly under the search field.
+	const norm = (v: string) => v.toLowerCase().replace(/[^a-z0-9 ]/g, "").trim();
+	const words = norm(q).split(/\s+/).filter(Boolean);
+	const hay = (x: (typeof garments)[number]) => norm([x.id, x.bc, x.name, x.color, x.brand, x.cat, x.size].join(" "));
+	const matches = garments.filter((x) => x.branch === draft.branch && free(x) && !draft.items.some((i) => i.gid === x.id) && words.every((w) => hay(x).includes(w)));
+	const searching = words.length > 0;
 	const avail = searching ? matches : matches.slice(0, LIMIT);
 	const add = (gid: string) => { set("items", [...draft.items, { gid, acc: [], alt: { on: false, loc: "", req: "", desc: "", tailor: "", due: "" } }]); setQ(""); };
 	const onScanned = (code: string) => {
@@ -95,11 +120,35 @@ export function GarmentsStep({ draft, set }: Props) {
 								</Pressable>
 							</Row>
 							{gm.acc.length ? <AccessoryStepper garment={gm} value={it.acc} max={(id) => (stock[id] == null ? Infinity : Math.max(0, stock[id] - draft.items.reduce((n, x, k) => n + (k === i ? 0 : x.acc.filter((y) => y === id).length), 0)))} onChange={(acc) => set("items", draft.items.map((x, k) => (k === i ? { ...x, acc, accAlt: Object.fromEntries(Object.entries(x.accAlt ?? {}).filter(([id]) => acc.includes(id))) } : x)))} /> : null}
+							<Row wrap gap={spacing.s2}>
+								{catalogue.some((a) => a.active && !gm.acc.some((x) => x.id === a.id)) ? <Button label="Add existing accessory" icon="plus" variant="ghost" size="sm" onPress={() => { setChosen([]); setPickFor(i); }} /> : null}
+								<Button label="Add new accessory" icon="plus" variant="ghost" size="sm" onPress={() => setNewFor(i)} />
+							</Row>
 						</View>
 					);
 				}) : <AppText color="muted">No garments added yet.</AppText>}
 			</Card>
-			<CameraScanner visible={scan} onClose={() => setScan(false)} onScanned={onScanned} />
+			<Sheet
+					visible={pickFor !== null && !confirming}
+					title="Add existing accessory"
+					onClose={() => setPickFor(null)}
+					footer={<Button label={chosen.length ? "Add " + chosen.length + " selected" : "Add selected"} block disabled={chosen.length === 0} onPress={() => setConfirming(true)} />}
+				>
+					{pickFor !== null && draft.items[pickFor] ? catalogue.filter((a) => a.active && !(garments.find((x) => x.id === draft.items[pickFor].gid)?.acc ?? []).some((x) => x.id === a.id)).map((a) => (
+						<PickRow key={a.id} title={a.name} subtitle={a.available != null ? a.available + " in stock" : undefined} right={<AppText size="sm" weight="bold">{money(a.price)}</AppText>} on={chosen.includes(a.id)} onPress={() => setChosen((x) => (x.includes(a.id) ? x.filter((y) => y !== a.id) : [...x, a.id]))} />
+					)) : null}
+				</Sheet>
+				<ConfirmSheet
+					visible={confirming && pickFor !== null}
+					title="Add to accessory list?"
+					danger={false}
+					label="Confirm and add"
+					text={(pickFor !== null && draft.items[pickFor] ? "Add " + catalogue.filter((a) => chosen.includes(a.id)).map((a) => a.name).join(", ") + " to the accessory list of " + (garments.find((x) => x.id === draft.items[pickFor].gid)?.name ?? "this garment") + "? They are saved on the garment only when you confirm." : "")}
+					onClose={() => setConfirming(false)}
+					onConfirm={() => { if (pickFor !== null) addExtra(pickFor, catalogue.filter((a) => chosen.includes(a.id))); setConfirming(false); setPickFor(null); setChosen([]); }}
+				/>
+				<AccessorySheet visible={newFor !== null} accessory={null} onClose={() => setNewFor(null)} onSaved={(a) => { if (newFor !== null) addExtra(newFor, [a]); }} />
+				<CameraScanner visible={scan} onClose={() => setScan(false)} onScanned={onScanned} />
 		</>
 	);
 }

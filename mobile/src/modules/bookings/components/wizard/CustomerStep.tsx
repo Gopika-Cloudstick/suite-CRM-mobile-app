@@ -1,3 +1,4 @@
+import { cleanPin, pinError } from "@/common/utils/pincode";
 import { useState } from "react";
 
 import { customerSaveOnServer } from "@/common/api/writes";
@@ -43,16 +44,17 @@ export function CustomerStep({ draft, set }: Props) {
 		if (!/^\d{10}$/.test(c.phone)) return toast("Phone number must be 10 digits");
 		if (c.email && !/^\S+@\S+\.\S+$/.test(c.email)) return toast("Enter a valid email");
 		if (!c.address.trim()) return toast("Enter the customer address");
+		if (pinError(c.pincode)) return toast(pinError(c.pincode));
 		const twin = customers.find((x) => x.phone === c.phone && x.id !== saved.id && x.type === saved.type);
 		if (twin) return toast(`${c.phone} is already registered to ${twin.name} (${twin.code})`);
 		if (c.idType && rule && !rule.re.test(c.idNo)) return toast(c.idType + ": " + rule.hint);
-		const next = { ...saved, name: c.name.trim(), phone: c.phone, email: c.email.trim(), address: c.address.trim(), city: c.city.trim(), idType: c.idType, idNo: c.idNo.trim() };
+		const next = { ...saved, name: c.name.trim(), phone: c.phone, email: c.email.trim(), address: c.address.trim(), city: c.city.trim(), pincode: c.pincode.trim(), idType: c.idType, idNo: c.idNo.trim() };
 		dispatch(updateCustomer(next));
 		customerSaveOnServer(next, false);
 		setEditingId("");
 	};
 	const cancelEdit = () => {
-		if (saved) set("cust", { id: saved.id, phone: saved.phone, name: saved.name, email: saved.email, address: saved.address, city: saved.city, idType: saved.idType, idNo: saved.idNo });
+		if (saved) set("cust", { id: saved.id, phone: saved.phone, name: saved.name, email: saved.email, address: saved.address, city: saved.city, pincode: saved.pincode ?? "", idType: saved.idType, idNo: saved.idNo });
 		setEditingId("");
 	};
 
@@ -61,7 +63,7 @@ export function CustomerStep({ draft, set }: Props) {
 			<Stack>
 				<TextField label="Phone number" req keyboard="numeric" maxLength={10} placeholder="Search by phone" value={c.phone} disabled={!!c.id && !editing} onChange={(v) => patch({ phone: v.replace(/\D/g, "").slice(0, 10) })} />
 				{sug.map((x) => (
-					<PickRow key={x.id} title={x.phone} subtitle={`${x.name} · ${x.code}`} onPress={() => set("cust", { id: x.id, phone: x.phone, name: x.name, email: x.email, address: x.address, city: x.city, idType: x.idType, idNo: x.idNo })} />
+					<PickRow key={x.id} title={x.phone} subtitle={`${x.name} · ${x.code}`} onPress={() => set("cust", { id: x.id, phone: x.phone, name: x.name, email: x.email, address: x.address, city: x.city, pincode: x.pincode ?? "", idType: x.idType, idNo: x.idNo })} />
 				))}
 				{c.id ? (
 					editing ? (
@@ -80,6 +82,7 @@ export function CustomerStep({ draft, set }: Props) {
 				<TextField label="Email" keyboard="email-address" value={c.email} disabled={locked} onChange={(v) => patch({ email: v })} />
 				<TextField label="Address" req value={c.address} disabled={locked} onChange={(v) => patch({ address: v })} />
 				<TextField label="City" value={c.city} disabled={locked} onChange={(v) => patch({ city: v })} />
+				<TextField label="PIN code" req keyboard="number-pad" maxLength={6} placeholder="6-digit PIN code" value={c.pincode} disabled={locked} onChange={(v) => patch({ pincode: cleanPin(v) })} />
 				<SelectField label="ID proof type (optional)" value={c.idType} disabled={locked} placeholder="Select ID proof type" options={Object.keys(ID_RULES).map((k) => [k, k === "Other" ? "Other (add your own)" : k])} onChange={(v) => patch({ idType: v, idNo: "" })} />
 				<TextField label="ID proof number (optional)" value={c.idNo} disabled={locked || !c.idType} placeholder={rule?.ph} maxLength={rule?.len ?? 20} autoCapitalize="characters" hint={rule ? rule.hint : "Select the ID proof type first"} onChange={onIdNo} />
 				{locked ? null : <AppText size="xs" color="muted">An ID proof photo can be attached from the customer profile after the booking is created.</AppText>}

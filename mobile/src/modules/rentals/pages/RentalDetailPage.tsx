@@ -87,9 +87,15 @@ export default function RentalDetailPage() {
 						</Card>
 						<Card collapsible title="Garments">
 							<GarmentChecklist booking={b} track="delivered" />
-							<View style={{ marginTop: 10 }}><Button label={b.verified ? "Garments verified" : "Verify Garment"} block disabled={bal > 0 || !inv || !!b.verified} onPress={() => setSheet("deliver")} />
-							{b.verified ? <AppText size="sm" color="muted" style={{ marginTop: 6 }}>Verified. Confirm the pickup handover below to mark the garments Delivered.</AppText> : null}</View>
-							{bal > 0 ? <AppText size="sm" color="muted" style={{ marginTop: 6 }}>Collect the balance of {money(bal)} first.</AppText> : null}
+							{b.verified ? (
+								// Verification is done: no verify/deliver button is offered again. The next step is the pickup handover below.
+								<View style={{ marginTop: 10 }}><Banner color="success" title="Garments verified" text="Next: confirm the pickup handover below. The booking is marked Delivered once it is confirmed." /></View>
+							) : (
+								<>
+									<View style={{ marginTop: 10 }}><Button label="Verify Garment" block disabled={bal > 0 || !inv} onPress={() => setSheet("deliver")} /></View>
+									{bal > 0 ? <AppText size="sm" color="muted" style={{ marginTop: 6 }}>Collect the balance of {money(bal)} first.</AppText> : null}
+								</>
+							)}
 						</Card>
 						<HandoverCard booking={b} kind="pickup" />
 					</>

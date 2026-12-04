@@ -59,7 +59,7 @@ export const createBooking = (draft: BookingDraft): Thunk<string> => (dispatch, 
 	if (cust && cust.type === "sale") { cust = { ...cust, type: "rental" }; dispatch(updateCustomer(cust)); }
 	if (!cust) {
 		const n = s.customers.customers.length + 1;
-		cust = { id: "c" + n, code: "UC-C" + String(n).padStart(4, "0"), type: "rental", branch: draft.branch, since: TODAY, notes: [], name: draft.cust.name, phone: draft.cust.phone, email: draft.cust.email, city: draft.cust.city, address: draft.cust.address, idType: draft.cust.idType, idNo: draft.cust.idNo };
+		cust = { id: "c" + n, code: "UC-C" + String(n).padStart(4, "0"), type: "rental", branch: draft.branch, since: TODAY, notes: [], name: draft.cust.name, phone: draft.cust.phone, email: draft.cust.email, city: draft.cust.city, address: draft.cust.address, pincode: draft.cust.pincode, idType: draft.cust.idType, idNo: draft.cust.idNo };
 		dispatch(addCustomer(cust));
 	}
 	const bulk = cfg.bulkThreshold > 0 && draft.items.length >= cfg.bulkThreshold;

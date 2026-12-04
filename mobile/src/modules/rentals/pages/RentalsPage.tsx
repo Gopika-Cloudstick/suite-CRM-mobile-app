@@ -1,6 +1,5 @@
 import { View } from "react-native";
 
-import { openTab } from "@/common/utils/openTab";
 import { Screen } from "@/common/components/layout/Screen";
 import { Empty } from "@/common/components/ui/Empty";
 import { Note } from "@/common/components/ui/Feedback";
@@ -9,14 +8,13 @@ import { useCfg, useCustomers } from "@/common/hooks/useLookups";
 import { money, plural } from "@/common/utils/format";
 import { RentalCard, type RentalQueue } from "../components/RentalCard";
 import { useRentalQueues } from "../hooks/useRentalQueues";
-import { useRentalsQuery, useRentalsTopHeight } from "../utils/rentalsUi";
+import { setRentalQueue, useRentalQueue, useRentalsQuery, useRentalsTopHeight } from "../utils/rentalsUi";
 
 const HEADS: Record<RentalQueue, string> = { deliver: "Ready to hand over", return: "Out with customers", overdue: "Overdue returns", completed: "Returned" };
 const EMPTIES: Record<RentalQueue, string> = { deliver: "No bookings are ready for pickup", return: "No garments are out for return", overdue: "Nothing is overdue", completed: "No returned bookings yet" };
 
-// One of the four Delivery & Return pages. The queue tabs and search are pinned above the pager (RentalsTop),
-// so each page is only its own list, and swiping between them, Bookings and Customers is the pager's own swipe.
-export function RentalsQueuePage({ queue }: { queue: RentalQueue }) {
+// The Delivery & Return list for the chosen queue. The queue tabs and search are pinned above the pager (RentalsTop).
+function RentalsQueuePage({ queue }: { queue: RentalQueue }) {
 	const cfg = useCfg();
 	const customers = useCustomers();
 	const queues = useRentalQueues();
@@ -40,13 +38,14 @@ export function RentalsQueuePage({ queue }: { queue: RentalQueue }) {
 		>
 			<View style={{ height: Math.max(0, topH - 16) }} />
 			{queues.overdue.length && queue === "deliver" ? (
-				<Note color="danger" icon="alert" chevron onPress={() => openTab("overdue")} title={`${plural(queues.overdue.length, "rental")} ${queues.overdue.length > 1 ? "are" : "is"} past the return date`} text={`Late fee ${money(cfg.lateFee)} a day. Call to arrange the return.`} />
+				<Note color="danger" icon="alert" chevron onPress={() => setRentalQueue("overdue")} title={`${plural(queues.overdue.length, "rental")} ${queues.overdue.length > 1 ? "are" : "is"} past the return date`} text={`Late fee ${money(cfg.lateFee)} a day. Call to arrange the return.`} />
 			) : null}
 			<GroupHead title={HEADS[queue]} count={rows.length} first />
 		</Screen>
 	);
 }
 
+// The one Delivery & Return page. The queue is state, so tapping Pending / Delivered / Overdue / Returned swaps the list in place.
 export default function RentalsPage() {
-	return <RentalsQueuePage queue="deliver" />;
+	return <RentalsQueuePage queue={useRentalQueue()} />;
 }

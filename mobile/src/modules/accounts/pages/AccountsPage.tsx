@@ -79,7 +79,12 @@ export default function AccountsPage() {
 	const r = ov?.reconciliation;
 	const agree = !r || Math.abs(n(r.difference)) < 0.01;
 	const dw = dayWise.data;
-	const fmtCell = (c: DayCol, v: unknown) => (v == null || v === "" ? "-" : c.type === "money" ? money(n(v)) : c.type === "date" ? dfmt(String(v).slice(0, 10)) : String(v));
+	// Same rule as the website: a text value (like "Total" in the totals row) is shown as text whatever the column type is.
+	const fmtCell = (c: DayCol, v: unknown) => {
+		if (v == null || v === "") return "-";
+		if (typeof v === "string" && !/^\d{4}-\d{2}-\d{2}/.test(v) && (c.type === "date" || isNaN(Number(v)))) return v;
+		return c.type === "money" ? money(n(v)) : c.type === "date" ? dfmt(String(v).slice(0, 10)) : String(v);
+	};
 
 	const share = async () => {
 		if (!dw) return;

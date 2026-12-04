@@ -19,6 +19,19 @@ export function useCustomersQuery() {
 	);
 }
 
+// Which customers list is showing (Rental or Sale). Plain state, not a page.
+export type CustomerKind = "rental" | "sale";
+let kind: CustomerKind = "rental";
+const kindListeners = new Set<() => void>();
+export function setCustomerKind(next: CustomerKind) {
+	if (next === kind) return;
+	kind = next;
+	kindListeners.forEach((l) => l());
+}
+export function useCustomerKind() {
+	return useSyncExternalStore((cb) => { kindListeners.add(cb); return () => { kindListeners.delete(cb); }; }, () => kind);
+}
+
 const top = createHeightStore(128);
 export const setCustomersTopHeight = top.set;
 export const useCustomersTopHeight = top.use;

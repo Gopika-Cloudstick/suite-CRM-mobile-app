@@ -98,6 +98,9 @@ export function Segmented({ options, value, onChange, pill, boxy, solid = true }
 				key={k}
 				onLayout={(e) => { spots.current[k] = { x: e.nativeEvent.layout.x, w: e.nativeEvent.layout.width }; if (on) reveal(); }}
 				onPress={() => onChange(k)}
+				// A slightly drifting finger or a re-render mid-press must not cancel the tap.
+				hitSlop={6}
+				pressRetentionOffset={{ top: 24, bottom: 24, left: 24, right: 24 }}
 				accessibilityRole="tab"
 				accessibilityState={{ selected: on }}
 				style={{ flex: boxy ? 1 : undefined, minHeight: boxy ? 56 : pill ? 36 : 34, paddingHorizontal: boxy ? 4 : 10, borderRadius: pill ? radius.pill : radius.md, alignItems: "center", justifyContent: "center", gap: 2, backgroundColor: on ? (solid ? colors.primary : colors.surface) : "transparent", borderWidth: on && !solid ? 1 : 0, borderColor: colors.border, ...(boxy ? {} : { flexGrow: 1 }) }}

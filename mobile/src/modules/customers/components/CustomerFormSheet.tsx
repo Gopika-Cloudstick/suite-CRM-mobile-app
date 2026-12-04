@@ -1,3 +1,4 @@
+import { cleanPin, pinError } from "@/common/utils/pincode";
 import { useState } from "react";
 import { customerSaveOnServer } from "@/common/api/writes";
 import { Alert, Linking } from "react-native";
@@ -25,7 +26,7 @@ interface Props {
 	onClose: () => void;
 }
 
-const blank: CustomerInput = { name: "", phone: "", email: "", city: "", address: "", idType: "", idNo: "" };
+const blank: CustomerInput = { name: "", phone: "", email: "", city: "", address: "", pincode: "", idType: "", idNo: "" };
 
 export function CustomerFormSheet({ visible, customer, sale, onClose }: Props) {
 	const dispatch = useAppDispatch();
@@ -46,7 +47,7 @@ export function CustomerFormSheet({ visible, customer, sale, onClose }: Props) {
 	useOnOpen(visible, () => {
 		const t = customer?.idType ?? "";
 		const known = !!ID_RULES[t] || t === "";
-		setF(customer ? { name: customer.name, phone: customer.phone, email: customer.email, city: customer.city, address: customer.address, idType: t, idNo: customer.idNo } : blank);
+		setF(customer ? { name: customer.name, phone: customer.phone, email: customer.email, city: customer.city, address: customer.address, pincode: customer.pincode ?? "", idType: t, idNo: customer.idNo } : blank);
 		setKind(known ? t : "Other");
 		setCustom(known ? "" : t);
 		setBranchId(customer?.branch ?? current.id);
@@ -84,6 +85,7 @@ export function CustomerFormSheet({ visible, customer, sale, onClose }: Props) {
 		// A phone number belongs to one customer.
 		const twin = all.find((x) => x.phone === f.phone && x.id !== customer?.id);
 		if (twin) return toast(`${f.phone} is already registered to ${twin.name} (${twin.code})`);
+		if (f.pincode && pinError(f.pincode)) return toast(pinError(f.pincode));
 		if (!sale && !kind) return toast("Select the ID proof type");
 		if (!sale && kind === "Other" && custom.trim().length < 2) return toast("Enter the name of the ID proof");
 		if (!sale && kind && !ID_RULES[kind].re.test(f.idNo)) return toast((kind === "Other" ? custom.trim() || "ID proof" : kind) + ": " + ID_RULES[kind].hint);
@@ -114,6 +116,7 @@ export function CustomerFormSheet({ visible, customer, sale, onClose }: Props) {
 					<TextField label="Email" keyboard="email-address" placeholder="name@example.com" value={f.email} onChange={(v) => patch({ email: v })} />
 					<TextField label="City" value={f.city} onChange={(v) => patch({ city: toTitleCase(v) })} />
 					<TextField label="Address" multiline value={f.address} onChange={(v) => patch({ address: v })} />
+					<TextField label="PIN code" keyboard="number-pad" maxLength={6} placeholder="6-digit PIN code" value={f.pincode ?? ""} onChange={(v) => patch({ pincode: cleanPin(v) })} />
 					<AppText weight="bold">ID proof</AppText>
 					<SelectField label="ID proof type" req value={kind} placeholder="Select ID proof type" options={Object.keys(ID_RULES).map((k) => [k, k === "Other" ? "Other (add your own)" : k])} onChange={(v) => { setKind(v); patch({ idNo: "" }); }} />
 					{kind === "Other" ? <TextField label="Custom ID proof type" req value={custom} maxLength={30} placeholder="e.g. Driving licence" onChange={setCustom} /> : null}

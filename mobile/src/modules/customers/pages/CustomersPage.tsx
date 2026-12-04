@@ -25,11 +25,11 @@ import { CustomerFormSheet } from "../components/CustomerFormSheet";
 import { removeCustomer } from "../store/customerSlice";
 import type { Customer } from "../types/customer.types";
 import { custStats } from "../utils/customerStats";
-import { useCustomerFilters, useCustomersQuery, useCustomersTopHeight } from "../utils/customersUi";
+import { useCustomerFilters, useCustomerKind, useCustomersQuery, useCustomersTopHeight } from "../utils/customersUi";
 
 // One of the two Customers pages. The Rental / Sale switch and search are pinned above the pager (CustomersTop),
 // so each page is only its own stats and list, and swiping between them is the pager's own swipe.
-export function CustomersKindPage({ kind }: { kind: "rental" | "sale" }) {
+function CustomersKindPage({ kind }: { kind: "rental" | "sale" }) {
 	const { colors } = useTheme();
 	const dispatch = useAppDispatch();
 	const customers = useScopedCustomers();
@@ -114,6 +114,7 @@ export function CustomersKindPage({ kind }: { kind: "rental" | "sale" }) {
 	);
 }
 
+// The one Customers page. Rental / Sale is state, so the switch swaps the list in place.
 export default function CustomersPage() {
-	return <CustomersKindPage kind="rental" />;
+	return <CustomersKindPage kind={useCustomerKind()} />;
 }

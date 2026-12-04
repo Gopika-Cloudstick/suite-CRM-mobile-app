@@ -43,7 +43,9 @@ export function CustomerTabs({ customer: c, bookings, by }: Props) {
 	const [tab, setTab] = useState<TabKey>("bookings");
 	const [note, setNote] = useState("");
 	// The notes are in the customer's own record, so they are read when the customer is opened.
-	useEffect(() => { void refreshCustomerNotes(c.id); }, [c.id]);
+	// They are read again whenever the Notes tab is opened, so notes added elsewhere (the website) show up too.
+	const onNotesTab = tab === "notes";
+	useEffect(() => { void refreshCustomerNotes(c.id); }, [c.id, onNotesTab]);
 	const gName = (gid: string) => garments.find((g) => g.id === gid)?.name ?? gid;
 	const gCode = (gid: string) => garments.find((g) => g.id === gid)?.bc ?? "";
 	const open = (id: string) => router.push({ pathname: "/booking/[id]", params: { id } });

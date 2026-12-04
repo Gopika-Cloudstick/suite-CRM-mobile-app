@@ -8,7 +8,10 @@ const MONTHS_LONG = ["January", "February", "March", "April", "May", "June", "Ju
 
 export const dfmt = (iso?: string | null) => {
 	if (!iso) return "-";
-	const [y, m, d] = iso.slice(0, 10).split("-");
+	const head = String(iso).slice(0, 10);
+	// Anything that is not a real YYYY-MM-DD (e.g. the "Total" label of a totals row) is shown as it came, never "undefined".
+	if (!/^\d{4}-\d{2}-\d{2}$/.test(head) || !MONTHS[+head.slice(5, 7) - 1]) return String(iso);
+	const [y, m, d] = head.split("-");
 	return `${d} ${MONTHS[+m - 1]} ${y}`;
 };
 

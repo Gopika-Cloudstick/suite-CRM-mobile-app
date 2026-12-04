@@ -9,7 +9,10 @@ export interface AlterationGroup {
 	key: string;
 	b: Booking;
 	it: BookingItem;
+	/** The alterations this row shows: all of the garment's on "All", only the ones in the tab's status on a status tab. */
 	list: Alteration[];
+	/** Where each entry of `list` sits among all of the garment's alterations (what the edit / start / delete calls need). */
+	at: number[];
 	status: AlterationStatus;
 	/** The last expected date among the alterations still open (or among all, when every one is done). */
 	expected: string;
@@ -25,9 +28,26 @@ export function groupsOf(bookings: Booking[]): AlterationGroup[] {
 					const list = itemAlts(it);
 					const open = list.filter((a) => a.status !== "completed");
 					const dues = (open.length ? open : list).map((a) => a.due).filter(Boolean).sort();
-					return { key: `${b.id}:${it.gid}`, b, it, list, status: altGroupStatus(list), expected: dues[dues.length - 1] ?? "" };
+					return { key: `${b.id}:${it.gid}`, b, it, list, at: list.map((_, i) => i), status: altGroupStatus(list), expected: dues[dues.length - 1] ?? "" };
 				})
 		);
+}
+
+const lastDue = (list: Alteration[]) => list.map((a) => a.due).filter(Boolean).sort().pop() ?? "";
+
+/**
+ * What one status tab lists: a garment shows up on every tab where it has work, but carries only the alterations that are in that
+ * status right now (a garment with one pending, one started and one finished alteration is on all three tabs, one alteration each).
+ * "All" keeps the whole garment.
+ */
+export function groupsForStatus(groups: AlterationGroup[], status: string): AlterationGroup[] {
+	if (status === "all") return groups;
+	return groups.flatMap((g) => {
+		const at = g.list.map((_, i) => i).filter((i) => g.list[i].status === status);
+		if (!at.length) return [];
+		const list = at.map((i) => g.list[i]);
+		return [{ ...g, list, at, status: status as AlterationStatus, expected: lastDue(list) }];
+	});
 }
 
 export function useAlterationGroups() {

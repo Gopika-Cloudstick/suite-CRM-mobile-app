@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import { categoryIds } from "@/common/api/mappers";
 import { exportQuery } from "@/common/api/exporter";
 import { ExportAction } from "@/common/components/ui/ExportAction";
-import { View } from "react-native";
+import { Pressable, View } from "react-native";
 import { TableScroll } from "@/common/components/ui/TableScroll";
 import { router } from "expo-router";
 
@@ -56,6 +56,7 @@ export default function InventoryPage() {
 	const [q, setQ] = useState("");
 	const [mq, setMq] = useState("");
 	const [mf, setMf] = useState<MovementFilters>(blankMovementFilters);
+	const [moveTable, setMoveTable] = useState(false);
 	const [sheet, setSheet] = useState<"" | "filter" | "stock" | "category" | "accessory" | "mfilter">("");
 	const [editCat, setEditCat] = useState<Category | null>(null);
 	const [editAcc, setEditAcc] = useState<AccessoryItem | null>(null);
@@ -202,6 +203,31 @@ export default function InventoryPage() {
 					{tab === "movements" ? (
 						<>
 							<SearchFilter value={mq} onChange={setMq} placeholder="Barcode or name" onFilter={() => setSheet("mfilter")} active={mfCount > 0} />
+							<View style={{ flexDirection: "row", justifyContent: "flex-end", marginBottom: 8 }}>
+								<Button label={moveTable ? "Show as cards" : "Show as table"} variant="ghost" size="sm" onPress={() => setMoveTable((v) => !v)} />
+							</View>
+							{moveTable ? (
+								<Card flush>
+									{moves.length ? (
+										<TableScroll>
+											<View>
+												<MoveRow head cells={["Date", "Time", "Garment", "Type", "From", "To", "Branch", "By", "Note"]} />
+												{moves.map((m) => {
+													const g = gOf(m.gid);
+													const st = (x?: string) => (x ? STATUS[x]?.[0] ?? x : "-");
+													return (
+														<MoveRow
+															key={m.id}
+															cells={[dfmt(m.at.slice(0, 10)), m.at.slice(11), g ? `${g.bc} ${g.name}` : m.gid, movementLabel(m.type), st(m.from), st(m.to), nameOf(m.branch), m.by, m.note || "-"]}
+															onPress={g ? () => router.push({ pathname: "/garment/[id]", params: { id: g.id } }) : undefined}
+														/>
+													);
+												})}
+											</View>
+										</TableScroll>
+									) : <View style={{ padding: 16 }}><Empty text="No movements found" /></View>}
+								</Card>
+							) : (
 							<View style={{ gap: 12 }}>
 								{moves.length ? moves.map((m) => {
 									const g = gOf(m.gid);
@@ -217,6 +243,7 @@ export default function InventoryPage() {
 									);
 								}) : <Empty text="No movements found" />}
 							</View>
+							)}
 						</>
 					) : null}
 
@@ -308,6 +335,20 @@ export default function InventoryPage() {
 					);
 				}) : <AppText color="muted">{empty}</AppText>}
 			</Card>
+		);
+	}
+
+	// One line of the movements table; the column widths are fixed so the header and every row line up.
+	function MoveRow({ cells, head, onPress }: { cells: string[]; head?: boolean; onPress?: () => void }) {
+		const widths = [96, 56, 190, 130, 100, 100, 120, 100, 180];
+		return (
+			<Pressable disabled={!onPress} onPress={onPress} style={{ flexDirection: "row", backgroundColor: head ? colors.surface2 : "transparent", borderBottomWidth: 1, borderBottomColor: colors.border }}>
+				{cells.map((c, i) => (
+					<View key={i} style={{ width: widths[i], paddingVertical: 9, paddingHorizontal: 8 }}>
+						<AppText size="sm" weight={head ? "bold" : "regular"} color={head ? "muted" : "text"} numberOfLines={head ? 1 : 2}>{c}</AppText>
+					</View>
+				))}
+			</Pressable>
 		);
 	}
 

@@ -52,6 +52,8 @@ const bookingSlice = createSlice({
 			const b = find(state, id);
 			if (!b) return;
 			b.items = items;
+			// A changed garment list invalidates any earlier verification: the new set must be scanned again.
+			b.verified = undefined;
 			const inv = b.invoice;
 			if (inv && inv.status === "active") {
 				inv.sub = sub;

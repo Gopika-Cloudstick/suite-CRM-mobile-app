@@ -17,7 +17,7 @@ import { useAppDispatch, useAppSelector } from "@/store/hooks";
 import { defaultFilters, setFilters } from "@/modules/bookings/store/bookingSlice";
 import { payStatus } from "@/modules/bookings/utils/bookingMath";
 import { openTab } from "@/common/utils/openTab";
-import { setRentalsQuery } from "@/modules/rentals/utils/rentalsUi";
+import { setRentalQueue, setRentalsQuery } from "@/modules/rentals/utils/rentalsUi";
 import { useTheme } from "@/common/theme/ThemeProvider";
 import { addDays, dshort, money } from "@/common/utils/format";
 import { statusOf } from "@/common/utils/status";
@@ -80,7 +80,7 @@ export default function DashboardPage() {
 	const lowUse = rotation.filter((g) => g.rents <= avgRents).sort((a, b) => a.rents - b.rents).slice(0, 3);
 
 	// Drill-down from a card: clear the search / filters left over from an earlier visit so the page lists exactly the records the card counted.
-	const openQueue = (tab: "rentals" | "returns" | "overdue", search = "") => { setRentalsQuery(search); openTab(tab); };
+	const openQueue = (tab: "rentals" | "returns" | "overdue", search = "") => { setRentalsQuery(search); setRentalQueue(tab === "rentals" ? "deliver" : tab === "returns" ? "return" : "overdue"); openTab("rentals"); };
 	const rangeLabel = dshort(from) + " to " + dshort(to);
 
 	const customers = useCustomers();
