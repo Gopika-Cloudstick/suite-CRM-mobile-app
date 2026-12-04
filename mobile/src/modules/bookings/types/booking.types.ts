@@ -173,6 +173,7 @@ export interface DraftCustomer {
 	email: string;
 	address: string;
 	city: string;
+	pincode: string;
 	idType: string;
 	idNo: string;
 }

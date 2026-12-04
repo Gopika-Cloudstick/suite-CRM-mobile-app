@@ -1,3 +1,4 @@
+import { pinError } from "@/common/utils/pincode";
 import type { Branch } from "@/modules/branches/types/branch.types";
 import type { Garment } from "@/modules/inventory/types/inventory.types";
 import type { AppSettings } from "@/modules/settings/types/settings.types";
@@ -7,7 +8,7 @@ import { money } from "@/common/utils/format";
 import type { Booking, BookingDraft } from "../types/booking.types";
 import { canBook, depositPctOf } from "./bookingMath";
 
-export const emptyCustomer = () => ({ id: "", phone: "", name: "", email: "", address: "", city: "", idType: "", idNo: "" });
+export const emptyCustomer = () => ({ id: "", phone: "", name: "", email: "", address: "", city: "", pincode: "", idType: "", idNo: "" });
 
 // An enquiry being converted brings its event day (used as the pickup and return day, never a day in the past) and a note.
 export const newDraft = (branch: string, pref: { phone?: string; name?: string; enquiry?: string; notes?: string; event?: string } = {}): BookingDraft => ({
@@ -82,6 +83,7 @@ export function checkStep(step: number, d: BookingDraft, garments: Garment[], cf
 		if (!c.name.trim()) return "Enter the customer name";
 		if (!c.address.trim()) return c.id ? "This customer has no saved address. Add it from the customer profile" : "Customer address is required";
 		if (c.email && !/^\S+@\S+\.\S+$/.test(c.email)) return "Enter a valid email";
+		if (pinError(c.pincode)) return c.id && !c.pincode ? "This customer has no saved PIN code. Edit the customer to add it" : pinError(c.pincode);
 		if (cfg.requireId && !c.idType) return "ID proof is required for bookings";
 		if (c.idNo && !c.idType) return "Select the ID proof type";
 		if (c.idType && c.idNo && !ID_RULES[c.idType].re.test(c.idNo)) return c.idType + ": " + ID_RULES[c.idType].hint;

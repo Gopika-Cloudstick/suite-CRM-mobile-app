@@ -43,7 +43,7 @@ export default function NewBookingPage() {
 		if (me && me.active && me.branch === d.branch && (me.role === "Sales" || me.role === "Branch manager")) d.staff = me.name;
 		if (params.garment) d.items = [{ gid: params.garment, acc: [], alt: { on: false, loc: "", req: "", desc: "", tailor: "", due: "" } }];
 		const c = params.customer ? customers.find((x) => x.id === params.customer) : undefined;
-		if (c) d.cust = { id: c.id, phone: c.phone, name: c.name, email: c.email, address: c.address, city: c.city, idType: c.idType, idNo: c.idNo };
+		if (c) d.cust = { id: c.id, phone: c.phone, name: c.name, email: c.email, address: c.address, city: c.city, pincode: c.pincode ?? "", idType: c.idType, idNo: c.idNo };
 		return d;
 	});
 	const [step, setStep] = useState(0);

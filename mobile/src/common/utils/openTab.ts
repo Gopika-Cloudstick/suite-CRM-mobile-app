@@ -4,7 +4,7 @@ import { TAB_NAMES, jumpToPage, pressTab } from "./tabState";
 
 type TabName = Exclude<(typeof TAB_NAMES)[number], "more">;
 
-const PATH = { index: "/", bookings: "/bookings", rentals: "/rentals", returns: "/returns", overdue: "/overdue", returned: "/returned", customers: "/customers", salecustomers: "/salecustomers" } as const;
+const PATH = { index: "/", bookings: "/bookings", rentals: "/rentals", customers: "/customers" } as const;
 
 // Open one page of the main pager. The page name highlights at once (pressTab), then the pager is driven directly,
 // so a tap always lands on that page; only when the pager is not mounted (e.g. from another screen) does it go by route.

@@ -36,20 +36,20 @@ export function AlterationPickSheet({ mode, group, onPick, onClose }: Props) {
 						<AppText size="sm" color="muted">{g?.name} {g?.bc}</AppText>
 					</View>
 					<AppText>
-						{group.list.length === 1 ? "This garment has 1 alteration. " : `This garment has ${group.list.length} alterations. `}
+						{group.list.length === 1 ? "This list has 1 alteration. " : `This list has ${group.list.length} alterations. `}
 						{edit ? "Choose the one to edit." : start ? "Choose the one to start. Only that one is started." : "Only pending alterations can be deleted. Each one is deleted separately."}
 					</AppText>
 					{group.list.map((a, i) => {
 						const ok = edit ? a.status !== "completed" : a.status === "pending";
 						return (
 							<View key={i} style={{ borderWidth: 1, borderColor: colors.border, borderRadius: 12, padding: 12, gap: 4 }}>
-								<AppText size="sm" weight="bold" color="muted">Alteration {i + 1}</AppText>
+								<AppText size="sm" weight="bold" color="muted">Alteration {group.at[i] + 1}</AppText>
 								<AppText weight="semibold">{altLabel(a)}</AppText>
 								{a.desc ? <AppText size="sm" color="muted">{a.desc}</AppText> : null}
 								<AppText size="sm" color="muted">Tailor: {a.tailor || "-"} · Expected: {dfmt(a.due)}</AppText>
 								<View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginTop: 6 }}>
 									<Badge status={a.status} />
-									{ok ? <Button label={edit ? "Edit" : start ? "Start work" : "Delete"} size="sm" variant={edit || start ? "ghost" : "danger"} onPress={() => onPick(i)} /> : <AppText size="sm" color="muted">{edit ? "Completed, cannot be edited" : start ? "Work has already started" : "Cannot be deleted once work has started"}</AppText>}
+									{ok ? <Button label={edit ? "Edit" : start ? "Start work" : "Delete"} size="sm" variant={edit || start ? "ghost" : "danger"} onPress={() => onPick(group.at[i])} /> : <AppText size="sm" color="muted">{edit ? "Completed, cannot be edited" : start ? "Work has already started" : "Cannot be deleted once work has started"}</AppText>}
 								</View>
 							</View>
 						);

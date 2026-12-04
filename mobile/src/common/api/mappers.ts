@@ -66,6 +66,7 @@ export const mapCustomer = (c: any): Customer => ({
 	email: c.email ?? "",
 	city: c.city ?? "",
 	address: c.address ?? "",
+	pincode: c.pincode ?? "",
 	idType: c.id_proof_type ?? "",
 	idNo: c.id_proof_number ?? "",
 	idDoc: c.id_proof_url ? "ID proof" : undefined,

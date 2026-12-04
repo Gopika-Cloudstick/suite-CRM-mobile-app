@@ -1,3 +1,4 @@
+import { cleanPin, pinError } from "@/common/utils/pincode";
 import { useState } from "react";
 import { Pressable, View } from "react-native";
 import { router, useLocalSearchParams } from "expo-router";
@@ -27,7 +28,7 @@ import { spacing } from "@/common/theme/tokens";
 import { dfmt, dshort, money, tfmt, titleCase } from "@/common/utils/format";
 import { toast } from "@/common/utils/toast";
 import { useAppDispatch, useAppSelector } from "@/store/hooks";
-import { InvoiceSheet } from "../components/InvoiceSheet";
+import { InvoiceViewer } from "../components/InvoiceViewer";
 import { NextStepNote } from "../components/NextStepNote";
 import { BookingItemsEditor } from "../components/BookingItemsEditor";
 import { AlterationFormSheet, type AlterationTarget } from "@/modules/alterations/components/AlterationFormSheet";
@@ -57,7 +58,7 @@ export default function BookingDetailPage() {
 	const staff = useSalesStaff(undefined, b?.branch);
 	const [tab, setTab] = useState("garments");
 	const [sheet, setSheet] = useState<Sheets>("");
-	const [edit, setEdit] = useState({ pickup: "", ptime: "", ret: "", staff: "", notes: "", deposit: "", reason: "", name: "", phone: "", email: "", address: "", city: "", idType: "", idNo: "" });
+	const [edit, setEdit] = useState({ pickup: "", ptime: "", ret: "", staff: "", notes: "", deposit: "", reason: "", name: "", phone: "", email: "", address: "", city: "", pincode: "", idType: "", idNo: "" });
 	const [editCust, setEditCust] = useState(false);
 	const [tailorFor, setTailorFor] = useState("");
 	// An alteration being edited, or "new" for one added to this booking.
@@ -91,7 +92,7 @@ export default function BookingDetailPage() {
 	const live = b.items.filter((it) => it.status !== "removed");
 
 	const openEdit = () => {
-		setEdit({ pickup: b.pickup, ptime: b.ptime, ret: b.ret, staff: b.staff, notes: b.notes, deposit: String(b.deposit?.required ?? 0), reason: "", name: c.name, phone: c.phone, email: c.email, address: c.address, city: c.city, idType: c.idType, idNo: c.idNo });
+		setEdit({ pickup: b.pickup, ptime: b.ptime, ret: b.ret, staff: b.staff, notes: b.notes, deposit: String(b.deposit?.required ?? 0), reason: "", name: c.name, phone: c.phone, email: c.email, address: c.address, city: c.city, pincode: c.pincode ?? "", idType: c.idType, idNo: c.idNo });
 		setSheet("edit");
 	};
 
@@ -100,6 +101,7 @@ export default function BookingDetailPage() {
 		if (!/^\d{10}$/.test(edit.phone)) return toast("Enter a 10-digit phone number");
 		if (customers.some((x) => x.id !== c.id && x.type === c.type && x.phone === edit.phone)) return toast("Another customer already has this phone number");
 		if (!edit.address.trim()) return toast("Enter the customer address");
+		if (pinError(edit.pincode)) return toast(pinError(edit.pincode));
 		if (edit.email.trim() && !/^\S+@\S+\.\S+$/.test(edit.email.trim())) return toast("Enter a valid email");
 		if (edit.idNo && !edit.idType) return toast("Select the ID proof type");
 		if (edit.idType && !edit.idNo.trim() && (c.idType || c.idNo)) return toast("Enter the ID proof number");
@@ -117,7 +119,7 @@ export default function BookingDetailPage() {
 		void bookingEditOnServer(b.id, {
 			pickup: edit.pickup, ret: edit.ret, staff: edit.staff, notes: edit.notes, reason: edit.reason.trim(),
 			deposit: b.deposit && b.status !== "delivered" ? dep : undefined,
-			customer: { name: edit.name.trim(), phone: edit.phone, email: edit.email.trim(), address: edit.address.trim(), city: edit.city.trim(), idType: edit.idType, idNo: edit.idNo.trim() }
+			customer: { name: edit.name.trim(), phone: edit.phone, email: edit.email.trim(), address: edit.address.trim(), city: edit.city.trim(), pincode: edit.pincode.trim(), idType: edit.idType, idNo: edit.idNo.trim() }
 		}).then((r) => { if (r !== undefined) close(); });
 	};
 
@@ -366,6 +368,7 @@ export default function BookingDetailPage() {
 				<TextField label="Email" keyboard="email-address" value={edit.email} onChange={(v) => setEdit((e) => ({ ...e, email: v }))} />
 				<TextField label="Address" req multiline value={edit.address} onChange={(v) => setEdit((e) => ({ ...e, address: v }))} />
 				<TextField label="City" value={edit.city} onChange={(v) => setEdit((e) => ({ ...e, city: v }))} />
+				<TextField label="PIN code" req keyboard="number-pad" maxLength={6} placeholder="6-digit PIN code" value={edit.pincode} onChange={(v) => setEdit((e) => ({ ...e, pincode: cleanPin(v) }))} />
 				<SelectField label="ID proof type" value={edit.idType} onChange={(v) => setEdit((e) => ({ ...e, idType: v, idNo: "" }))} options={Object.keys(ID_RULES).map((k) => [k, k === "Other" ? "Other (add your own)" : k])} placeholder="Select ID proof type" />
 				<TextField label="ID proof number" value={edit.idNo} disabled={!edit.idType} placeholder={edit.idType ? ID_RULES[edit.idType].ph : ""} maxLength={edit.idType ? ID_RULES[edit.idType].len : 20} autoCapitalize="characters" hint={edit.idType ? ID_RULES[edit.idType].hint : "Select the ID proof type first"} onChange={(v) => setEdit((e) => { const r = e.idType ? ID_RULES[e.idType] : null; return { ...e, idNo: r ? (r.digits ? v.replace(/\D/g, "") : v.toUpperCase()).slice(0, r.len) : v }; })} />
 				<AppText weight="bold">Booking</AppText>
@@ -422,7 +425,7 @@ export default function BookingDetailPage() {
 			>
 				<SelectField label="Tailor" req value={tailor} onChange={setTailor} options={tailors.map((s) => [s.name, s.name])} placeholder="Select tailor" />
 			</Sheet>
-			<InvoiceSheet booking={b} visible={sheet === "invoice"} onClose={close} />
+			<InvoiceViewer booking={b} visible={sheet === "invoice"} onClose={close} />
 			<AlterationFormSheet visible={altForm !== null} target={altForm && altForm !== "new" ? altForm : undefined} bookingId={altForm === "new" ? b.id : undefined} onClose={() => setAltForm(null)} />
 		</>
 	);

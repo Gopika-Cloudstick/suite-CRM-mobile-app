@@ -2,15 +2,13 @@ import { useSyncExternalStore } from "react";
 
 // Which root tab is "current" for the footer highlight and the header title. One source of truth,
 // written by the pager (live swipe position) and by taps.
-// Pager pages in swipe order. Home is one page, Delivery & Return is four (Pending, Delivered, Overdue, Returned) and Customers is two (Rental, Sale); the footer shows each group as one tab.
-export const TAB_NAMES = ["index", "bookings", "rentals", "returns", "overdue", "returned", "customers", "salecustomers", "more"] as const;
-export const FOOTER_OF_PAGE = [0, 1, 2, 2, 2, 2, 3, 3, 4] as const; // page -> footer tab
-export const PAGE_OF_FOOTER = [0, 1, 2, 6, 8] as const; // footer tab -> its first page
+// Pager pages in swipe order: exactly the four footer tabs. Delivery & Return (Pending, Delivered, Overdue, Returned) and
+// Customers (Rental, Sale) switch their list inside their own page, so the pager never passes through extra pages.
+export const TAB_NAMES = ["index", "bookings", "rentals", "customers", "more"] as const;
+export const FOOTER_OF_PAGE = [0, 1, 2, 3, 4] as const; // page -> footer tab
+export const PAGE_OF_FOOTER = [0, 1, 2, 3, 4] as const; // footer tab -> its page
 let active = 0;
 export const getActiveTab = () => active;
-// The Delivery & Return queue page (2-5) that was open last, so coming back from Customers lands where you left off.
-let lastQueue = 2;
-export const getLastQueue = () => lastQueue;
 
 let lock: number | null = null;
 // A tap (footer, tab name, a card) moves the pager on purpose, possibly across several pages. Anything else that
@@ -23,7 +21,6 @@ const listeners = new Set<() => void>();
 function set(next: number) {
 	if (next === active) return;
 	active = next;
-	if (next >= 2 && next <= 5) lastQueue = next;
 	listeners.forEach((l) => l());
 }
 
@@ -117,6 +114,8 @@ let verifyTimer: ReturnType<typeof setTimeout> | null = null;
 export function jumpToPage(index: number, params?: Record<string, string>) {
 	const go = pagerJump;
 	if (!go) return false;
+	// Already on that page and nothing else is in flight: nothing to move, so no timers or animation switches are disturbed.
+	if (!params && settled === index && !jumpTimer && !pendingMove && !verifyTimer) return true;
 	const token = ++jumpToken;
 	if (jumpTimer) { clearTimeout(jumpTimer); jumpTimer = null; }
 	if (animTimer) { clearTimeout(animTimer); animTimer = null; }

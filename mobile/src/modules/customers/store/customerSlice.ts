@@ -15,8 +15,12 @@ const customerSlice = createSlice({
 		// The customers as the server has them.
 		customersLoaded(state, action: PayloadAction<Customer[]>) {
 			// The list does not carry the notes: a customer already loaded keeps the notes read from its own record.
+			// Notes read from the record are the fuller copy, so they win over whatever the list carries.
 			const had = new Map(state.customers.map((c) => [c.id, c.notes]));
-			state.customers = action.payload.map((c) => (c.notes.length ? c : { ...c, notes: had.get(c.id) ?? [] }));
+			state.customers = action.payload.map((c) => {
+				const kept = had.get(c.id) ?? [];
+				return { ...c, notes: kept.length >= c.notes.length ? kept : c.notes };
+			});
 		},
 		customerNotesLoaded(state, action: PayloadAction<{ id: string; notes: Customer["notes"] }>) {
 			const c = state.customers.find((x) => x.id === action.payload.id);

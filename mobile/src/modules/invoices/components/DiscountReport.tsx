@@ -73,8 +73,10 @@ export function DiscountReport() {
 					staffRows.map((r) => (
 						<Card key={r.name} title={r.name} style={{ marginTop: 12 }}>
 							<Kv label="Discounts" value={r.count} />
-							<Kv label="Approved" value={`${r.approved} · ${money(r.approvedAmount)}`} />
-							<Kv label="Pending" value={`${r.pending} · ${money(r.pendingAmount)}`} />
+							<Kv label="Approved" value={r.approved} />
+							<Kv label="Approved Amount" value={money(r.approvedAmount)} />
+							<Kv label="Pending Count" value={r.pending} />
+							<Kv label="Pending Amount" value={money(r.pendingAmount)} />
 							<Kv label="Rejected" value={r.rejected} />
 							<Kv label="Avg % (approved)" value={r.avg + "%"} />
 							<Kv label="Highest requested" value={r.max + "%"} />
@@ -85,8 +87,10 @@ export function DiscountReport() {
 					dateReport(list, group).map((r) => (
 						<Card key={r.period} title={label(r.period)} style={{ marginTop: 12 }}>
 							<Kv label="Requests" value={r.count} />
-							<Kv label="Approved" value={`${r.approved} · ${money(r.approvedAmount)}`} />
-							<Kv label="Pending" value={`${r.pending} · ${money(r.pendingAmount)}`} />
+							<Kv label="Approved" value={r.approved} />
+							<Kv label="Approved Amount" value={money(r.approvedAmount)} />
+							<Kv label="Pending Count" value={r.pending} />
+							<Kv label="Pending Amount" value={money(r.pendingAmount)} />
 							<Kv label="Rejected" value={r.rejected} />
 							<Kv label="Avg % (approved)" value={r.avg + "%"} last />
 						</Card>

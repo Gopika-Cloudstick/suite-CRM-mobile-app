@@ -9,6 +9,7 @@ export interface Customer {
 	/** The ID proof type; for "Other" it is the name the staff typed (a driving licence, for example). */
 	idType: string;
 	idNo: string;
+	pincode?: string;
 	/** The file name of the ID proof document that was attached. */
 	idDoc?: string;
 	/** Which tab the server lists the customer on. A sale customer who books moves to "rental", as on the website. */
@@ -23,4 +24,4 @@ export interface Customer {
 	notes: [text: string, date: string, by?: string][];
 }
 
-export type CustomerInput = Pick<Customer, "name" | "phone" | "email" | "city" | "address" | "idType" | "idNo">;
+export type CustomerInput = Pick<Customer, "name" | "phone" | "email" | "city" | "address" | "pincode" | "idType" | "idNo">;

@@ -17,7 +17,7 @@ import { useBooking, useCan, useSpecial, useCfg, useCustomers, useGarments } fro
 import { dfmt, money, tfmt, titleCase } from "@/common/utils/format";
 import { useAppSelector } from "@/store/hooks";
 import { DiscountSheet } from "@/modules/bookings/components/DiscountSheet";
-import { InvoiceSheet } from "@/modules/bookings/components/InvoiceSheet";
+import { InvoiceViewer } from "@/modules/bookings/components/InvoiceViewer";
 import { PaymentSheet } from "@/modules/bookings/components/PaymentSheet";
 import { balOf, invTotal, paidOf } from "@/modules/bookings/utils/bookingMath";
 import { InvoiceEditSheet } from "../components/InvoiceEditSheet";
@@ -122,7 +122,7 @@ export default function InvoiceDetailPage() {
 				</View>
 			</Screen>
 			<PaymentSheet booking={b} visible={sheet === "pay"} onClose={close} />
-			<InvoiceSheet booking={b} visible={sheet === "invoice"} onClose={close} />
+			<InvoiceViewer booking={b} visible={sheet === "invoice"} onClose={close} />
 			<DiscountSheet booking={b} visible={sheet === "discount"} onClose={close} />
 			<InvoiceEditSheet booking={b} visible={sheet === "edit"} onClose={close} />
 			<InvoiceStatusSheet booking={b} visible={sheet === "status"} onClose={close} />

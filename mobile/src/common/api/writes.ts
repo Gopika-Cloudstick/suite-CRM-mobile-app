@@ -12,7 +12,7 @@ import { setCategoryActive, setAccessoryActive } from "@/modules/inventory/store
 import { categoryActiveSet } from "@/modules/expenses/store/expenseSlice";
 import { setStaffActive, setRoleActive, setPerm, setSpecial, setAllPerms, rolePermsRestored, addRole, updateRole, deleteRole } from "@/modules/staff/store/staffSlice";
 import type { ProductEvent } from "@/modules/sales/types/sale.types";
-import { customerNotesLoaded } from "@/modules/customers/store/customerSlice";
+import { addNote, customerNotesLoaded } from "@/modules/customers/store/customerSlice";
 import { store } from "@/store";
 import { setBranchActive, yearsLoaded } from "@/modules/branches/store/branchSlice";
 import { nbTotals } from "@/modules/bookings/utils/draftMath";
@@ -94,7 +94,7 @@ export async function createBookingOnServer(draft: BookingDraft): Promise<string
 	};
 	if (draft.deposit !== "" && !isNaN(+draft.deposit)) body.deposit_amount = +draft.deposit;
 	if (known) body.customer_id = known;
-	else body.customer = { name: draft.cust.name, phone: draft.cust.phone, email: draft.cust.email, address: draft.cust.address, city: draft.cust.city, id_proof_type: draft.cust.idType, id_proof_number: draft.cust.idNo };
+	else body.customer = { name: draft.cust.name, phone: draft.cust.phone, email: draft.cust.email, address: draft.cust.address, city: draft.cust.city, pincode: draft.cust.pincode, id_proof_type: draft.cust.idType, id_proof_number: draft.cust.idNo };
 	const made = (await api.post("/booking", body)).data;
 	const pays = draft.pays.filter((p) => +p.amt > 0).map((p) => ({ amount: +p.amt, mode: p.mode, bank_name: p.mode === "cash" ? "" : p.bank, reference: p.ref }));
 	const disc = +draft.disc > 0 ? { percent: draft.discMode === "percent" ? +draft.disc : Math.round((+draft.disc / (t.sub || 1)) * 10000) / 100, reason: draft.discReason || draft.discCat, care_of: draft.discCare } : undefined;
@@ -169,9 +169,9 @@ export const itemsAddOnServer = (no: string, gids: string[]) => writeThrough(() 
 export const itemRemoveOnServer = (no: string, gid: string, reason: string) => writeThrough(() => api.del(`/booking/${bid(no)}/items/${itemId(no, gid)}/delete`, { reason }));
 
 // ---- Customers ----
-export const customerSaveOnServer = (c: Pick<Customer, "id" | "name" | "phone" | "email" | "city" | "address" | "idType" | "idNo" | "type" | "branch">, isNew: boolean) =>
+export const customerSaveOnServer = (c: Pick<Customer, "id" | "name" | "phone" | "email" | "city" | "address" | "pincode" | "idType" | "idNo" | "type" | "branch">, isNew: boolean) =>
 	writeThrough(async () => {
-		const body: any = { name: c.name, phone: c.phone, email: c.email, city: c.city, address: c.address, id_proof_type: c.idType, id_proof_number: c.idNo, branch_id: c.branch ? numId(c.branch) : undefined };
+		const body: any = { name: c.name, phone: c.phone, email: c.email, city: c.city, address: c.address, pincode: c.pincode, id_proof_type: c.idType, id_proof_number: c.idNo, branch_id: c.branch ? numId(c.branch) : undefined };
 		if (isNew) await api.post("/customer", { ...body, ...(c.type === "sale" ? { sale_customer: true } : {}) });
 		else await api.patch(`/customer/${c.id}/update`, body);
 	}, "Customer saved");
@@ -315,6 +315,10 @@ export const garmentUpdateOnServer = (id: string, size: string, p: GarmentPayloa
 		return (r?.added?.length ?? 0) as number;
 	}, undefined);
 
+// Links accessories to a garment (the full list it should have), as the website does from a garment's page.
+export const garmentAccessoriesOnServer = (id: string, accessoryIds: string[], done: string) =>
+	runAndSync(() => api.patch(`/garment/${id}/update`, { accessory_ids: accessoryIds.map(numId) }), done);
+
 export const garmentRetireOnServer = (id: string, reason: string) => runAndSync(() => api.post(`/garment/${id}/retire`, { reason }), "Garment retired");
 export const garmentRemoveOnServer = (id: string, reason: string) => runAndSync(() => api.del(`/garment/${id}/delete?reason=${encodeURIComponent(reason)}`), "Garment removed from stock");
 export const garmentDamageOnServer = (id: string, action: "mark_damaged" | "repair" | "return_to_stock" | "write_off", body: { note?: string; repairCost?: number; damage?: { description: string; missing: string; repair: number; replace: number } }, done: string) =>
@@ -373,7 +377,7 @@ export const discountRejectOnServer = (id: string, reason: string) => runAndSync
 // ---- Booking edit (dates, staff, deposit, notes and the customer's details), as the website's edit sheet sends it ----
 export interface BookingEdit {
 	pickup: string; ret: string; staff: string; notes: string; deposit?: number; reason: string;
-	customer: { name: string; phone: string; email: string; address: string; city: string; idType: string; idNo: string };
+	customer: { name: string; phone: string; email: string; address: string; city: string; pincode: string; idType: string; idNo: string };
 }
 export const bookingEditOnServer = (no: string, e: BookingEdit) =>
 	runAndSync(async () => {
@@ -384,23 +388,34 @@ export const bookingEditOnServer = (no: string, e: BookingEdit) =>
 			expected_return_date: e.ret,
 			deposit_amount: e.deposit,
 			assigned_staff_id: staffId(e.staff),
-			customer: { name: e.customer.name, phone: e.customer.phone, email: e.customer.email, address: e.customer.address, city: e.customer.city, id_proof_type: e.customer.idType, id_proof_number: e.customer.idNo }
+			customer: { name: e.customer.name, phone: e.customer.phone, email: e.customer.email, address: e.customer.address, city: e.customer.city, pincode: e.customer.pincode, id_proof_type: e.customer.idType, id_proof_number: e.customer.idNo }
 		});
 	}, "Booking updated");
 
 // ---- Customer notes ----
 export const noteIds = new Map<string, number>(); // `${customer id}|${n}` -> note id
 // Notes live in the customer's own record, so they are read when a customer is opened and after each change.
-export async function refreshCustomerNotes(id: string): Promise<void> {
+export async function refreshCustomerNotes(id: string): Promise<boolean> {
 	try {
-		const d = (await api.get(`/customer/${id}`)).data as any;
-		const list: any[] = Array.isArray(d?.notes) ? d.notes : [];
-		list.forEach((n, i) => noteIds.set(`${id}|${i}`, n.id));
-		store.dispatch(customerNotesLoaded({ id, notes: list.map((n) => [n.note ?? n.text ?? "", String(n.created_at ?? "").slice(0, 10), n.created_by_name ?? n.by ?? ""] as [string, string, string]) }));
-	} catch { /* the notes already shown stay */ }
+		// The website reads a customer's notes from the history endpoint (data.notes), as its Notes tab does.
+		const body = (await api.get(`/customer/${id}/history`)) as any;
+		const d = body?.data ?? body?.message ?? body;
+		const raw = d?.notes ?? d?.customer?.notes ?? body?.notes;
+		const list: any[] = Array.isArray(raw) ? raw : [];
+		[...noteIds.keys()].forEach((k) => { if (k.startsWith(`${id}|`)) noteIds.delete(k); });
+		list.forEach((n, i) => { if (n?.id != null) noteIds.set(`${id}|${i}`, Number(n.id)); });
+		store.dispatch(customerNotesLoaded({ id, notes: list.map((n) => [String(n?.note ?? n?.text ?? ""), String(n?.created_at ?? "").slice(0, 10), n?.created_by_name ?? n?.by ?? ""] as [string, string, string]) }));
+		return true;
+	} catch {
+		return false; // the notes already shown stay
+	}
 }
 export const customerNoteAddOnServer = (id: string, note: string) =>
-	runAndSync(async () => { await api.post(`/customer/${id}/notes`, { note }); await refreshCustomerNotes(id); }, "Note added");
+	runAndSync(async () => {
+		await api.post(`/customer/${id}/notes`, { note });
+		// The note is saved; if reading it back fails, show it locally so it is never missing from the list.
+		if (!(await refreshCustomerNotes(id))) store.dispatch(addNote({ id, text: note, date: new Date().toISOString().slice(0, 10), by: store.getState().settings.user }));
+	}, "Note added");
 export const customerNoteDeleteOnServer = (id: string, index: number) =>
 	runAndSync(async () => {
 		const nid = noteIds.get(`${id}|${index}`);
@@ -533,16 +548,28 @@ export const saleCancelOnServer = (id: string, reason: string) => runAndSync(asy
 
 // ---- Stock transfers ----
 export interface TransferInput { kind: "garment" | "product"; toId: string; items: { id: string; qty?: number }[]; type: "temporary" | "permanent"; date: string; expected: string; note: string }
-// One transfer (garment) or product transfer for each item. A refusal from the server stops there and is shown.
+export interface TransferResult { done: string[]; failed: { id: string; error: string }[] }
+// One transfer (garment) or product transfer for each item. Every item is tried: one the server refuses (booked for those dates, already
+// moving...) does not stop the rest. Returns which ids went through and which did not, with the server's own reason for each.
 export const transfersCreateOnServer = (i: TransferInput) =>
-	runAndSync(async () => {
+	runAndSync(async (): Promise<TransferResult> => {
+		const out: TransferResult = { done: [], failed: [] };
+		const label = (id: string) => (i.kind === "garment" ? store.getState().inventory.garments.find((g) => g.id === id)?.bc : store.getState().sales.products.find((p) => p.id === id)?.sku) || id;
 		for (const it of i.items) {
 			const common = { transfer_type: i.type, to_branch_id: numId(i.toId), transfer_date: i.date || undefined, expected_return_date: i.type === "temporary" ? i.expected : undefined, note: i.note || undefined };
-			if (i.kind === "garment") await api.post("/transfer", { garment_id: numId(it.id), ...common });
-			else await api.post("/product-transfer", { product_id: numId(it.id), quantity: Number(it.qty), ...common });
+			try {
+				if (i.kind === "garment") await api.post("/transfer", { garment_id: numId(it.id), ...common });
+				else await api.post("/product-transfer", { product_id: numId(it.id), quantity: Number(it.qty), ...common });
+				out.done.push(it.id);
+			} catch (e) {
+				out.failed.push({ id: it.id, error: label(it.id) + ": " + msg(e) });
+			}
 		}
-		return true;
-	}, i.items.length > 1 ? `${i.items.length} ${i.kind === "garment" ? "garments" : "products"} transferred` : "Transfer recorded");
+		const unit = i.kind === "garment" ? "garments" : "products";
+		if (out.failed.length) toast(`${out.done.length} transferred, ${out.failed.length} could not be transferred`);
+		else toast(out.done.length > 1 ? `${out.done.length} ${unit} transferred` : "Transfer recorded");
+		return out;
+	});
 const tPath = (id: string) => ({ base: id.startsWith("p") ? "/product-transfer" : "/transfer", id: id.slice(1) });
 export const transferReturnOnServer = (id: string) => runAndSync(async () => { const t = tPath(id); await api.patch(`${t.base}/${t.id}/return`, {}); return true; }, "Garment returned");
 export const transferUnitsOnServer = (id: string, units: number) => runAndSync(async () => { const t = tPath(id); await api.patch(`${t.base}/${t.id}/return`, { quantity: units }); return true; }, "Units returned");

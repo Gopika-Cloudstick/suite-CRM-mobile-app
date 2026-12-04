@@ -58,8 +58,9 @@ export function TransferFormSheet({ visible, kind, onClose }: Props) {
 	const [camera, setCamera] = useState(false);
 	const [picked, setPicked] = useState<string[]>([]);
 	const [listOpen, setListOpen] = useState(false);
+	const [problems, setProblems] = useState<string[]>([]);
 	const [qty, setQty] = useState<Record<string, string>>({});
-	useOnOpen(visible, () => { setFrom(scope.all ? "" : branch.id); setTo(""); setType("temporary"); setDate(TODAY); setExpected(""); setNote(""); setQ(""); setScan(""); setPicked([]); setQty({}); setListOpen(false); });
+	useOnOpen(visible, () => { setFrom(scope.all ? "" : branch.id); setTo(""); setType("temporary"); setDate(TODAY); setExpected(""); setNote(""); setQ(""); setScan(""); setPicked([]); setQty({}); setListOpen(false); setProblems([]); });
 
 	const src = scope.all ? from : branch.id;
 	const isGarment = kind === "garment";
@@ -110,7 +111,15 @@ export function TransferFormSheet({ visible, kind, onClose }: Props) {
 		if (!to) return toast("Choose the destination branch");
 		if (!picked.length) return toast("Add at least one " + (isGarment ? "garment" : "product"));
 		if (type === "temporary" && !expected) return toast("Expected return date is required for a temporary transfer");
-		void transfersCreateOnServer({ kind, toId: to, items: picked.map((id) => ({ id, qty: isGarment ? undefined : Number(qty[id] || 0) })), type: type as "temporary" | "permanent", date, expected, note }).then((r) => { if (r) onClose(); });
+		setProblems([]);
+		void transfersCreateOnServer({ kind, toId: to, items: picked.map((id) => ({ id, qty: isGarment ? undefined : Number(qty[id] || 0) })), type: type as "temporary" | "permanent", date, expected, note }).then((r) => {
+			if (!r) return;
+			if (!r.failed.length) return onClose();
+			// Garments that moved leave the list; only the refused ones stay, each with the server's own reason.
+			const bad = new Set(r.failed.map((f) => f.id));
+			setPicked((cur) => cur.filter((id) => bad.has(id)));
+			setProblems(r.failed.map((f) => f.error));
+		});
 	};
 
 	return (
@@ -146,6 +155,11 @@ export function TransferFormSheet({ visible, kind, onClose }: Props) {
 					</View>
 				)}
 
+				{problems.length ? (
+					<View style={{ gap: 4 }}>
+						{problems.map((p, k) => <AppText key={k} size="sm" color="danger">{p}</AppText>)}
+					</View>
+				) : null}
 				{picked.length ? (
 					<View style={{ gap: 8 }}>
 						<Row between>

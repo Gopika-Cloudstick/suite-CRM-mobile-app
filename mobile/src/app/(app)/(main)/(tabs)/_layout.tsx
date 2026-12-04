@@ -7,7 +7,7 @@ import { RentalsTop } from "@/modules/rentals/components/RentalsTop";
 import { useTheme } from "@/common/theme/ThemeProvider";
 import { ackPagerAnimated, usePagerAnimated } from "@/common/utils/tabState";
 
-// Swipeable pages: Home, Bookings, Delivery & Return (Pending, Delivered, Overdue, Returned), Customers (Rental, Sale). More lives outside the pager.
+// Swipeable pages: Home, Bookings, Delivery & Return and Customers (each switches its list inside the page). More lives outside the pager.
 // A native pager follows the finger 1:1 and settles with a spring, so swiping is fully interactive.
 export default function TabsLayout() {
 	const { colors } = useTheme();
@@ -18,7 +18,7 @@ export default function TabsLayout() {
 	useEffect(() => { ackPagerAnimated(animated); }, [animated]);
 	const [preload, setPreload] = useState(1);
 	useEffect(() => {
-		const timer = setTimeout(() => setPreload(8), 2500);
+		const timer = setTimeout(() => setPreload(4), 800);
 		return () => clearTimeout(timer);
 	}, []);
 	return (
@@ -33,18 +33,14 @@ export default function TabsLayout() {
 					<CustomersTop position={props.position} />
 				</>
 			)}
-			screenOptions={{ swipeEnabled: true, animationEnabled: animated, // Pages mount on first visit (plus the neighbour, ready for a swipe) instead of all eight at launch: far less to build, hold and re-render on slower phones.
+			screenOptions={{ swipeEnabled: true, animationEnabled: animated, // Pages mount on first visit (plus the neighbour, ready for a swipe): far less to build, hold and re-render on slower phones.
 				lazy: true, lazyPreloadDistance: preload, sceneStyle: { backgroundColor: colors.bg } }}
 			initialLayout={{ width: 0 }}
 		>
 			<TopTabs.Screen name="index" />
 			<TopTabs.Screen name="bookings" />
 			<TopTabs.Screen name="rentals" />
-			<TopTabs.Screen name="returns" />
-			<TopTabs.Screen name="overdue" />
-			<TopTabs.Screen name="returned" />
 			<TopTabs.Screen name="customers" />
-			<TopTabs.Screen name="salecustomers" />
 		</TopTabs>
 	);
 }

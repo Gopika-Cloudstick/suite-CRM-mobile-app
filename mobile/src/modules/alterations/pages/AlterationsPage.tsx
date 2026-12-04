@@ -27,7 +27,8 @@ import { altOverdue } from "@/modules/bookings/utils/bookingMath";
 import { AlterationFilterSheet, alterationFilterCount, noAlterationFilters, type AlterationFilters } from "../components/AlterationFilterSheet";
 import { AlterationFormSheet, type AlterationTarget } from "../components/AlterationFormSheet";
 import { AlterationPickSheet } from "../components/AlterationPickSheet";
-import { altLabel, useAlterationGroups, type AlterationGroup } from "../utils/alterationGroups";
+import { altLabel, groupsForStatus, useAlterationGroups, type AlterationGroup } from "../utils/alterationGroups";
+import { alterationListPdf, printAlterationRows, type AlterationPrintRow } from "../utils/printAlteration";
 
 export { useAlterationGroups } from "../utils/alterationGroups";
 
@@ -53,12 +54,12 @@ export default function AlterationsPage() {
 	const cName = (id: string) => customers.find((c) => c.id === id)?.name ?? "";
 
 	const all = groups; // counted per garment, the same unit the list shows
-	const count = (s: string) => all.filter((g) => g.status === s).length;
+	// A garment is counted on every status it has work in, the same rows that tab lists.
+	const count = (s: string) => groupsForStatus(groups, s).length;
 
 	const rows = useMemo(() => {
 		const text = q.trim().toLowerCase();
-		return groups.filter((g) => {
-			if (tab !== "all" && g.status !== tab) return false;
+		return groupsForStatus(groups, tab).filter((g) => {
 			if (filters.tailor && !g.list.some((a) => a.tailor === filters.tailor)) return false;
 			if (filters.branch && g.b.branch !== filters.branch) return false;
 			if (filters.from && (!g.expected || g.expected < filters.from)) return false;
@@ -79,7 +80,14 @@ export default function AlterationsPage() {
 
 	const run = (g: AlterationGroup, index: number, to: "in_progress" | "completed") => toast(dispatch(setAlterationStatus(g.b.id, g.it.gid, index, to)));
 	const nFilters = alterationFilterCount(filters);
-	const picked = pick ? groups.find((g) => g.key === pick.key) ?? null : null;
+	const picked = pick ? listRows.find((g) => g.key === pick.key) ?? null : null;
+
+	// The sheet and the PDF carry exactly the alterations the tab shows, with each one's own status.
+	const toPrint = (g: AlterationGroup): AlterationPrintRow => ({ booking: g.b.id, customer: cName(g.b.cust), garment: `${gName(g.it.gid)} ${gCode(g.it.gid)}`.trim(), list: g.list });
+	const heading = tab === "all" ? "All alterations" : statusOf(tab)[0] + " alterations";
+	const printRows = async (gs: AlterationGroup[]) => {
+		try { await printAlterationRows(gs.map(toPrint), heading); } catch { toast("Could not open the print dialog"); }
+	};
 
 	const openDetail = (g: AlterationGroup) => router.push({ pathname: "/alteration/[id]", params: { id: g.key } });
 	const confirmDelete = () => {
@@ -94,7 +102,7 @@ export default function AlterationsPage() {
 		<>
 			<Screen swipe={swipe}
 				title="Alterations"
-				right={<ExportAction path="/alteration" name="alterations" title="Download alterations" query={exportQuery({ search: q.trim(), status: tab === "all" ? "" : tab, branch_id: filters.branch, from_date: filters.from, to_date: filters.to })} />}
+				right={<ExportAction path="/alteration" name="alterations" title="Download alterations" onPdf={() => alterationListPdf(listRows.map(toPrint), heading, "alterations-" + tab)} query={exportQuery({ search: q.trim(), status: tab === "all" ? "" : tab, branch_id: filters.branch, from_date: filters.from, to_date: filters.to })} />}
 				fab={{ label: "New alteration", onPress: () => setForm({}) }}
 				list={{
 					data: listRows,
@@ -137,12 +145,12 @@ export default function AlterationsPage() {
 			<Sheet visible={!!menu && !pick} title={menu ? gName(menu.it.gid) : ""} onClose={() => setMenu(null)}>
 				{menu ? (
 					<>
-						{menu.list.some((a) => a.status === "pending") ? <PickRow title="Start work" leading={<Icon name="scissors" size={16} color={colors.text} />} onPress={() => { const g = menu; setMenu(null); const open = g.list.map((a, i) => (a.status === "pending" ? i : -1)).filter((i) => i >= 0); if (open.length === 1) run(g, open[0], "in_progress"); else setPick({ mode: "start", key: g.key }); }} /> : null}
-						{menu.list.filter((a) => a.status !== "completed").length === 1 ? <PickRow title="Mark completed" leading={<Icon name="check" size={16} color={colors.success} />} onPress={() => { const g = menu; setMenu(null); run(g, g.list.findIndex((a) => a.status !== "completed"), "completed"); }} /> : null}
+						{menu.list.some((a) => a.status === "pending") ? <PickRow title="Start work" leading={<Icon name="scissors" size={16} color={colors.text} />} onPress={() => { const g = menu; setMenu(null); const open = g.list.map((a, i) => (a.status === "pending" ? g.at[i] : -1)).filter((i) => i >= 0); if (open.length === 1) run(g, open[0], "in_progress"); else setPick({ mode: "start", key: g.key }); }} /> : null}
+						{menu.list.filter((a) => a.status !== "completed").length === 1 ? <PickRow title="Mark completed" leading={<Icon name="check" size={16} color={colors.success} />} onPress={() => { const g = menu; setMenu(null); run(g, g.at[g.list.findIndex((a) => a.status !== "completed")], "completed"); }} /> : null}
 						<PickRow title="Open" leading={<Icon name="chevron" size={16} color={colors.text} />} onPress={() => { const g = menu; setMenu(null); openDetail(g); }} />
-						<PickRow title="Print" leading={<Icon name="receipt" size={16} color={colors.text} />} onPress={() => { setMenu(null); toast("Printing is not available in the demo build"); }} />
-						{menu.list.some((a) => a.status !== "completed") ? <PickRow title="Edit" leading={<Icon name="edit" size={16} color={colors.text} />} onPress={() => { const g = menu; setMenu(null); if (g.list.length === 1) setForm({ target: { bid: g.b.id, gid: g.it.gid, index: 0 } }); else setPick({ mode: "edit", key: g.key }); }} /> : null}
-						{menu.list.some((a) => a.status === "pending") ? <PickRow title="Delete" leading={<Icon name="x" size={16} color={colors.danger} />} onPress={() => { const g = menu; setMenu(null); if (g.list.length === 1) setDel({ bid: g.b.id, gid: g.it.gid, index: 0 }); else setPick({ mode: "delete", key: g.key }); }} /> : null}
+						<PickRow title="Print" leading={<Icon name="receipt" size={16} color={colors.text} />} onPress={() => { const g = menu; setMenu(null); void printRows([g]); }} />
+						{menu.list.some((a) => a.status !== "completed") ? <PickRow title="Edit" leading={<Icon name="edit" size={16} color={colors.text} />} onPress={() => { const g = menu; setMenu(null); if (g.list.length === 1) setForm({ target: { bid: g.b.id, gid: g.it.gid, index: g.at[0] } }); else setPick({ mode: "edit", key: g.key }); }} /> : null}
+						{menu.list.some((a) => a.status === "pending") ? <PickRow title="Delete" leading={<Icon name="x" size={16} color={colors.danger} />} onPress={() => { const g = menu; setMenu(null); if (g.list.length === 1) setDel({ bid: g.b.id, gid: g.it.gid, index: g.at[0] }); else setPick({ mode: "delete", key: g.key }); }} /> : null}
 					</>
 				) : null}
 			</Sheet>

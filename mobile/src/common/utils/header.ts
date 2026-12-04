@@ -31,7 +31,7 @@ const sameHeader = (a: HeaderState | null, b: HeaderState) => !!a && a.title ===
 
 // Pager pages are mounted on first visit (and one page ahead), so a page that has not mounted yet has not published its
 // header. These titles stand in for it, so a tap that jumps several pages still shows the right name straight away.
-const PAGE_TITLES: Record<string, string> = { index: "Dashboard", bookings: "Bookings", rentals: "Delivery & Return", returns: "Delivery & Return", overdue: "Delivery & Return", returned: "Delivery & Return", customers: "Customers", salecustomers: "Customers" };
+const PAGE_TITLES: Record<string, string> = { index: "Dashboard", bookings: "Bookings", rentals: "Delivery & Return", customers: "Customers" };
 
 let current: HeaderState | null = null;
 let resolved: HeaderState | null = null;

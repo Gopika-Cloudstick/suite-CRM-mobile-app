@@ -1,10 +1,11 @@
 import { useState } from "react";
-import { Alert, Pressable, View } from "react-native";
+import { Pressable, View } from "react-native";
 
 import { AppText } from "./AppText";
 import { Button } from "./Button";
 import { FieldShell, TextField } from "./Fields";
 import { Icon } from "./Icon";
+import { ConfirmSheet } from "./ReasonSheet";
 import { Sheet } from "./Sheet";
 import { useTheme } from "@/common/theme/ThemeProvider";
 import { radius, sizes, spacing } from "@/common/theme/tokens";
@@ -40,19 +41,15 @@ export function BankField({ value, onChange, label = "Bank", req, error }: Props
 		toast(n + " added");
 	};
 
-	const remove = (b: string) => {
-		Alert.alert("Remove bank", `Remove ${b} from the list? Payments already recorded with it are not changed.`, [
-			{ text: "Cancel", style: "cancel" },
-			{
-				text: "Remove",
-				style: "destructive",
-				onPress: () => {
-					dispatch(saveSettings({ banks: banks.filter((x) => x !== b) }));
-					if (value === b) onChange("");
-					toast(b + " removed");
-				}
-			}
-		]);
+	// Removing asks through the app's own ConfirmSheet (not the native Alert), then confirms with the app toast.
+	const [removing, setRemoving] = useState("");
+	const remove = () => {
+		const b = removing;
+		setRemoving("");
+		if (!b) return;
+		dispatch(saveSettings({ banks: banks.filter((x) => x !== b) }));
+		if (value === b) onChange("");
+		toast(b + " removed");
 	};
 
 	return (
@@ -85,11 +82,12 @@ export function BankField({ value, onChange, label = "Bank", req, error }: Props
 								<AppText weight={on ? "bold" : "regular"} style={{ flex: 1 }}>{b}</AppText>
 								{on ? <Icon name="check" size={16} color={colors.primary} /> : null}
 							</Pressable>
-							<Button label="Cancel" variant="danger" size="sm" accessibilityLabel={"Remove " + b} onPress={() => remove(b)} />
+							<Button label="Cancel" variant="danger" size="sm" accessibilityLabel={"Remove " + b} onPress={() => setRemoving(b)} />
 						</View>
 					);
 				})}
 			</Sheet>
+			<ConfirmSheet visible={!!removing} title="Remove bank" text={`Remove ${removing} from the list? Payments already recorded with it are not changed.`} label="Remove" onClose={() => setRemoving("")} onConfirm={remove} />
 		</FieldShell>
 	);
 }
