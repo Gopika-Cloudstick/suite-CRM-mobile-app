@@ -79,12 +79,15 @@ let writeGen = 0;
 export function beginWrite(): void { pendingWrites++; writeGen++; }
 // Called when a write has finished, whether the server accepted it or not. The full refresh runs in the background:
 // nothing on screen waits for it.
-export function endWrite(): void {
+// `full` false is for a write whose own short list the caller reads again: the heavy full refresh (every list, every
+// booking) would only make the screen stutter right after the touch.
+export function endWrite(full = true): void {
 	pendingWrites = Math.max(0, pendingWrites - 1);
 	writeGen++;
 	if (pendingWrites > 0) return; // the last write to finish starts the refresh
+	// A refresh already running overlapped this write and throws its answer away, so it must run again either way.
 	if (running) queued = true;
-	else void syncAll().catch(() => {});
+	else if (full) void syncAll().catch(() => {});
 }
 
 // Whether the first load of this sign-in has landed. Screens that depend on roles/permissions wait on it.

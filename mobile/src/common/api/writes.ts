@@ -352,7 +352,7 @@ export function accessoryAddOnServer(name: string, price: number, quantity: numb
 	pendingAcc.add(job);
 	void job.catch(() => {}).then(() => {
 		pendingAcc.delete(job);
-		endWrite();
+		endWrite(false); // only the accessories are read again; a full refresh here made the app stutter just after Add
 		void refreshLists(["accessories"]);
 	});
 	return item;
