@@ -17,6 +17,7 @@ import { useCan, useCfg } from "@/common/hooks/useLookups";
 import { useTheme } from "@/common/theme/ThemeProvider";
 import { dfmt, money } from "@/common/utils/format";
 import { toast } from "@/common/utils/toast";
+import { takePhoto } from "@/common/utils/photoPicker";
 import { useAppSelector } from "@/store/hooks";
 import { amountInWords, modeLabel } from "../utils/expenseMath";
 
@@ -35,6 +36,11 @@ export default function VoucherDetailPage() {
 	const v = e?.voucher;
 	if (!e || !v) return <Screen title="Voucher"><Empty text="Voucher not found" /></Screen>;
 	const change = can("Expense", "change");
+
+	const photoReceipt = async () => {
+		const p = await takePhoto();
+		if (p) void voucherReceiptOnServer(e.id, p.uri);
+	};
 
 	const pickReceipt = async () => {
 		const r = await DocumentPicker.getDocumentAsync({ type: ["image/*", "application/pdf"] });
@@ -89,7 +95,7 @@ export default function VoucherDetailPage() {
 				<Card title="Remarks"><AppText>{e.notes || "-"}</AppText></Card>
 				<Card collapsible title="Supporting bill / receipt">
 					<AppText>{v.receipt ?? "No receipt uploaded"}</AppText>
-					{change ? <View style={{ marginTop: 10 }}><Button label={v.receipt ? "Replace receipt" : "Upload receipt"} variant="ghost" size="sm" onPress={pickReceipt} /></View> : null}
+					{change ? <View style={{ marginTop: 10 }}><Button label={v.receipt ? "Replace receipt" : "Upload receipt"} variant="ghost" size="sm" onPress={pickReceipt} /><View style={{ height: 8 }} /><Button label="Take photo of receipt" variant="ghost" size="sm" onPress={() => void photoReceipt()} /></View> : null}
 				</Card>
 
 				<View style={{ marginTop: 16, gap: 12 }}>

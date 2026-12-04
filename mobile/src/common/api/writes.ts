@@ -4,11 +4,12 @@
 import type { SpecialKey } from "@/modules/staff/types/staff.types";
 import type { AppSettings } from "@/modules/settings/types/settings.types";
 import { api, isLocalFile, uploadFile } from "./client";
-import { mapYear, alterationIds, getRawSettings, mapRolePermissions, findModulePermissionIds, findSpecialPermissionIds, apiBookingId, categoryIds, expenseCatIds, invoiceIds, itemIds, numId, reminderLinks, saleCatIds, voucherIds } from "./mappers";
+import { accessoryAlias, mapYear, alterationIds, getRawSettings, mapRolePermissions, findModulePermissionIds, findSpecialPermissionIds, apiBookingId, categoryIds, expenseCatIds, invoiceIds, itemIds, numId, reminderLinks, saleCatIds, voucherIds } from "./mappers";
 import { beginWrite, endWrite, refreshLists, syncAll, type ListKey } from "./sync";
 import { toast } from "@/common/utils/toast";
 import { productHistoryLoaded, setProductActive, setSaleCategoryActive } from "@/modules/sales/store/saleSlice";
-import { setCategoryActive, setAccessoryActive } from "@/modules/inventory/store/inventorySlice";
+import { setCategoryActive, setAccessoryActive, addAccessory, accessoryReplaced } from "@/modules/inventory/store/inventorySlice";
+import type { AccessoryItem } from "@/modules/inventory/types/inventory.types";
 import { categoryActiveSet } from "@/modules/expenses/store/expenseSlice";
 import { setStaffActive, setRoleActive, setPerm, setSpecial, setAllPerms, rolePermsRestored, addRole, updateRole, deleteRole } from "@/modules/staff/store/staffSlice";
 import type { ProductEvent } from "@/modules/sales/types/sale.types";
@@ -19,11 +20,16 @@ import { nbTotals } from "@/modules/bookings/utils/draftMath";
 import type { BookingDraft } from "@/modules/bookings/types/booking.types";
 import type { Customer } from "@/modules/customers/types/customer.types";
 
+const pendingAcc = new Set<Promise<unknown>>();
+const aid = (id: string) => accessoryAlias.get(id) ?? id;
+
 const msg = (e: unknown) => (e instanceof Error ? e.message : "The server could not do that");
 
 // Every write goes through here. While it is on its way a refresh cannot overwrite the screen with older values, and when it ends
 // (accepted or refused) the app's data is read again in the background. Nothing on screen waits for that refresh.
 async function tracked<T>(task: () => Promise<T>): Promise<T> {
+	// An accessory still being created has no real id yet; a write that may mention it waits for the answer (normally already in).
+	if (pendingAcc.size) await Promise.allSettled([...pendingAcc]);
 	beginWrite();
 	try {
 		return await task();
@@ -82,6 +88,7 @@ export async function createBookingOnServer(draft: BookingDraft): Promise<string
 			const g = s.inventory.garments.find((x) => x.id === it.gid);
 			const alts = [
 				...(it.alt.on ? [it.alt] : []),
+				...(it.extra ?? []).filter((a) => a.on),
 				...Object.entries(it.accAlt ?? {}).filter(([id, a]) => a.on && it.acc.includes(id)).map(([id, a]) => ({ ...a, loc: (g?.acc.find((x) => x.id === id)?.name ?? "Accessory") + " - " + a.loc.trim() }))
 			].map((a) => ({ location: a.loc, requirement: a.req, description: a.desc, assigned_staff_id: staffId(a.tailor), expected_completion_date: a.due }));
 			return {
@@ -124,18 +131,39 @@ export const paymentOnServer = (no: string, amount: number, mode: string, refere
 		await api.post(`/invoice/${id}/payment`, { payments: [{ amount, mode, bank_name: bank, reference }] });
 	});
 
-export const deliverOnServer = (no: string, deposit: number | null, via?: { mode: string; ref: string; bank: string }, handover?: { kind: "pickup" | "return"; name: string; phone: string; self: boolean; idOk: boolean; notes: string }) =>
+// Step 1, as on the website: collects any deposit and scans each garment. The server marks them verified and the booking stays
+// ready to deliver. Resolves to whether the server accepted it.
+const verifying = new Map<string, Promise<boolean>>();
+export function verifyOnServer(no: string, deposit: number | null, via?: { mode: string; ref: string; bank: string }): Promise<boolean> {
+	const run = doVerify(no, deposit, via).finally(() => { if (verifying.get(no) === run) verifying.delete(no); });
+	verifying.set(no, run);
+	return run;
+}
+async function doVerify(no: string, deposit: number | null, via?: { mode: string; ref: string; bank: string }): Promise<boolean> {
+	try {
+		await tracked(async () => {
+			const b = store.getState().bookings.bookings.find((x) => x.id === no);
+			if (!b) return;
+			if (deposit) await api.post(`/booking/${bid(no)}/collect-deposit`, { amount: deposit, mode: via?.mode ?? "cash", bank_name: via?.bank ?? "", reference: via?.ref ?? "" });
+			const garments = store.getState().inventory.garments;
+			for (const it of b.items.filter((i) => i.status !== "removed" && !i.verifiedAt && !i.deliveredAt)) {
+				const g = garments.find((x) => x.id === it.gid);
+				if (g) await api.post(`/booking/${bid(no)}/scan-deliver`, { barcode: g.bc, accessory_ids: it.acc.map(numId) });
+			}
+		});
+		return true;
+	} catch (e) {
+		toast(msg(e));
+		return false;
+	}
+}
+
+// Step 2: confirming the pickup handover is what delivers the garments on the server.
+export const deliverOnServer = (no: string, handover: { kind: "pickup" | "return"; name: string; phone: string; self: boolean; idOk: boolean; notes: string }) =>
 	writeThrough(async () => {
-		const b = store.getState().bookings.bookings.find((x) => x.id === no);
-		if (!b) return;
-		if (deposit) await api.post(`/booking/${bid(no)}/collect-deposit`, { amount: deposit, mode: via?.mode ?? "cash", bank_name: via?.bank ?? "", reference: via?.ref ?? "" });
-		const garments = store.getState().inventory.garments;
-		for (const it of b.items.filter((i) => i.status !== "removed" && !i.deliveredAt)) {
-			const g = garments.find((x) => x.id === it.gid);
-			if (g) await api.post(`/booking/${bid(no)}/scan-deliver`, { barcode: g.bc, accessory_ids: it.acc.map(numId) });
-		}
-		// The pickup handover is recorded after the garments are delivered, in the same run, so the two never race.
-		if (handover) await api.post(`/booking/${bid(no)}/handover`, { kind: handover.kind, person_name: handover.name, person_phone: handover.phone, is_customer: handover.self, id_verified: handover.idOk, notes: handover.notes });
+		// The handover waits for a verification still on its way, so the server never sees them out of order.
+		if (verifying.has(no) && !(await verifying.get(no))) throw new Error("The garments could not be verified, so the handover was not recorded");
+		await api.post(`/booking/${bid(no)}/handover`, { kind: handover.kind, person_name: handover.name, person_phone: handover.phone, is_customer: handover.self, id_verified: handover.idOk, notes: handover.notes });
 	}, `${no} delivered`);
 
 export const returnOnServer = (no: string, gid: string, date: string, damage: { desc: string; missing: string; repair: number; replace: number; missingIds?: string[] } | null, garmentOk: boolean) =>
@@ -169,11 +197,19 @@ export const itemsAddOnServer = (no: string, gids: string[]) => writeThrough(() 
 export const itemRemoveOnServer = (no: string, gid: string, reason: string) => writeThrough(() => api.del(`/booking/${bid(no)}/items/${itemId(no, gid)}/delete`, { reason }));
 
 // ---- Customers ----
-export const customerSaveOnServer = (c: Pick<Customer, "id" | "name" | "phone" | "email" | "city" | "address" | "pincode" | "idType" | "idNo" | "type" | "branch">, isNew: boolean) =>
+// A new ID proof document (a photo from the camera or gallery, or a PDF) is sent once the customer exists on the server.
+// The customer is saved either way; a failed upload is reported so it can be attached again by editing the customer.
+export const customerSaveOnServer = (c: Pick<Customer, "id" | "name" | "phone" | "email" | "city" | "address" | "pincode" | "idType" | "idNo" | "type" | "branch">, isNew: boolean, idDocUri?: string) =>
 	writeThrough(async () => {
 		const body: any = { name: c.name, phone: c.phone, email: c.email, city: c.city, address: c.address, pincode: c.pincode, id_proof_type: c.idType, id_proof_number: c.idNo, branch_id: c.branch ? numId(c.branch) : undefined };
-		if (isNew) await api.post("/customer", { ...body, ...(c.type === "sale" ? { sale_customer: true } : {}) });
+		let id = c.id;
+		if (isNew) id = String((await api.post("/customer", { ...body, ...(c.type === "sale" ? { sale_customer: true } : {}) })).data?.id ?? "");
 		else await api.patch(`/customer/${c.id}/update`, body);
+		if (idDocUri && isLocalFile(idDocUri)) {
+			if (!id) throw new Error("Customer saved, but the ID proof could not be attached. Edit the customer to upload it again.");
+			try { await uploadFile(`/customer/${id}/id-proof`, idDocUri, "files"); }
+			catch (e) { throw new Error("Customer saved, but the ID proof upload failed: " + msg(e)); }
+		}
 	}, "Customer saved");
 export const customerRemoveOnServer = (id: string) => writeThrough(() => api.del(`/customer/${id}`), "Customer deleted");
 
@@ -274,15 +310,56 @@ export const categoryActiveOnServer = (name: string, active: boolean) =>
 	flip(() => { store.dispatch(setCategoryActive({ name, active })); }, () => { store.dispatch(setCategoryActive({ name, active: !active })); }, async () => { await api.patch(`/category/${catId(name)}/is_active`, { status: active }); });
 export const categoryDeleteOnServer = (name: string) => runAndSync(() => api.del(`/category/${catId(name)}/delete`), "Category deleted", ["garmentCategories"]);
 
-export const accessorySaveOnServer = (name: string, price: number, quantity: number, editId?: string) =>
+// Changes an accessory that is already on the server (name, rental price, total quantity).
+export const accessorySaveOnServer = (name: string, price: number, quantity: number, editId: string) =>
 	runAndSync(async () => {
-		const body = { name, rental_price: price, quantity };
-		const made = editId ? (await api.patch(`/accessory/${editId}/update`, body)).data : (await api.post("/accessory", body)).data;
-		return { id: String(made?.id ?? editId), name, price, quantity, active: true };
-	}, editId ? "Accessory updated" : "Accessory added", ["accessories"]);
+		const made = (await api.patch(`/accessory/${aid(editId)}/update`, { name, rental_price: price, quantity })).data;
+		return { id: String(made?.id ?? aid(editId)), name, price, quantity, active: true };
+	}, "Accessory updated", ["accessories"]);
+
+let tempSeq = 0;
+// Adds an accessory. It is on screen (and returned) in the same moment as the touch under a temporary id; the server is told
+// afterwards. `onResolved` hears the real item when the server accepts it, or nothing when it refuses (the row is then taken off).
+export function accessoryAddOnServer(name: string, price: number, quantity: number, onResolved?: (tempId: string, real?: AccessoryItem) => void): AccessoryItem {
+	const item: AccessoryItem = { id: "tmp-" + ++tempSeq, name, price, quantity, available: quantity, active: true };
+	store.dispatch(addAccessory(item));
+	beginWrite(); // from now on a refresh cannot overwrite the screen with the server's older list
+	// A caller's callback must never break the bookkeeping here (a screen may have closed meanwhile).
+	const tell = (real?: AccessoryItem) => { try { onResolved?.(item.id, real); } catch { /* ignored */ } };
+	const job = (async () => {
+		let made: any;
+		try {
+			made = (await api.post("/accessory", { name, rental_price: price, quantity })).data;
+		} catch (e) {
+			store.dispatch(accessoryReplaced({ tempId: item.id }));
+			tell();
+			toast(msg(e));
+			return;
+		}
+		const realId = made?.id != null ? String(made.id) : undefined;
+		if (realId) {
+			accessoryAlias.set(item.id, realId);
+			const real = { ...item, id: realId };
+			store.dispatch(accessoryReplaced({ tempId: item.id, item: real }));
+			tell(real);
+		} else {
+			// Saved, but the server did not say under which id: drop the placeholder; the list read below brings the real row.
+			store.dispatch(accessoryReplaced({ tempId: item.id }));
+			tell();
+		}
+		toast("Accessory added");
+	})();
+	pendingAcc.add(job);
+	void job.catch(() => {}).then(() => {
+		pendingAcc.delete(job);
+		endWrite();
+		void refreshLists(["accessories"]);
+	});
+	return item;
+}
 export const accessoryActiveOnServer = (id: string, active: boolean) =>
-	flip(() => { store.dispatch(setAccessoryActive({ id, active })); }, () => { store.dispatch(setAccessoryActive({ id, active: !active })); }, async () => { await api.patch(`/accessory/${id}/is_active`, { status: active }); });
-export const accessoryDeleteOnServer = (id: string) => runAndSync(() => api.del(`/accessory/${id}/delete`), "Accessory deleted", ["accessories"]);
+	flip(() => { store.dispatch(setAccessoryActive({ id, active })); }, () => { store.dispatch(setAccessoryActive({ id, active: !active })); }, async () => { await api.patch(`/accessory/${aid(id)}/is_active`, { status: active }); });
+export const accessoryDeleteOnServer = (id: string) => runAndSync(() => api.del(`/accessory/${aid(id)}/delete`), "Accessory deleted", ["accessories"]);
 
 export interface GarmentPayload {
 	name: string;
@@ -317,7 +394,7 @@ export const garmentUpdateOnServer = (id: string, size: string, p: GarmentPayloa
 
 // Links accessories to a garment (the full list it should have), as the website does from a garment's page.
 export const garmentAccessoriesOnServer = (id: string, accessoryIds: string[], done: string) =>
-	runAndSync(() => api.patch(`/garment/${id}/update`, { accessory_ids: accessoryIds.map(numId) }), done);
+	runAndSync(() => api.patch(`/garment/${id}/update`, { accessory_ids: accessoryIds.map(numId).filter((n) => Number.isFinite(n)) }), done);
 
 export const garmentRetireOnServer = (id: string, reason: string) => runAndSync(() => api.post(`/garment/${id}/retire`, { reason }), "Garment retired");
 export const garmentRemoveOnServer = (id: string, reason: string) => runAndSync(() => api.del(`/garment/${id}/delete?reason=${encodeURIComponent(reason)}`), "Garment removed from stock");
@@ -617,76 +694,101 @@ export const roleActiveOnServer = (id: string, active: boolean) =>
 	flip(() => { store.dispatch(setRoleActive({ id, active })); }, () => { store.dispatch(setRoleActive({ id, active: !active })); }, async () => { await api.patch(`/role/${id}/update`, { is_active: active }); }, active ? "Role activated" : "Role deactivated. Its users can no longer sign in or use the app.");
 export const roleDeleteOnServer = (id: string) => runAndSync(async () => { await api.del(`/role/${id}/delete`); store.dispatch(deleteRole(id)); return true; }, "Role deleted");
 
+// ---- Permission writes ----
+// Every permission read or write for one role runs one after another. Without this, two quick switches (or opening a role while a
+// save is running) raced: a stale read-back or a rollback overwrote a newer switch, which looked like switches failing at random.
+const permQueue = new Map<string, Promise<unknown>>();
+const permPending = new Map<string, number>();
+function permSerial<T>(roleId: string, task: () => Promise<T>): Promise<T> {
+	permPending.set(roleId, (permPending.get(roleId) ?? 0) + 1);
+	const run = (permQueue.get(roleId) ?? Promise.resolve()).catch(() => {}).then(task).finally(() => { permPending.set(roleId, (permPending.get(roleId) ?? 1) - 1); });
+	permQueue.set(roleId, run);
+	return run;
+}
+// Called from inside a queued task: true when nothing else is waiting for this role, so the server's answer is the newest truth.
+const permIdle = (roleId: string) => (permPending.get(roleId) ?? 0) <= 1;
+const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+async function withRetry<T>(task: () => Promise<T>): Promise<T> {
+	try { return await task(); } catch { await wait(400); return task(); }
+}
+
+const readRole = async (roleId: string): Promise<Record<string, any[]>> => ((await withRetry(() => api.get<any>("/permissions", { role_id: roleId }))) as any)?.data ?? {};
+// Learns the server ids from a read and, when nothing newer is queued, puts the server's switches on screen.
+const absorb = (roleId: string, data: Record<string, any[]>) => {
+	const { perms, special } = mapRolePermissions(roleId, data);
+	if (permIdle(roleId)) store.dispatch(rolePermsRestored({ role: roleId, perms: perms[roleId], special: special[roleId] }));
+};
+
 // A role's switches are read when it is opened (the sign-in only brings the signed-in person's own).
-export async function loadRolePermissions(roleId: string): Promise<void> {
-	try {
-		const r = (await api.get<any>("/permissions", { role_id: roleId })) as any;
-		const { perms, special } = mapRolePermissions(roleId, r?.data ?? {});
-		store.dispatch(rolePermsRestored({ role: roleId, perms: perms[roleId], special: special[roleId] }));
-	} catch { /* the switches already shown stay */ }
+export function loadRolePermissions(roleId: string): Promise<void> {
+	return permSerial(roleId, async () => { absorb(roleId, await readRole(roleId)); }).catch(() => { /* the switches already shown stay */ });
 }
 const sendPerms = async (roleId: string, ids: number[], value: boolean) => {
 	if (!ids.length) throw new Error("The server has no permission for this switch. Check the Roles & Permissions list on the server.");
-	await api.patch(`/permissions/${roleId}`, ids.map((id) => ({ permission_id: id, permission: value })));
+	await withRetry(() => api.patch(`/permissions/${roleId}`, ids.map((id) => ({ permission_id: id, permission: value }))));
 };
 // After a save, the role is read back: if the server really holds these permissions in the new state the screen is refreshed from it;
 // if it does not, the save did not take and the switch goes back with a clear reason (never a false "Saved").
 const confirmPerms = async (roleId: string, ids: number[], value: boolean) => {
-	let r: any;
-	try { r = (await api.get<any>("/permissions", { role_id: roleId })) as any; } catch { return; }
-	const all: any[] = Object.values(r?.data ?? {}).flatMap((l: any) => l ?? []);
-	const mine = all.filter((p) => ids.includes(Number(p.permission_id ?? p.permissions?.id ?? p.id)));
-	if (mine.length && mine.some((p) => !!p.permission !== value)) throw new Error("The server did not save this permission. Try again.");
-	const { perms, special } = mapRolePermissions(roleId, r?.data ?? {});
-	store.dispatch(rolePermsRestored({ role: roleId, perms: perms[roleId], special: special[roleId] }));
+	// Verify only. The screen is never rewritten from this read: the switch already shows what the person chose, and a late or stale
+	// read must not move any switch on its own. A failure throws, which puts the switches back to the server's real state.
+	for (let i = 0; i < 2; i++) {
+		let data: Record<string, any[]>;
+		try { data = await readRole(roleId); } catch { return; } // cannot verify: the save itself succeeded
+		const mine = Object.values(data).flatMap((l: any) => l ?? []).filter((p: any) => ids.includes(Number(p.permission_id ?? p.permissions?.id ?? p.id)));
+		if (!mine.some((p: any) => !!p.permission !== value)) return;
+		if (i === 1) throw new Error("The server did not save this permission. Try again.");
+		await wait(500);
+	}
 };
 // The server ids behind one switch. They are learned when the role's permissions are read; if that read has not finished (or failed)
 // when a switch is used, the role is read now, so the switch works without reopening the role.
 const permissionIdsFor = async (roleId: string, find: () => number[]): Promise<number[]> => {
 	const known = find();
 	if (known.length) return known;
-	const r = (await api.get<any>("/permissions", { role_id: roleId })) as any;
-	const { perms, special } = mapRolePermissions(roleId, r?.data ?? {});
-	store.dispatch(rolePermsRestored({ role: roleId, perms: perms[roleId], special: special[roleId] }));
+	mapRolePermissions(roleId, await readRole(roleId));
 	const own = find();
 	if (own.length) return own;
 	// This role's list does not carry it (for example a role that was just created): learn the ids from the other roles, which share them.
 	for (const other of store.getState().staff.roles.filter((x) => x.id !== roleId)) {
-		try { mapRolePermissions(other.id, ((await api.get<any>("/permissions", { role_id: other.id })) as any)?.data ?? {}); } catch { continue; }
+		try { mapRolePermissions(other.id, await readRole(other.id)); } catch { continue; }
 		const found = find();
 		if (found.length) return found;
 	}
 	return [];
 };
-// A role's switches as they are now, so a refused change can put them back exactly.
+// A role's switches as they are now, so a refused change can put them back exactly if the server cannot be read.
 const snapshotPerms = (roleId: string) => {
 	const s = store.getState().staff;
 	return { role: roleId, perms: JSON.parse(JSON.stringify(s.perms[roleId] ?? {})), special: JSON.parse(JSON.stringify(s.special[roleId] ?? {})) };
 };
-const restorePerms = (snap: ReturnType<typeof snapshotPerms>) => { store.dispatch(rolePermsRestored(snap)); };
-export const permissionSetOnServer = (roleId: string, module: string, kind: "view" | "change", value: boolean) => {
-	const snap = snapshotPerms(roleId);
-	return flip(() => { store.dispatch(setPerm({ role: roleId, module, key: kind, value })); }, () => restorePerms(snap), async () => {
-		const ids = await permissionIdsFor(roleId, () => findModulePermissionIds(roleId, module, kind)); await sendPerms(roleId, ids, value); await confirmPerms(roleId, ids, value); store.dispatch(setPerm({ role: roleId, module, key: kind, value }));
-	});
+// A refused change: the server's own state is the truth, so the role is read again (queued behind any later switch).
+const revertPerms = (snap: ReturnType<typeof snapshotPerms>) => {
+	void permSerial(snap.role, async () => { absorb(snap.role, await readRole(snap.role)); }).catch(() => { store.dispatch(rolePermsRestored(snap)); });
 };
-export const specialSetOnServer = (roleId: string, key: SpecialKey, value: boolean) => {
+const permWrite = (roleId: string, apply: () => void, find: () => number[], value: boolean, done?: string) => {
 	const snap = snapshotPerms(roleId);
-	return flip(() => { store.dispatch(setSpecial({ role: roleId, key, value })); }, () => restorePerms(snap), async () => {
-		const ids = await permissionIdsFor(roleId, () => findSpecialPermissionIds(roleId, key)); await sendPerms(roleId, ids, value); await confirmPerms(roleId, ids, value); store.dispatch(setSpecial({ role: roleId, key, value }));
-	});
+	return flip(apply, () => revertPerms(snap), () => permSerial(roleId, async () => {
+		const ids = await permissionIdsFor(roleId, find);
+		await sendPerms(roleId, ids, value);
+		await confirmPerms(roleId, ids, value);
+	}), done);
 };
+export const permissionSetOnServer = (roleId: string, module: string, kind: "view" | "change", value: boolean) =>
+	permWrite(roleId, () => { store.dispatch(setPerm({ role: roleId, module, key: kind, value })); }, () => findModulePermissionIds(roleId, module, kind), value);
+export const specialSetOnServer = (roleId: string, key: SpecialKey, value: boolean) =>
+	permWrite(roleId, () => { store.dispatch(setSpecial({ role: roleId, key, value })); }, () => findSpecialPermissionIds(roleId, key), value);
 // Grant all / Revoke all covers every permission of the role, sensitive or not. The server's set-all is sent first; then the role is read
 // back and any permission it left in the other state (the sensitive ones, or any it does not know by name) is set explicitly by id.
 export const permissionsAllOnServer = (roleId: string, value: boolean) => {
 	const snap = snapshotPerms(roleId);
-	return flip(() => { store.dispatch(setAllPerms({ role: roleId, value })); }, () => restorePerms(snap), async () => {
-		await api.patch(`/permissions/${roleId}/set-all?permission=${value}`, {});
-		const r = (await api.get<any>("/permissions", { role_id: roleId })) as any;
-		const left: number[] = Object.values(r?.data ?? {}).flatMap((list: any) => (list ?? []).filter((p: any) => !!p.permission !== value).map((p: any) => Number(p.permission_id)));
+	return flip(() => { store.dispatch(setAllPerms({ role: roleId, value })); }, () => revertPerms(snap), () => permSerial(roleId, async () => {
+		await withRetry(() => api.patch(`/permissions/${roleId}/set-all?permission=${value}`, {}));
+		const data = await readRole(roleId);
+		const left: number[] = Object.values(data).flatMap((list: any) => (list ?? []).filter((p: any) => !!p.permission !== value).map((p: any) => Number(p.permission_id)));
 		if (left.length) await sendPerms(roleId, left, value);
-		await loadRolePermissions(roleId);
-	}, value ? "All permissions granted" : "All permissions revoked");
+		absorb(roleId, left.length ? await readRole(roleId) : data);
+	}), value ? "All permissions granted" : "All permissions revoked");
 };
 
 // ---- Branches and financial years ----

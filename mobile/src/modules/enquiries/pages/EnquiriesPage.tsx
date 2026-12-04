@@ -7,6 +7,8 @@ import { Screen } from "@/common/components/layout/Screen";
 import { Badge } from "@/common/components/ui/Badge";
 import { ChipRow } from "@/common/components/ui/Chips";
 import { Empty } from "@/common/components/ui/Empty";
+import { ExportAction } from "@/common/components/ui/ExportAction";
+import { exportQuery } from "@/common/api/exporter";
 import { ConfirmSheet } from "@/common/components/ui/ReasonSheet";
 import { ListItem } from "@/common/components/ui/Rows";
 import { SearchFilter } from "@/common/components/ui/FindList";
@@ -53,6 +55,10 @@ export default function EnquiriesPage() {
 		&& (!filters.staff || e.by === filters.staff)
 		&& (!filters.branch || e.branch === filters.branch));
 	const filtered = enquiryFiltersActive(filters);
+	// The download carries the same filters as the list. The server filters by staff id; the phone keeps the name.
+	const staffList = useAppSelector((s) => s.staff.staff);
+	const staffId = filters.staff ? staffList.find((s) => s.name === filters.staff)?.id : undefined;
+	const exportFilters = [q.trim() && "Search: " + q.trim(), status !== "all" && "Status: " + titleCase(status.replace(/_/g, " ")), filters.branch && "Branch: " + branchName(filters.branch), filters.staff && "Handled by: " + filters.staff, filters.from && "From " + filters.from, filters.to && "To " + filters.to].filter(Boolean).join(", ");
 
 	// Nothing is saved here: the enquiry is marked converted only once the booking has been created. What the customer
 	// asked for is carried into the new booking (the event day becomes the pickup, the enquiry becomes the booking's note).
@@ -66,6 +72,7 @@ export default function EnquiriesPage() {
 		<>
 			<Screen
 				title="Enquiries"
+				right={<ExportAction path="/enquiry" name="enquiries" title="Download enquiries" query={exportQuery({ search: q.trim(), status: status === "all" ? "" : status, from_date: filters.from, to_date: filters.to, branch_id: filters.branch, handled_by: staffId, filters: exportFilters })} />}
 				fab={canChange ? { label: "New enquiry", onPress: () => setForm(true) } : undefined}
 				list={{
 					data: rows,

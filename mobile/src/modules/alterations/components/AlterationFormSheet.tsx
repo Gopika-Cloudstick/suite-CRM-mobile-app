@@ -27,6 +27,8 @@ interface Props {
 	target?: AlterationTarget;
 	/** For a new alteration started from a booking: that booking is already chosen. */
 	bookingId?: string;
+	/** Garment preselected when the sheet is opened from under that garment. */
+	garmentId?: string;
 }
 
 interface Work {
@@ -39,7 +41,7 @@ const blankWork: Work = { loc: "", req: "", desc: "" };
 // New / edit alteration, with the same rules as the website: the location, a tailor and the expected completion date are
 // required, the work must be finished on or before the booking's pickup date, a new alteration can list several pieces of
 // work on the garment, and changing the tailor of an alteration needs a reason.
-export function AlterationFormSheet({ visible, onClose, target, bookingId }: Props) {
+export function AlterationFormSheet({ visible, onClose, target, bookingId, garmentId }: Props) {
 	const bookings = useBookings();
 	const customers = useCustomers();
 	const garments = useGarments();
@@ -71,7 +73,7 @@ export function AlterationFormSheet({ visible, onClose, target, bookingId }: Pro
 			return;
 		}
 		setBid(bookingId ?? "");
-		setGid("");
+		setGid(garmentId ?? "");
 		setMain(blankWork);
 		setTailor("");
 		setDue("");
@@ -138,7 +140,7 @@ export function AlterationFormSheet({ visible, onClose, target, bookingId }: Pro
 						req
 						value={gid}
 						placeholder={booking ? "Select garment" : "Select a booking first"}
-						options={booking ? activeItems(booking).map((i) => [i.gid, `${gOf(i.gid)?.name} (${gOf(i.gid)?.bc})`]) : []}
+						options={booking ? activeItems(booking).filter((i) => !i.deliveredAt).map((i) => [i.gid, `${gOf(i.gid)?.name} (${gOf(i.gid)?.bc})`]) : []}
 						onChange={setGid}
 					/>
 				</>

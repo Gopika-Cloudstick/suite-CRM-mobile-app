@@ -12,6 +12,7 @@ import { Sheet } from "@/common/components/ui/Sheet";
 import { useGarments } from "@/common/hooks/useLookups";
 import { useTheme } from "@/common/theme/ThemeProvider";
 import { toast } from "@/common/utils/toast";
+import { takePhoto } from "@/common/utils/photoPicker";
 import { useAppDispatch } from "@/store/hooks";
 import { returnGarment } from "@/modules/bookings/store/bookingThunks";
 import type { Booking } from "@/modules/bookings/types/booking.types";
@@ -67,6 +68,12 @@ export function InspectSheet({ booking: b, gid, date, visible, onClose }: Props)
 		if (fresh.length > left) toast(`Only ${MAX_PHOTOS} photos can be added, the extra ones were left out`);
 	};
 
+	const snap = async () => {
+		if (photos.length >= MAX_PHOTOS) return toast(`Only ${MAX_PHOTOS} photos can be added`);
+		const p = await takePhoto();
+		if (p) setPhotos((cur) => (cur.length < MAX_PHOTOS && !cur.includes(p.uri) ? [...cur, p.uri] : cur));
+	};
+
 	const confirm = () => {
 		const bad = dmg || missingIds.length > 0;
 		if (dmg && !desc.trim()) return setErr("Describe the damage");
@@ -111,7 +118,8 @@ export function InspectSheet({ booking: b, gid, date, visible, onClose }: Props)
 						</View>
 					) : null}
 					<AppText size="xs" color="muted">{photos.length} of {MAX_PHOTOS} photos selected</AppText>
-					<Button label="Add photos" icon="plus" variant="ghost" disabled={photos.length >= MAX_PHOTOS} onPress={addPhotos} />
+					<Button label="Take photo" icon="plus" variant="ghost" disabled={photos.length >= MAX_PHOTOS} onPress={() => void snap()} />
+					<Button label="Choose from gallery" icon="plus" variant="ghost" disabled={photos.length >= MAX_PHOTOS} onPress={addPhotos} />
 				</Stack>
 			) : null}
 		</Sheet>

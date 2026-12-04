@@ -52,20 +52,21 @@ interface RowProps {
 	swatch?: string;
 	icon?: IconName;
 	onPress?: () => void;
-	chevron?: boolean;
 	last?: boolean;
 	right?: ReactNode;
 	// A ready-made leading element (replaces name / swatch / icon).
 	lead?: ReactNode;
 	// A tighter row (smaller avatar, title and padding) for long lists such as Bookings.
 	compact?: boolean;
+	/** How many lines the title may use before it is cut off (default 2). Rows carry no trailing arrow: the whole row is the tap target. */
+	titleLines?: number;
 }
 
 export function useJoined() {
 	return useContext(JoinedContext);
 }
 
-export function FindRow({ title, sub, value, valueSub, name, swatch, icon, onPress, chevron, last, right, lead: leadNode, compact }: RowProps) {
+export function FindRow({ title, sub, value, valueSub, name, swatch, icon, onPress, last, right, lead: leadNode, compact, titleLines = 2 }: RowProps) {
 	const { colors, dark } = useTheme();
 	const joined = useContext(JoinedContext);
 	const dim = compact ? 36 : 44;
@@ -86,7 +87,7 @@ export function FindRow({ title, sub, value, valueSub, name, swatch, icon, onPre
 		>
 			{lead}
 			<View style={{ flex: 1, minWidth: 0, gap: compact ? 0 : 2 }}>
-				<AppText size={compact ? "base" : "lg"} weight="semibold" numberOfLines={1}>{title}</AppText>
+				<AppText size={compact ? "base" : "lg"} weight="semibold" numberOfLines={titleLines}>{title}</AppText>
 				{sub ? (typeof sub === "string" ? <AppText size="sm" color="muted" numberOfLines={1}>{sub}</AppText> : sub) : null}
 			</View>
 			{value !== undefined || valueSub ? (
@@ -96,7 +97,6 @@ export function FindRow({ title, sub, value, valueSub, name, swatch, icon, onPre
 				</View>
 			) : null}
 			{right}
-			{chevron !== false && onPress ? <Icon name="chevron" size={16} color={colors.muted} /> : null}
 		</Pressable>
 	);
 }

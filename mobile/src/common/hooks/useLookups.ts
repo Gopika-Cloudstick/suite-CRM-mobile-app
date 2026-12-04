@@ -54,20 +54,12 @@ export function useCan() {
 	}, [staff, roles, perms, userId]);
 }
 
-// Categories (and the Setup tab that holds them) are shop-wide master data: the sales team never gets them, whatever else their
-// role allows, and a role without Inventory access has none either.
+// Categories (and the Inventory Setup tab that holds them) follow the role's Inventory permission alone, exactly like the website:
+// whoever may view Inventory sees Setup, and only a role that may change Inventory gets its add / edit / delete buttons.
+// Never decide this from a role's name or a staff type: a staff member's access is whatever their role was granted.
 export function useCategoryAccess() {
 	const can = useCan();
-	const staff = useAppSelector((s) => s.staff.staff);
-	const userId = useAppSelector((s) => s.settings.userId);
-	return useMemo(() => {
-		const me = staff.find((x) => x.id === userId);
-		// The sales team: a role named for sales, or a person saved as sales staff whose role is not an admin / manager one
-		// (a manager can carry the default "sales" staff type, and is not the sales team).
-		const senior = /admin|manager|owner/i.test(me?.role ?? "");
-		const salesTeam = !!me && (/sales/i.test(me.role) || (!senior && me.type === "sales"));
-		return can("Inventory") && !salesTeam;
-	}, [can, staff, userId]);
+	return can("Inventory");
 }
 
 // The extra permissions of the signed-in person's role: useSpecial()("skip_advance").

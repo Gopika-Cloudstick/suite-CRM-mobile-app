@@ -1,8 +1,6 @@
 import { cleanPin, pinError } from "@/common/utils/pincode";
 import { useState } from "react";
 import { customerSaveOnServer } from "@/common/api/writes";
-import { Alert, Linking } from "react-native";
-import * as ImagePicker from "expo-image-picker";
 import * as DocumentPicker from "expo-document-picker";
 
 import { Button } from "@/common/components/ui/Button";
@@ -14,6 +12,7 @@ import { ID_RULES, TODAY } from "@/common/config/appConfig";
 import { useBranch, useCfg, useScope } from "@/common/hooks/useLookups";
 import { toTitleCase } from "@/common/utils/format";
 import { toast } from "@/common/utils/toast";
+import { chooseFromLibrary, MAX_UPLOAD_BYTES, takePhoto } from "@/common/utils/photoPicker";
 import { useAppDispatch, useAppSelector } from "@/store/hooks";
 import { useOnOpen } from "@/common/hooks/useOnOpen";
 import { addCustomer, updateCustomer } from "../store/customerSlice";
@@ -40,6 +39,8 @@ export function CustomerFormSheet({ visible, customer, sale, onClose }: Props) {
 	const [f, setF] = useState<CustomerInput>(blank);
 	const [branchId, setBranchId] = useState(current.id);
 	const [doc, setDoc] = useState("");
+	// The phone file of a newly attached ID proof; empty when the saved one is kept.
+	const [docUri, setDocUri] = useState("");
 	// For "Other" the staff type the name of the ID proof themselves.
 	const [kind, setKind] = useState("");
 	const [custom, setCustom] = useState("");
@@ -52,29 +53,22 @@ export function CustomerFormSheet({ visible, customer, sale, onClose }: Props) {
 		setCustom(known ? "" : t);
 		setBranchId(customer?.branch ?? current.id);
 		setDoc(customer?.idDoc ?? "");
+		setDocUri("");
 	});
 
 	const rule = kind ? ID_RULES[kind] : null;
 	const patch = (p: Partial<CustomerInput>) => setF((x) => ({ ...x, ...p }));
 
-	const pickPhoto = async () => {
-		const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
-		if (!perm.granted) {
-			if (!perm.canAskAgain) Alert.alert("Photo access is off", "Enable photo access in Settings to attach an ID proof photo.", [{ text: "Cancel" }, { text: "Open settings", onPress: () => Linking.openSettings() }]);
-			else toast("Photo access is needed to attach an ID proof");
-			return;
-		}
-		const r = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images"], quality: 0.7 });
-		if (r.canceled) return;
-		if ((r.assets[0].fileSize ?? 0) > 5 * 1024 * 1024) return toast("The file must be 5 MB or smaller");
-		setDoc(r.assets[0].fileName ?? "ID photo");
-	};
+	// The ID proof can be photographed right here, chosen from the gallery, or picked as a PDF / file.
+	const attach = (name: string, uri: string) => { setDoc(name); setDocUri(uri); };
+	const takeIdPhoto = async () => { const p = await takePhoto(); if (p) attach(p.name, p.uri); };
+	const pickPhoto = async () => { const p = await chooseFromLibrary(); if (p) attach(p.name, p.uri); };
 
 	const pickFile = async () => {
-		const r = await DocumentPicker.getDocumentAsync({ type: ["image/*", "application/pdf"] });
+		const r = await DocumentPicker.getDocumentAsync({ type: ["image/*", "application/pdf"], copyToCacheDirectory: true });
 		if (r.canceled) return;
-		if ((r.assets[0].size ?? 0) > 5 * 1024 * 1024) return toast("The file must be 5 MB or smaller");
-		setDoc(r.assets[0].name);
+		if ((r.assets[0].size ?? 0) > MAX_UPLOAD_BYTES) return toast("The file must be 5 MB or smaller");
+		attach(r.assets[0].name, r.assets[0].uri);
 	};
 
 	const save = () => {
@@ -98,7 +92,7 @@ export function CustomerFormSheet({ visible, customer, sale, onClose }: Props) {
 			: { id: "new", code: "", type: sale ? "sale" : "rental", branch: branchId, since: TODAY, createdBy: cfg.user, notes: [], ...clean };
 		if (customer) dispatch(updateCustomer(c));
 		else dispatch(addCustomer({ ...c, id: "c" + (total + 1), code: "..." }));
-		customerSaveOnServer(c, !customer);
+		customerSaveOnServer(c, !customer, docUri || undefined);
 		onClose();
 	};
 
@@ -123,7 +117,8 @@ export function CustomerFormSheet({ visible, customer, sale, onClose }: Props) {
 					<TextField label="ID proof number" req value={f.idNo} disabled={!kind} placeholder={rule?.ph} maxLength={rule?.len ?? 20} autoCapitalize="characters" hint={rule ? rule.hint : "Select the ID proof type first"} onChange={(v) => patch({ idNo: rule ? (rule.digits ? v.replace(/\D/g, "") : v.toUpperCase()).slice(0, rule.len) : v })} />
 					<AppText size="sm" weight="semibold" color="muted">ID proof document <AppText size="sm" weight="semibold" style={{ color: colors.danger }}>*</AppText></AppText>
 					{doc ? <AppText size="sm">{doc}</AppText> : <AppText size="sm" color="muted">Image or PDF, up to 5 MB.</AppText>}
-					<Button label="Choose a photo" icon="plus" variant="ghost" onPress={pickPhoto} />
+					<Button label="Take photo" icon="plus" variant="ghost" onPress={() => void takeIdPhoto()} />
+					<Button label="Choose from gallery" icon="plus" variant="ghost" onPress={() => void pickPhoto()} />
 					<Button label="Choose a PDF or file" icon="plus" variant="ghost" onPress={pickFile} />
 				</>
 			)}

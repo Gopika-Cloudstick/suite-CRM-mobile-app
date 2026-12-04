@@ -93,9 +93,7 @@ const staffSlice = createSlice({
 			const p = state.perms[role][module];
 			if (!p) return;
 			p[key] = value;
-			if (key === "change" && value) p.view = true;
-			if (key === "view" && !value) p.change = false;
-		},
+								},
 		setSpecial(state, action: PayloadAction<{ role: string; key: SpecialKey; value: boolean }>) {
 			if (state.roles.find((r) => r.id === action.payload.role)?.system) return;
 			if (!state.special[action.payload.role]) state.special[action.payload.role] = {} as SpecialMap[string];
@@ -119,9 +117,7 @@ const staffSlice = createSlice({
 			const { role, module, key } = action.payload;
 			const p = state.perms[role][module];
 			p[key] = !p[key];
-			if (key === "change" && p.change) p.view = true;
-			if (key === "view" && !p.view) p.change = false;
-		}
+								}
 	}
 });
 

@@ -21,6 +21,8 @@ export interface BookingItem {
 	/** Further alterations on the same garment (the website allows several). */
 	more?: Alteration[];
 	deliveredAt: string | null;
+	/** When the garment was scanned and verified for pickup, before the pickup handover delivers it. */
+	verifiedAt?: string | null;
 	returnedAt: string | null;
 	status: "active" | "removed";
 	/** Who handed this garment over, and who received it back. */
@@ -157,6 +159,8 @@ export interface DraftItem {
 	alt: AlterationInput;
 	/** Alterations on the accessories taken with this garment, by accessory id. */
 	accAlt?: Record<string, AlterationInput>;
+	/** Further alterations on the garment itself, after the first (the website allows several). */
+	extra?: AlterationInput[];
 }
 
 export interface DraftPayment {

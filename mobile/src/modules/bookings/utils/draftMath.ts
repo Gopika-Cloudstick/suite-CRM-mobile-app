@@ -100,6 +100,15 @@ export function checkStep(step: number, d: BookingDraft, garments: Garment[], cf
 				if (a.due < TODAY) return "Expected completion date cannot be in the past";
 				if (a.due > d.pickup) return "Alteration must finish on or before the pickup date";
 			}
+			for (const [n, a] of (it.extra ?? []).entries()) {
+				if (!a.on) continue;
+				const en = "alteration " + (n + 2) + " of " + gname;
+				if (!a.loc.trim()) return "Enter the alteration location for " + en;
+				if (!a.tailor) return "Select a tailor for " + en;
+				if (!a.due) return "Enter the expected completion date for " + en;
+				if (a.due < TODAY) return "Expected completion date cannot be in the past";
+				if (a.due > d.pickup) return "Alteration must finish on or before the pickup date";
+			}
 			if (!it.alt.on) continue;
 			const name = garments.find((g) => g.id === it.gid)?.name ?? "";
 			if (!it.alt.loc.trim()) return "Enter the alteration location for " + name;

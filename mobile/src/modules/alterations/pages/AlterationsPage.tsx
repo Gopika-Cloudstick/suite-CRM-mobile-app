@@ -1,4 +1,4 @@
-import { useAppDispatch } from "@/store/hooks";
+import { useAppDispatch, useAppSelector } from "@/store/hooks";
 import { exportQuery } from "@/common/api/exporter";
 import { ExportAction } from "@/common/components/ui/ExportAction";
 import { useMemo, useState } from "react";
@@ -17,7 +17,7 @@ import { Icon } from "@/common/components/ui/Icon";
 import { ConfirmSheet } from "@/common/components/ui/ReasonSheet";
 import { PickRow } from "@/common/components/ui/Rows";
 import { Sheet } from "@/common/components/ui/Sheet";
-import { useCustomers, useGarments } from "@/common/hooks/useLookups";
+import { useCfg, useCustomers, useGarments } from "@/common/hooks/useLookups";
 import { useTheme } from "@/common/theme/ThemeProvider";
 import { dfmt } from "@/common/utils/format";
 import { toast } from "@/common/utils/toast";
@@ -28,7 +28,7 @@ import { AlterationFilterSheet, alterationFilterCount, noAlterationFilters, type
 import { AlterationFormSheet, type AlterationTarget } from "../components/AlterationFormSheet";
 import { AlterationPickSheet } from "../components/AlterationPickSheet";
 import { altLabel, groupsForStatus, useAlterationGroups, type AlterationGroup } from "../utils/alterationGroups";
-import { alterationListPdf, printAlterationRows, type AlterationPrintRow } from "../utils/printAlteration";
+import { alterationListPdf, buildAlterationSheet, printAlteration, type AlterationPrintRow } from "../utils/printAlteration";
 
 export { useAlterationGroups } from "../utils/alterationGroups";
 
@@ -37,6 +37,7 @@ export default function AlterationsPage() {
 	const dispatch = useAppDispatch();
 	const garments = useGarments();
 	const customers = useCustomers();
+	const cfg = useCfg();
 	const groups = useAlterationGroups();
 	const params = useLocalSearchParams<{ tab?: string }>();
 	const [tab, setTab] = useState(["pending", "in_progress", "completed"].includes(params.tab ?? "") ? params.tab! : "all");
@@ -51,6 +52,8 @@ export default function AlterationsPage() {
 
 	const gName = (id: string) => garments.find((g) => g.id === id)?.name ?? "";
 	const gCode = (id: string) => garments.find((g) => g.id === id)?.bc ?? "";
+	const branches = useAppSelector((s) => s.branches.branches);
+	const branchName = (id: string) => branches.find((x) => x.id === id)?.name ?? "";
 	const cName = (id: string) => customers.find((c) => c.id === id)?.name ?? "";
 
 	const all = groups; // counted per garment, the same unit the list shows
@@ -85,8 +88,11 @@ export default function AlterationsPage() {
 	// The sheet and the PDF carry exactly the alterations the tab shows, with each one's own status.
 	const toPrint = (g: AlterationGroup): AlterationPrintRow => ({ booking: g.b.id, customer: cName(g.b.cust), garment: `${gName(g.it.gid)} ${gCode(g.it.gid)}`.trim(), list: g.list });
 	const heading = tab === "all" ? "All alterations" : statusOf(tab)[0] + " alterations";
-	const printRows = async (gs: AlterationGroup[]) => {
-		try { await printAlterationRows(gs.map(toPrint), heading); } catch { toast("Could not open the print dialog"); }
+	// A row's Print is the website's alteration sheet for its booking: every garment of the booking that has alterations.
+	const printSheet = (g: AlterationGroup) => {
+		const c = customers.find((x) => x.id === g.b.cust);
+		const sheet = buildAlterationSheet(g.b, { company: cfg.company, customer: c?.name ?? "", phone: c?.phone ?? "", garmentOf: (id) => ({ name: gName(id), code: gCode(id) }) });
+		printAlteration(sheet).catch(() => toast("Could not open the print dialog"));
 	};
 
 	const openDetail = (g: AlterationGroup) => router.push({ pathname: "/alteration/[id]", params: { id: g.key } });
@@ -118,7 +124,7 @@ export default function AlterationsPage() {
 								sub={
 									<View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
 										<Pill label={statusOf(g.status)[0]} color={statusOf(g.status)[1]} />
-										<AppText size="sm" color="muted" numberOfLines={1} style={{ flex: 1 }}>{`${gName(g.it.gid)} · ${g.b.id} · ${cName(g.b.cust)}`}</AppText>
+										<AppText size="sm" color="muted" numberOfLines={2} style={{ flex: 1 }}>{`${gName(g.it.gid)} · ${g.b.id} · ${cName(g.b.cust)}${branchName(g.b.branch) ? " · " + branchName(g.b.branch) : ""}`}</AppText>
 									</View>
 								}
 								value={overdue ? "Overdue" : "Due " + dfmt(g.expected)}
@@ -148,7 +154,7 @@ export default function AlterationsPage() {
 						{menu.list.some((a) => a.status === "pending") ? <PickRow title="Start work" leading={<Icon name="scissors" size={16} color={colors.text} />} onPress={() => { const g = menu; setMenu(null); const open = g.list.map((a, i) => (a.status === "pending" ? g.at[i] : -1)).filter((i) => i >= 0); if (open.length === 1) run(g, open[0], "in_progress"); else setPick({ mode: "start", key: g.key }); }} /> : null}
 						{menu.list.filter((a) => a.status !== "completed").length === 1 ? <PickRow title="Mark completed" leading={<Icon name="check" size={16} color={colors.success} />} onPress={() => { const g = menu; setMenu(null); run(g, g.at[g.list.findIndex((a) => a.status !== "completed")], "completed"); }} /> : null}
 						<PickRow title="Open" leading={<Icon name="chevron" size={16} color={colors.text} />} onPress={() => { const g = menu; setMenu(null); openDetail(g); }} />
-						<PickRow title="Print" leading={<Icon name="receipt" size={16} color={colors.text} />} onPress={() => { const g = menu; setMenu(null); void printRows([g]); }} />
+						<PickRow title="Print" leading={<Icon name="receipt" size={16} color={colors.text} />} onPress={() => { const g = menu; setMenu(null); printSheet(g); }} />
 						{menu.list.some((a) => a.status !== "completed") ? <PickRow title="Edit" leading={<Icon name="edit" size={16} color={colors.text} />} onPress={() => { const g = menu; setMenu(null); if (g.list.length === 1) setForm({ target: { bid: g.b.id, gid: g.it.gid, index: g.at[0] } }); else setPick({ mode: "edit", key: g.key }); }} /> : null}
 						{menu.list.some((a) => a.status === "pending") ? <PickRow title="Delete" leading={<Icon name="x" size={16} color={colors.danger} />} onPress={() => { const g = menu; setMenu(null); if (g.list.length === 1) setDel({ bid: g.b.id, gid: g.it.gid, index: g.at[0] }); else setPick({ mode: "delete", key: g.key }); }} /> : null}
 					</>

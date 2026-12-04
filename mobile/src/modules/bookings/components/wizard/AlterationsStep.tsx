@@ -1,14 +1,12 @@
-import { useState } from "react";
 import { View } from "react-native";
 
 import { Button } from "@/common/components/ui/Button";
-import { Sheet } from "@/common/components/ui/Sheet";
 import { AppText } from "@/common/components/ui/AppText";
 
 import { Card } from "@/common/components/ui/Card";
 import { DateField, SelectField, SwitchRow, TextField } from "@/common/components/ui/Fields";
 import { Empty } from "@/common/components/ui/Empty";
-import { PickRow, Stack } from "@/common/components/ui/Rows";
+import { Stack } from "@/common/components/ui/Rows";
 import { useGarments, useSalesStaff } from "@/common/hooks/useLookups";
 import { TODAY } from "@/common/config/appConfig";
 import { dfmt } from "@/common/utils/format";
@@ -24,21 +22,24 @@ interface Props {
 export function AlterationsStep({ draft, set }: Props) {
 	const garments = useGarments();
 	const tailors = useSalesStaff("Tailor", draft.branch);
-	const [picking, setPicking] = useState(false);
 	if (!draft.items.length) return <Empty text="Add garments first" />;
 	// Tailor and expected completion are common to every alteration in the booking: they are asked once (below) and written
 	// onto each alteration, so the saved data keeps its per-alteration shape. The shared values come from the first one
 	// switched on; a newly switched-on alteration picks them up.
-	const all = draft.items.flatMap((it) => [it.alt, ...Object.values(it.accAlt ?? {})]);
+	const all = draft.items.flatMap((it) => [it.alt, ...(it.extra ?? []), ...Object.values(it.accAlt ?? {})]);
 	const enabled = all.filter((a) => a.on);
 	const shared = { tailor: enabled.find((a) => a.tailor)?.tailor ?? "", due: enabled.find((a) => a.due)?.due ?? "" };
 	const patch = (i: number, p: Partial<AlterationInput>) => set("items", draft.items.map((it, k) => (k === i ? { ...it, alt: { ...it.alt, ...p } } : it)));
 	const patchAcc = (i: number, aid: string, p: Partial<AlterationInput>) => set("items", draft.items.map((it, k) => (k === i ? { ...it, accAlt: { ...it.accAlt, [aid]: { ...(it.accAlt?.[aid] ?? blank), ...p } } } : it)));
+	const patchExtra = (i: number, n: number, p: Partial<AlterationInput>) => set("items", draft.items.map((it, k) => (k === i ? { ...it, extra: (it.extra ?? []).map((a, m) => (m === n ? { ...a, ...p } : a)) } : it)));
+	const addExtra = (i: number) => set("items", draft.items.map((it, k) => (k === i ? { ...it, extra: [...(it.extra ?? []), { ...blank, on: true, ...shared }] } : it)));
+	const removeExtra = (i: number, n: number) => set("items", draft.items.map((it, k) => (k === i ? { ...it, extra: (it.extra ?? []).filter((_, m) => m !== n) } : it)));
 	const toggle = (p: Partial<AlterationInput>) => (p.on ? { ...p, ...shared } : p);
 	const setShared = (p: Partial<Pick<AlterationInput, "tailor" | "due">>) =>
 		set("items", draft.items.map((it) => ({
 			...it,
 			alt: { ...it.alt, ...p },
+			extra: it.extra?.map((a) => ({ ...a, ...p })),
 			accAlt: it.accAlt ? Object.fromEntries(Object.entries(it.accAlt).map(([k, a]) => [k, { ...a, ...p }])) : it.accAlt
 		})));
 	const fields = (a: AlterationInput, on: (p: Partial<AlterationInput>) => void) => (
@@ -49,34 +50,21 @@ export function AlterationsStep({ draft, set }: Props) {
 		</Stack>
 	);
 
-	// Everything that can still take an alteration: each garment, and each of its accessories, whose alteration is switched off.
-	const targets = draft.items.flatMap((it, i) => {
-		const g = garments.find((x) => x.id === it.gid);
-		if (!g) return [];
-		const out: { key: string; title: string; subtitle: string; on: () => void }[] = [];
-		if (!it.alt.on) out.push({ key: it.gid, title: g.name, subtitle: g.bc, on: () => patch(i, toggle({ on: true })) });
-		for (const aid of new Set(it.acc)) {
-			const acc = g.acc.find((x) => x.id === aid);
-			if (acc && !it.accAlt?.[aid]?.on) out.push({ key: it.gid + ":" + aid, title: acc.name, subtitle: "Accessory of " + g.name, on: () => patchAcc(i, aid, toggle({ on: true })) });
-		}
-		return out;
-	});
-
 	return (
 		<>
-			<Sheet visible={picking} title="Add new alteration" onClose={() => setPicking(false)}>
-				<Stack gap={8}>
-					{targets.length ? targets.map((t) => (
-						<PickRow key={t.key} title={t.title} subtitle={t.subtitle} onPress={() => { t.on(); setPicking(false); }} />
-					)) : <AppText size="sm" color="muted">Every garment and accessory in this booking already has an alteration.</AppText>}
-				</Stack>
-			</Sheet>
 			{draft.items.map((it, i) => {
 				const g = garments.find((x) => x.id === it.gid)!;
 				return (
 					<Card key={it.gid} title={`${g.name} (${g.bc})`}>
-						<SwitchRow label="Needs alteration" value={it.alt.on} onChange={(v) => patch(i, toggle({ on: v }))} />
+						<SwitchRow label="Needs alteration" value={it.alt.on} onChange={(v) => set("items", draft.items.map((x, k) => (k === i ? { ...x, alt: { ...x.alt, ...toggle({ on: v }) }, ...(v ? {} : { extra: [] }) } : x)))} />
 						{it.alt.on ? fields(it.alt, (p) => patch(i, p)) : null}
+						{(it.extra ?? []).map((a, n) => (
+							<View key={n} style={{ marginTop: 12, gap: 8 }}>
+								<AppText size="sm" weight="bold" color="muted">Alteration {n + 2}</AppText>
+								{fields(a, (p) => patchExtra(i, n, p))}
+								<Button label={`Remove alteration ${n + 2}`} size="sm" variant="ghost" onPress={() => removeExtra(i, n)} />
+							</View>
+						))}
 						{[...new Set(it.acc)].map((aid) => {
 							const acc = g.acc.find((x) => x.id === aid);
 							if (!acc) return null;
@@ -88,11 +76,11 @@ export function AlterationsStep({ draft, set }: Props) {
 								</View>
 							);
 						})}
+						{/* Directly under this garment's alterations, so every product has its own button. */}
+						{it.alt.on ? <View style={{ marginTop: 12 }}><Button label="Add alteration" icon="plus" variant="ghost" block onPress={() => addExtra(i)} /></View> : null}
 					</Card>
 				);
 			})}
-			{/* Below the alterations listed above, so it stays within reach after the last one. */}
-			<View style={{ marginTop: 4, marginBottom: 12 }}><Button label="Add new alteration" icon="plus" variant="ghost" block onPress={() => setPicking(true)} /></View>
 			{enabled.length ? (
 				<Card title={enabled.length > 1 ? `Tailor and date (all ${enabled.length} alterations)` : "Tailor and date"}>
 					<Stack>

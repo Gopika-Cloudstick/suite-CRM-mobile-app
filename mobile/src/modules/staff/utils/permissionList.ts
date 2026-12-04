@@ -26,13 +26,15 @@ export interface PermissionRow {
 const lower = (m: string) => m.toLowerCase();
 // "can change role and permission" and "can change setting" are the Role and Setting change switches.
 const CHANGE_NAME: Record<string, string> = { Role: "can change role and permission", Setting: "can change setting" };
+// Modules that only have a view switch in the app (no change permission).
+const VIEW_ONLY = ["Customer Location"];
 const SENSITIVE_MODULE_CHANGE = ["Role", "Setting"];
 
 /** Every permission a role can have, grouped by module: view, change, then the extra ones of that module. */
 export function permissionRows(): PermissionRow[] {
 	return PERMISSION_MODULES.flatMap((m) => [
 		{ id: m + ":view", module: m, kind: "view" as const, name: "can view " + lower(m), description: "See " + lower(m) + " records and screens.", sensitive: false },
-		{ id: m + ":change", module: m, kind: "change" as const, name: CHANGE_NAME[m] ?? "can change " + lower(m), description: m === "Role" ? "Change roles and what each role may do." : m === "Setting" ? "Change the business settings: tax, advance, deposit, late fees." : "Add, edit and delete " + lower(m) + " records.", sensitive: SENSITIVE_MODULE_CHANGE.includes(m) },
+		...(VIEW_ONLY.includes(m) ? [] : [{ id: m + ":change", module: m, kind: "change" as const, name: CHANGE_NAME[m] ?? "can change " + lower(m), description: m === "Role" ? "Change roles and what each role may do." : m === "Setting" ? "Change the business settings: tax, advance, deposit, late fees." : "Add, edit and delete " + lower(m) + " records.", sensitive: SENSITIVE_MODULE_CHANGE.includes(m) }]),
 		...SPECIALS.filter((s) => s.module === m).map((s) => ({ id: m + ":" + s.key, module: m, kind: s.key, name: s.name, description: s.description, sensitive: true }))
 	]);
 }

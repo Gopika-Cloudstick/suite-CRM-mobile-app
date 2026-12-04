@@ -2,7 +2,7 @@ import { useSyncExternalStore } from "react";
 import { Image } from "expo-image";
 
 import { api, ApiError } from "./client";
-import { mapAccessory, mapBooking, mapBranch, mapCategory, mapCustomer, mapDiscount, mapEnquiry, mapExpense, mapExpenseCategory, mapGarment, mapMovement, mapPermissions, mapYear, setRawSettings, mapProduct, mapReminder, mapSale, mapSaleCategory, mapTransfer, mapRole, mapSettings, mapStaff } from "./mappers";
+import { mapAccessory, mapBooking, mapBranch, mapCategory, mapCustomer, mapDiscount, mapEnquiry, mapExpense, mapExpenseCategory, mapGarment, mapMovement, mapPermissions, mapYear, setRawSettings, mapProduct, mapReminder, mapSale, mapSaleCategory, mapTransfer, mapRole, mapSettings, mapStaff, roleWasRead } from "./mappers";
 import { store } from "@/store";
 import { bookingsLoaded } from "@/modules/bookings/store/bookingSlice";
 import { yearsLoaded , branchesLoaded } from "@/modules/branches/store/branchSlice";
@@ -258,6 +258,8 @@ async function doSync(me?: LoginUser) {
 	const people = (staff as any[]).map(mapStaff);
 	if (me && !people.some((x) => x.id === String(me.id))) people.push(mapStaff({ id: me.id, name: me.name, email: me.email, role_name: me.role_name, staff_type: me.staff_type, branch_id: me.branch_id, max_discount_pct: me.max_discount_pct, is_active: true }));
 	s(staffRestored(people));
+	// A role already read on the Roles screen keeps its switches: the refresh must never move them.
+	roles.forEach((r) => { if (roleWasRead(r.id)) { perms[r.id] = {}; special[r.id] = {} as any; } });
 	s(rolesRestored({ roles, perms, special }));
 	// The server decides the tab: a sale customer who has booked is listed under rental, and one registered as both is in both lists.
 	// So the type follows the list a customer came from, not the "is_sale_customer" flag, which stays set after a booking.
