@@ -202,7 +202,7 @@ export function GarmentFormSheet({ visible, garment, onClose }: Props) {
 				))}
 			</Sheet>
 			<CategorySheet visible={newCat} onClose={() => setNewCat(false)} onAdded={(name) => set("cat")(name)} />
-			<AccessorySheet visible={newAcc} accessory={null} onClose={() => setNewAcc(false)} onSaved={(a) => setAcc((x) => [...x, a.id])} />
+			<AccessorySheet visible={newAcc} accessory={null} onClose={() => setNewAcc(false)} onSaved={(a) => setAcc((x) => [...x, a.id])} onResolved={(tempId, real) => setAcc((x) => (real ? x.map((y) => (y === tempId ? real.id : y)) : x.filter((y) => y !== tempId)))} />
 		</>
 	);
 }

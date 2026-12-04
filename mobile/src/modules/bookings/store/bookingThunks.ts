@@ -1,5 +1,5 @@
 import { TODAY } from "@/common/config/appConfig";
-import { alterationStatusOnServer, cancelOnServer, deliverOnServer, itemAccessoriesOnServer, itemExchangeOnServer, itemPriceOnServer, itemRemoveOnServer, itemsAddOnServer, markReadyOnServer, paymentOnServer, returnOnServer } from "@/common/api/writes";
+import { alterationStatusOnServer, cancelOnServer, deliverOnServer, verifyOnServer, itemAccessoriesOnServer, itemExchangeOnServer, itemPriceOnServer, itemRemoveOnServer, itemsAddOnServer, markReadyOnServer, paymentOnServer, returnOnServer } from "@/common/api/writes";
 import { discountRights } from "@/common/utils/discount";
 import { specialAllowed } from "@/common/utils/permissions";
 import { money, nowStamp } from "@/common/utils/format";
@@ -8,7 +8,7 @@ import { addCustomer, updateCustomer } from "@/modules/customers/store/customerS
 import { enquiryConverted } from "@/modules/enquiries/store/enquirySlice";
 import { addRequest } from "@/modules/invoices/store/discountSlice";
 import { setGarmentStatus, countRental } from "@/modules/inventory/store/inventorySlice";
-import { alterationStatusSet, deliveryVerified, bookingCancelled, bookingCreated, bookingItemsChanged, delivered, garmentReturned, markedReady, paymentAdded } from "./bookingSlice";
+import { alterationStatusSet, deliveryVerified, verificationCleared, bookingCancelled, bookingCreated, bookingItemsChanged, delivered, garmentReturned, markedReady, paymentAdded } from "./bookingSlice";
 import { nbTotals } from "../utils/draftMath";
 import type { AlterationInput, Booking, BookingDraft, BookingItem, Damage } from "../types/booking.types";
 import { HOLDING, activeItems, baseRent, canBook, itemRent, lateRulesOf, pendingAlts } from "../utils/bookingMath";
@@ -79,6 +79,7 @@ export const createBooking = (draft: BookingDraft): Thunk<string> => (dispatch, 
 			const mk = (a: AlterationInput, prefix = "") => ({ loc: prefix + a.loc, req: a.req, desc: a.desc, tailor: a.tailor, due: a.due, status: "pending" as const });
 			const alts = [
 				...(it.alt.on ? [mk(it.alt)] : []),
+				...(it.extra ?? []).filter((a) => a.on).map((a) => mk(a)),
 				...Object.entries(it.accAlt ?? {}).filter(([aid, a]) => a.on && it.acc.includes(aid)).map(([aid, a]) => mk(a, (g?.acc.find((x) => x.id === aid)?.name ?? "Accessory") + " - "))
 			];
 			return { gid: it.gid, acc: it.acc.slice(), alt: alts[0] ?? null, ...(alts.length > 1 ? { more: alts.slice(1) } : {}), deliveredAt: null, returnedAt: null, status: "active" as const };
@@ -264,16 +265,18 @@ export const verifyDelivery = (id: string, deposit: number | null, via?: { mode:
 	const b = s.bookings.bookings.find((x) => x.id === id);
 	if (!b || b.status !== "ready_to_deliver") return;
 	dispatch(deliveryVerified({ id, deposit, via, by: s.settings.user }));
+	// The server verifies the garments now (as on the website); if it refuses, the verification is undone.
+	void verifyOnServer(id, deposit, via ? { mode: via.mode, ref: via.ref, bank: via.bank } : undefined).then((ok) => { if (!ok) dispatch(verificationCleared(id)); });
 };
 
 // Step 2, run when the pickup handover is confirmed: only now are the garments marked Delivered.
-export const deliverBooking = (id: string, deposit: number | null, via?: { mode: string; bank: string; ref: string }, handover?: Parameters<typeof deliverOnServer>[3]): Thunk => (dispatch, getState) => {
+export const deliverBooking = (id: string, deposit: number | null, via?: { mode: string; bank: string; ref: string }, handover?: Parameters<typeof deliverOnServer>[1]): Thunk => (dispatch, getState) => {
 	const s = getState();
 	const b = s.bookings.bookings.find((x) => x.id === id);
 	if (!b || b.status !== "ready_to_deliver") return;
 	dispatch(delivered({ id, date: TODAY, deposit, by: s.settings.user, via }));
 	activeItems(b).forEach((i) => dispatch(setGarmentStatus({ id: i.gid, status: "delivered" })));
-	deliverOnServer(id, deposit, via ? { mode: via.mode, ref: via.ref, bank: via.bank } : undefined, handover);
+	if (handover) deliverOnServer(id, handover);
 };
 
 export const returnGarment = (id: string, gid: string, date: string, damaged: boolean, damage: Damage | null): Thunk => (dispatch, getState) => {

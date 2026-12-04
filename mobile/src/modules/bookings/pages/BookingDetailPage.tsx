@@ -62,7 +62,8 @@ export default function BookingDetailPage() {
 	const [editCust, setEditCust] = useState(false);
 	const [tailorFor, setTailorFor] = useState("");
 	// An alteration being edited, or "new" for one added to this booking.
-	const [altForm, setAltForm] = useState<AlterationTarget | "new" | null>(null);
+	const [altForm, setAltForm] = useState<AlterationTarget | null>(null);
+	const [addAltFor, setAddAltFor] = useState<string | null>(null);
 	const [tailor, setTailor] = useState("");
 	const can = useCan();
 	const allBookings = useAllBookings();
@@ -181,10 +182,12 @@ export default function BookingDetailPage() {
 						<Button label="Open" size="sm" variant="ghost" flex={1} onPress={() => router.push({ pathname: "/alteration/[id]", params: { id: b.id + ":" + it.gid } })} />
 						{alt.status !== "completed" && can("Alteration", "change") ? <Button label="Edit" size="sm" variant="ghost" flex={1} onPress={() => setAltForm({ bid: b.id, gid: it.gid, index: n })} /> : null}
 					</Row>
+					{/* Under the last alteration of every product, so each product has its own button. */}
+					{alts[i + 1]?.it.gid !== it.gid && editItems && !it.deliveredAt && can("Alteration", "change") ? <Button label="Add alteration" icon="plus" variant="ghost" size="sm" onPress={() => setAddAltFor(it.gid)} /> : null}
 				</>
 			)))
 			: [empty("No alterations on this booking.")],
-		// (the "Add alteration" button sits under the list, see below)
+		// (each product has its own "Add alteration" button under its last alteration, above)
 		handover: moves.length
 			? moves.map((h, i) => row(i, i === moves.length - 1, (
 				<>
@@ -268,7 +271,6 @@ export default function BookingDetailPage() {
 				<Card>
 					<Segmented boxy solid value={tab} onChange={setTab} options={tabs.map(([k, l, n]) => [k, l, n])} />
 					<SwipePanel keys={tabs.map((t) => t[0])} value={tab} onChange={setTab}>{tabBody}</SwipePanel>
-					{tab === "alterations" && editItems && live.length && can("Alteration", "change") ? <View style={{ marginTop: spacing.s3 }}><Button label="Add alteration" icon="plus" variant="ghost" size="sm" onPress={() => setAltForm("new")} /></View> : null}
 				</Card>
 
 				<Card collapsible title="Payment">
@@ -426,7 +428,7 @@ export default function BookingDetailPage() {
 				<SelectField label="Tailor" req value={tailor} onChange={setTailor} options={tailors.map((s) => [s.name, s.name])} placeholder="Select tailor" />
 			</Sheet>
 			<InvoiceViewer booking={b} visible={sheet === "invoice"} onClose={close} />
-			<AlterationFormSheet visible={altForm !== null} target={altForm && altForm !== "new" ? altForm : undefined} bookingId={altForm === "new" ? b.id : undefined} onClose={() => setAltForm(null)} />
+			<AlterationFormSheet visible={altForm !== null || addAltFor !== null} target={altForm ?? undefined} bookingId={addAltFor ? b.id : undefined} garmentId={addAltFor ?? undefined} onClose={() => { setAltForm(null); setAddAltFor(null); }} />
 		</>
 	);
 }

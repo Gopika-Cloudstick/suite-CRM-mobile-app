@@ -1,4 +1,4 @@
-import { transfersCreateOnServer , accessorySaveOnServer, categorySaveOnServer, garmentDamageOnServer } from "@/common/api/writes";
+import { transfersCreateOnServer , accessorySaveOnServer, accessoryAddOnServer, categorySaveOnServer, garmentDamageOnServer } from "@/common/api/writes";
 import { useState } from "react";
 import { STATUS } from "@/common/utils/status";
 
@@ -109,7 +109,7 @@ export function CategorySheet({ visible, onClose, onAdded, category }: SheetProp
 }
 
 /** Adds an accessory to the shop's catalogue, or (with `accessory`) changes one: its name, rental price and total quantity. */
-export function AccessorySheet({ visible, onClose, accessory, onSaved }: SheetProps & { accessory: AccessoryItem | null; onSaved?: (a: AccessoryItem) => void }) {
+export function AccessorySheet({ visible, onClose, accessory, onSaved, onResolved }: SheetProps & { accessory: AccessoryItem | null; onSaved?: (a: AccessoryItem) => void; onResolved?: (tempId: string, real?: AccessoryItem) => void }) {
 	const list = useAppSelector((s) => s.inventory.accessories);
 	const [name, setName] = useState("");
 	const [price, setPrice] = useState("");
@@ -121,7 +121,9 @@ export function AccessorySheet({ visible, onClose, accessory, onSaved }: SheetPr
 		if (price.trim() === "" || !(Number(price) >= 0)) return toast("Enter the rental price");
 		if (!/^\d+$/.test(qty.trim()) || Number(qty) < 1) return toast("Enter the total quantity (a whole number, at least 1)");
 		if (list.some((a) => a.name.toLowerCase() === n.toLowerCase() && a.id !== accessory?.id)) return toast("This accessory already exists");
-		void accessorySaveOnServer(n, Number(price), Number(qty), accessory?.id).then((a) => { if (a) onSaved?.(a); });
+		if (accessory) void accessorySaveOnServer(n, Number(price), Number(qty), accessory.id).then((a) => { if (a) onSaved?.(a); });
+		// A new accessory is on screen at once (the server is told afterwards), so `onSaved` gets it straight away.
+		else onSaved?.(accessoryAddOnServer(n, Number(price), Number(qty), onResolved));
 		onClose();
 	};
 	return (

@@ -23,10 +23,10 @@ export const demoRoles: Role[] = [
 	{ id: "ro5", name: "Accountant", description: "Invoices, discounts, expenses, accounts and reports.", active: true }
 ];
 
-export const PERMISSION_MODULES = ["Enquiry", "Customer", "Booking", "Rental", "Alteration", "Inventory", "Stock transfer", "Invoice", "Discount", "Sales", "Expense", "Account", "Report", "Branch", "Financial year", "Staff", "Role", "Setting"];
+export const PERMISSION_MODULES = ["Enquiry", "Customer", "Customer Location", "Booking", "Rental", "Alteration", "Inventory", "Stock transfer", "Invoice", "Discount", "Sales", "Expense", "Account", "Report", "Branch", "Financial year", "Staff", "Role", "Setting"];
 
 // What an accountant can see: the money side and the records it rests on. Changing: invoices, discounts, expenses, accounts, reports.
-const ACCOUNTANT_VIEW = ["Customer", "Booking", "Rental", "Invoice", "Discount", "Sales", "Expense", "Account", "Report"];
+const ACCOUNTANT_VIEW = ["Customer", "Customer Location", "Booking", "Rental", "Invoice", "Discount", "Sales", "Expense", "Account", "Report"];
 const ACCOUNTANT_CHANGE = ["Invoice", "Discount", "Expense", "Account", "Report"];
 
 const ADMIN_ONLY = ["Account", "Role", "Setting", "Branch", "Financial year", "Staff", "Report", "Expense"];

@@ -82,7 +82,6 @@ export default function StaffPage() {
 								title={s.name}
 								sub={`${s.role} · ${branchName(s.branch)}`}
 								onPress={() => router.push({ pathname: "/staff/[id]", params: { id: s.id } })}
-								chevron={false}
 								right={
 									<View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
 										{change ? (

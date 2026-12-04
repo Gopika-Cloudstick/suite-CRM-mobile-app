@@ -37,7 +37,9 @@ const inventorySlice = createSlice({
 			if (action.payload.movements) state.movements = action.payload.movements;
 			state.garments = action.payload.garments;
 			state.categories = action.payload.categories;
-			state.accessories = action.payload.accessories;
+			// An accessory still being saved is not on the server's list yet; a refresh must not make it vanish.
+			const saving = state.accessories.filter((a) => a.id.startsWith("tmp-"));
+			state.accessories = saving.length ? [...action.payload.accessories, ...saving] : action.payload.accessories;
 		},
 		setGarmentStatus(state, action: PayloadAction<{ id: string; status: GarmentStatus; reason?: string; by?: string }>) {
 			const g = find(state, action.payload.id);
@@ -163,8 +165,16 @@ const inventorySlice = createSlice({
 			state.categories = state.categories.filter((c) => c.name !== action.payload);
 			if (state.filters.cat === action.payload) state.filters.cat = "";
 		},
-		addAccessory(state, action: PayloadAction<{ id: string; name: string; price: number }>) {
-			state.accessories.push({ id: action.payload.id, name: action.payload.name, price: action.payload.price, active: true });
+		// Shown at once under a temporary id while the server is still saving it.
+		addAccessory(state, action: PayloadAction<AccessoryItem>) {
+			state.accessories.push(action.payload);
+		},
+		// The server answered: the temporary row becomes the real one, or goes away if the server refused it.
+		accessoryReplaced(state, action: PayloadAction<{ tempId: string; item?: AccessoryItem }>) {
+			const i = state.accessories.findIndex((x) => x.id === action.payload.tempId);
+			if (i < 0) return;
+			if (action.payload.item) state.accessories[i] = action.payload.item;
+			else state.accessories.splice(i, 1);
 		},
 		// Changing an accessory changes it on the garments that carry it.
 		updateAccessory(state, action: PayloadAction<{ id: string; name: string; price: number }>) {
@@ -192,5 +202,5 @@ const inventorySlice = createSlice({
 	}
 });
 
-export const { setGarmentStatus, setGarmentBranch, countRental, addGarments, updateGarment, removeGarment, setGarmentAccessories, markDamaged, startRepair, finishRepair, writeOff, addCategory, updateCategory, setCategoryActive, deleteCategory, addAccessory, updateAccessory, setAccessoryActive, deleteAccessory, setFilters , inventoryLoaded } = inventorySlice.actions;
+export const { setGarmentStatus, setGarmentBranch, countRental, addGarments, updateGarment, removeGarment, setGarmentAccessories, markDamaged, startRepair, finishRepair, writeOff, addCategory, updateCategory, setCategoryActive, deleteCategory, addAccessory, accessoryReplaced, updateAccessory, setAccessoryActive, deleteAccessory, setFilters , inventoryLoaded } = inventorySlice.actions;
 export default inventorySlice.reducer;

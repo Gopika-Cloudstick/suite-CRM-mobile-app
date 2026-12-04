@@ -1,3 +1,4 @@
+import { useCallback, useDeferredValue, useMemo } from "react";
 import { View } from "react-native";
 
 import { Screen } from "@/common/components/layout/Screen";
@@ -6,6 +7,7 @@ import { Note } from "@/common/components/ui/Feedback";
 import { GroupHead } from "@/common/components/ui/FindList";
 import { useCfg, useCustomers } from "@/common/hooks/useLookups";
 import { money, plural } from "@/common/utils/format";
+import type { Booking } from "@/modules/bookings/types/booking.types";
 import { RentalCard, type RentalQueue } from "../components/RentalCard";
 import { useRentalQueues } from "../hooks/useRentalQueues";
 import { setRentalQueue, useRentalQueue, useRentalsQuery, useRentalsTopHeight } from "../utils/rentalsUi";
@@ -22,11 +24,15 @@ function RentalsQueuePage({ queue }: { queue: RentalQueue }) {
 	const topH = useRentalsTopHeight();
 
 	// The Delivered page lists every delivered booking, so late ones show here as well as under Overdue.
-	const source = queue === "return" ? queues.delivered : queues[queue];
-	const rows = source.filter((b) => {
-		const c = customers.find((x) => x.id === b.cust)!;
-		return (b.id + c.name + c.phone).toLowerCase().includes(q);
-	});
+	const rows = useMemo(() => {
+		const source = queue === "return" ? queues.delivered : queues[queue];
+		const byId = new Map(customers.map((c) => [c.id, c]));
+		return source.filter((b) => {
+			const c = byId.get(b.cust);
+			return c ? (b.id + c.name + c.phone).toLowerCase().includes(q) : !q;
+		});
+	}, [queue, queues, customers, q]);
+	const render = useCallback((b: Booking) => <RentalCard booking={b} queue={queue} />, [queue]);
 
 	return (
 		<Screen
@@ -34,7 +40,7 @@ function RentalsQueuePage({ queue }: { queue: RentalQueue }) {
 			root
 			refreshOffset={topH}
 			// A virtualized list: only the cards on screen are built, so a long queue does not slow the swipe between queues.
-			list={{ data: rows, keyOf: (b) => b.id, joined: true, render: (b) => <RentalCard booking={b} queue={queue} />, empty: <Empty text={EMPTIES[queue]} /> }}
+			list={{ data: rows, keyOf: (b) => b.id, joined: true, render, empty: <Empty text={EMPTIES[queue]} /> }}
 		>
 			<View style={{ height: Math.max(0, topH - 16) }} />
 			{queues.overdue.length && queue === "deliver" ? (
@@ -46,6 +52,9 @@ function RentalsQueuePage({ queue }: { queue: RentalQueue }) {
 }
 
 // The one Delivery & Return page. The queue is state, so tapping Pending / Delivered / Overdue / Returned swaps the list in place.
+// The tab highlight follows the tap at once (RentalsTop reads the queue directly); the list catches up in a low-priority render,
+// so building a long list never holds up the tap, and the old list stays up until the new one is ready instead of blinking.
 export default function RentalsPage() {
-	return <RentalsQueuePage queue={useRentalQueue()} />;
+	const queue = useDeferredValue(useRentalQueue());
+	return <RentalsQueuePage queue={queue} />;
 }

@@ -73,20 +73,30 @@ export async function fetchExport(path: string, query: ExportQuery, format: Expo
 }
 
 // Hands a finished file on the phone to the person: Android "save" writes it into a chosen folder, everything else opens the share sheet.
-// If the folder cannot be used, the share sheet is opened instead, so the file is never lost; only a cancelled folder pick stops it.
+// If the folder cannot be used, the share sheet is opened instead, (also when the folder pick is cancelled), so the file is never lost.
 export async function deliverFile(uri: string, name: string, format: ExportFormat, mode: "save" | "share"): Promise<"saved" | "shared"> {
 	if (Platform.OS === "android" && mode === "save") {
 		try {
 			await saveToFolder(uri, name.replace(/[^\w.-]+/g, "-"), format);
 			await FileSystem.deleteAsync(uri, { idempotent: true }).catch(() => {});
 			return "saved";
-		} catch (e) {
-			if (e instanceof ApiError && e.message.startsWith("Choose a folder")) throw e;
-			/* fall through to the share sheet */
+		} catch {
+			/* folder cancelled or unusable: fall through to the share sheet so the file is never lost */
 		}
 	}
 	if (!(await Sharing.isAvailableAsync())) throw new ApiError("Saving files is not available on this device");
-	await Sharing.shareAsync(uri, { mimeType: MIME[format], UTI: format === "pdf" ? "com.adobe.pdf" : "org.openxmlformats.spreadsheetml.sheet", dialogTitle: name });
+	if (!(await FileSystem.getInfoAsync(uri).catch(() => null))?.exists) throw new ApiError("The file is no longer on the device. Please try again.");
+	const opts = { mimeType: MIME[format], UTI: format === "pdf" ? "com.adobe.pdf" : "org.openxmlformats.spreadsheetml.sheet", dialogTitle: name };
+	try {
+		await Sharing.shareAsync(uri, opts);
+	} catch (e) {
+		// "Not allowed to read file under given URL": share a fresh copy kept in the app's own cache folder.
+		const base = FileSystem.cacheDirectory;
+		if (!base) throw e;
+		const copy = base + "share-" + Date.now() + "." + format;
+		await FileSystem.copyAsync({ from: uri, to: copy });
+		await Sharing.shareAsync(copy, opts);
+	}
 	return "shared";
 }
 

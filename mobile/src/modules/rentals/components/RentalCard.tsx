@@ -1,3 +1,4 @@
+import { memo } from "react";
 import { Linking, Pressable } from "react-native";
 import { router } from "expo-router";
 
@@ -22,7 +23,7 @@ interface Props {
 
 // One hand-over as a row: name, "BK-1042 · garments", the date that matters on the right and what is owed under it.
 // Tap opens the hand-over / return page, where payment, inspection and the deposit are handled.
-export function RentalCard({ booking: b, queue: f }: Props) {
+export const RentalCard = memo(function RentalCard({ booking: b, queue: f }: Props) {
 	const { colors } = useTheme();
 	const cfg = useCfg();
 	const garments = useAppSelector((s) => s.inventory.garments);
@@ -53,4 +54,4 @@ export function RentalCard({ booking: b, queue: f }: Props) {
 			) : undefined}
 		/>
 	);
-}
+});

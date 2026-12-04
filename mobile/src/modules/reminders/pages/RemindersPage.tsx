@@ -62,7 +62,6 @@ export default function RemindersPage() {
 								<Pressable accessibilityRole="button" accessibilityLabel="Skip" hitSlop={6} onPress={() => void reminderStatusOnServer(r.id, "skipped")} style={{ width: 32, height: 32, alignItems: "center", justifyContent: "center" }}><Icon name="x" size={16} color={colors.muted} /></Pressable>
 							</View>
 						) : undefined}
-						chevron={false}
 					/>
 				),
 				empty: <Empty text="No reminders found" />

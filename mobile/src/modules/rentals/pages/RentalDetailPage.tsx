@@ -109,8 +109,6 @@ export default function RentalDetailPage() {
 								<GarmentChecklist booking={b} track="returned" action={(it) => (it.returnedAt ? null : <Button label="Receive" size="sm" onPress={() => { setGid(it.gid); setSheet("inspect"); }} />)} />
 							</View>
 						</Card>
-						<HandoverCard booking={b} kind="return" />
-						<HandoverCard booking={b} kind="pickup" />
 						<Card collapsible title={hasDep ? "Late fee and settlement" : "Late fee and damage"}>
 							<KvList rows={[
 								[preview.lateDays > 0 ? `Late fee (${plural(preview.lateDays, "day")} late, returned on ${dfmt(rdate)})` : "Late fee so far", money(preview.lateFee)],
@@ -135,7 +133,6 @@ export default function RentalDetailPage() {
 						<PaymentSummaryCard booking={b} />
 						{bal > 0 && b.status === "returned" ? <View style={{ marginTop: 10 }}><Button label={`Collect ${money(bal)}`} block onPress={() => setSheet("pay")} /></View> : null}
 						<GarmentsSummaryCard booking={b} />
-						{b.status === "returned" ? <HandoverCard booking={b} kind="return" /> : null}
 						<HandoverHistoryCard booking={b} />
 						<DamagesCard booking={b} />
 						{hasDep && b.deposit ? <SettlementCard booking={b} /> : null}

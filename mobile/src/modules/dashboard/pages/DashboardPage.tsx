@@ -25,10 +25,11 @@ import type { ColorName } from "@/common/theme/tokens";
 import { isDueToday, isOverdue as transferOverdue } from "@/modules/transfers/utils/transferUi";
 import { useRentalQueues } from "@/modules/rentals/hooks/useRentalQueues";
 import { useDashboardStats } from "../hooks/useDashboardStats";
+import RoleDashboard from "../components/RoleDashboard";
 
 const lakh = (n: number) => (n >= 100000 ? "₹" + (n / 100000).toFixed(2) + "L" : "₹" + Math.round(n).toLocaleString("en-IN"));
 
-export default function DashboardPage() {
+function AdminDashboard() {
 	const { colors } = useTheme();
 	const dispatch = useAppDispatch();
 	const bookings = useBookings();
@@ -179,4 +180,11 @@ export default function DashboardPage() {
 			</Screen>
 		</>
 	);
+}
+
+// Same rule as the website home page: a role that may view Reports gets the business dashboard; every other role gets the
+// cards and lists for the modules it was granted (My performance, Your work), never the admin figures.
+export default function DashboardPage() {
+	const can = useCan();
+	return can("Report") ? <AdminDashboard /> : <RoleDashboard />;
 }

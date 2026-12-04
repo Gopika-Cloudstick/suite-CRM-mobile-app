@@ -27,8 +27,11 @@ export const MENU: MenuGroup[] = [
 		{ href: "/invoices", icon: "receipt", label: "Invoices", module: "Invoice" },
 		{ href: "/sales", icon: "bag", label: "Sales", module: "Sales" },
 		{ href: "/expenses", icon: "wallet", label: "Expenses", module: "Expense" },
-		{ href: "/accounts", icon: "bank", label: "Accounts", module: "Account" },
-		{ href: "/reports", icon: "chart", label: "Reports", module: "Report" }
+		{ href: "/accounts", icon: "bank", label: "Accounts", module: "Account" }
+	] },
+	{ title: "Insights", items: [
+		{ href: "/reports", icon: "chart", label: "Reports", module: "Report" },
+		{ href: "/customer-locations/index", icon: "pin", label: "Customer Locations", module: "Customer Location" }
 	] },
 	{ title: "Administration", items: [
 		{ href: "/branches", icon: "building", label: "Branches", module: "Branch" },

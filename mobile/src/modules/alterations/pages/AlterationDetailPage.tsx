@@ -1,4 +1,4 @@
-import { useAppDispatch, useAppSelector } from "@/store/hooks";
+import { useAppDispatch } from "@/store/hooks";
 import { useState } from "react";
 import { Pressable, View } from "react-native";
 import { router, useLocalSearchParams } from "expo-router";
@@ -24,7 +24,7 @@ import { setAlterationStatus } from "@/modules/bookings/store/bookingThunks";
 import { altGroupStatus, altOverdue, itemAlts } from "@/modules/bookings/utils/bookingMath";
 import { AlterationFormSheet, type AlterationTarget } from "../components/AlterationFormSheet";
 import { altLabel } from "../utils/alterationGroups";
-import { printAlteration } from "../utils/printAlteration";
+import { alterationSheetPdf, buildAlterationSheet, printAlteration } from "../utils/printAlteration";
 
 // "2026-11-23 11:05" -> "23 Nov 2026, 11:05"
 const stamp = (s: string) => {
@@ -43,10 +43,10 @@ export default function AlterationDetailPage() {
 	const garments = useGarments();
 	const customers = useCustomers();
 	const cfg = useCfg();
-	const branches = useAppSelector((s) => s.branches.branches);
 	const [form, setForm] = useState<AlterationTarget | null>(null);
 	const [del, setDel] = useState<number | null>(null);
 	const [menu, setMenu] = useState(false);
+	const [saving, setSaving] = useState(false);
 
 	const it = b?.items.find((i) => i.gid === gid);
 	const list = it ? itemAlts(it) : [];
@@ -75,19 +75,18 @@ export default function AlterationDetailPage() {
 		setDel(null);
 		void alterationDeleteOnServer(b.id, gid, index).then((r) => { if (r !== undefined && last) router.back(); });
 	};
+	// The same page the website prints: the whole booking, every garment that has alterations.
+	const sheet = () => buildAlterationSheet(b, { company: cfg.company, customer: c?.name ?? "", phone: c?.phone ?? "", garmentOf: (id) => { const x = garments.find((y) => y.id === id); return { name: x?.name ?? "", code: x?.bc ?? "" }; } });
 	const print = () => {
-		printAlteration({
-			company: cfg.company,
-			branch: branches.find((x) => x.id === b.branch)?.name,
-			booking: b.id,
-			customer: c?.name ?? "",
-			phone: c?.phone ?? "",
-			garment: g?.name ?? "",
-			code: g?.bc ?? "",
-			pickup: b.pickup,
-			list,
-			history: history.map(({ h, who }) => ({ text: (who ? who + ": " : "") + (h[0] ? titleCase(h[0].replace(/_/g, " ")) + " to " : "") + titleCase(h[1].replace(/_/g, " ")), by: h[3] || "System", at: stamp(h[2]) }))
-		}).catch(() => toast("Could not open the print dialog"));
+		printAlteration(sheet()).catch(() => toast("Could not open the print dialog"));
+	};
+	const download = () => {
+		if (saving) return;
+		setSaving(true);
+		alterationSheetPdf(sheet())
+			.then((how) => { if (how === "saved") toast("Alteration PDF saved to your device"); })
+			.catch((e) => toast(e instanceof Error && e.message ? e.message : "Could not create the PDF"))
+			.finally(() => setSaving(false));
 	};
 	const editable = open.length > 0;
 	const deletable = list.some((a) => a.status === "pending");
@@ -154,6 +153,7 @@ export default function AlterationDetailPage() {
 				) : null}
 
 				<Button label="Print alteration" icon="receipt" variant="ghost" block onPress={print} />
+				<Button label="Download PDF" icon="download" variant="ghost" block loading={saving} disabled={saving} onPress={download} />
 
 				<Card collapsible title="History">
 					{history.length ? (

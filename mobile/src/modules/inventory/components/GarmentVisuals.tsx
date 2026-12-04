@@ -1,7 +1,6 @@
 import { useMemo, useRef, useState } from "react";
 import { Alert, Linking, Platform, View } from "react-native";
 import { Image } from "expo-image";
-import * as ImagePicker from "expo-image-picker";
 import { Directory, File, Paths } from "expo-file-system";
 import * as MediaLibrary from "expo-media-library/legacy";
 import Svg, { Rect, Text as SvgText } from "react-native-svg";
@@ -12,6 +11,7 @@ import { Swatch } from "@/common/components/ui/Rows";
 import { useTheme } from "@/common/theme/ThemeProvider";
 import { radius } from "@/common/theme/tokens";
 import { toast } from "@/common/utils/toast";
+import { chooseFromLibrary, takePhoto } from "@/common/utils/photoPicker";
 import { code128 } from "../utils/barcode";
 
 /** A garment's photo, or its colour tile when it has none. */
@@ -110,23 +110,15 @@ interface PhotoFieldProps {
 	onChange: (uri: string | undefined) => void;
 }
 
-/** Choose a photo from the phone's library for a garment or a category. */
+/** Take a photo with the camera, or choose one from the phone's library, for a garment, a product or a category. */
 export function PhotoField({ label, value, onChange }: PhotoFieldProps) {
 	const { colors } = useTheme();
 	const [busy, setBusy] = useState(false);
-	const pick = async () => {
+	const get = async (source: "camera" | "library") => {
 		setBusy(true);
 		try {
-			const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
-			if (!perm.granted) {
-				if (!perm.canAskAgain) Alert.alert("Photo access is off", "Enable photo access in Settings to attach a photo.", [{ text: "Cancel" }, { text: "Open settings", onPress: () => Linking.openSettings() }]);
-				else toast("Photo access is needed to attach a photo");
-				return;
-			}
-			const r = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images"], quality: 0.7 });
-			if (r.canceled) return;
-			if ((r.assets[0].fileSize ?? 0) > 5 * 1024 * 1024) return toast("The photo must be 5 MB or smaller");
-			onChange(r.assets[0].uri);
+			const p = await (source === "camera" ? takePhoto() : chooseFromLibrary());
+			if (p) onChange(p.uri);
 		} finally {
 			setBusy(false);
 		}
@@ -139,7 +131,8 @@ export function PhotoField({ label, value, onChange }: PhotoFieldProps) {
 					{value ? <Image source={{ uri: value }} style={{ width: 72, height: 72 }} contentFit="cover" accessibilityIgnoresInvertColors /> : <AppText size="lg" color="muted">+</AppText>}
 				</View>
 				<View style={{ flex: 1, gap: 6 }}>
-					<Button label={value ? "Change photo" : "Choose photo"} icon="plus" variant="ghost" size="sm" loading={busy} onPress={pick} />
+					<Button label="Take photo" icon="plus" variant="ghost" size="sm" disabled={busy} onPress={() => void get("camera")} />
+					<Button label={value ? "Choose another from gallery" : "Choose from gallery"} icon="plus" variant="ghost" size="sm" disabled={busy} onPress={() => void get("library")} />
 					{value ? <Button label="Remove photo" variant="ghost" size="sm" onPress={() => onChange(undefined)} /> : null}
 				</View>
 			</View>

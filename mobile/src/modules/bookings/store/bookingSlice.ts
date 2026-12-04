@@ -140,6 +140,10 @@ const bookingSlice = createSlice({
 			b.verified = { deposit: action.payload.deposit, via: action.payload.via };
 			log(b, "Garments verified for pickup", action.payload.by);
 		},
+		verificationCleared(state, action: PayloadAction<string>) {
+			const b = find(state, action.payload);
+			if (b) b.verified = undefined;
+		},
 		delivered(state, action: PayloadAction<{ id: string; date: string; deposit: number | null; by: string; via?: { mode: string; bank: string; ref: string } }>) {
 			const b = find(state, action.payload.id);
 			if (!b) return;
@@ -262,5 +266,5 @@ const bookingSlice = createSlice({
 	}
 });
 
-export const { invoiceClosed, invoiceNotesSet, invoiceDeleted, staffRenamed, setFilters, bookingCreated, bookingEdited, bookingItemsChanged, bookingCancelled, markedReady, paymentAdded, discountApplied, handoverSaved, deliveryVerified, delivered, garmentReturned, depositSettled, alterationTailorSet, alterationStatusSet, alterationSaved, alterationDeleted , bookingsLoaded } = bookingSlice.actions;
+export const { invoiceClosed, invoiceNotesSet, invoiceDeleted, staffRenamed, setFilters, bookingCreated, bookingEdited, bookingItemsChanged, bookingCancelled, markedReady, paymentAdded, discountApplied, handoverSaved, deliveryVerified, verificationCleared, delivered, garmentReturned, depositSettled, alterationTailorSet, alterationStatusSet, alterationSaved, alterationDeleted , bookingsLoaded } = bookingSlice.actions;
 export default bookingSlice.reducer;

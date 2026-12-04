@@ -13,7 +13,7 @@
       "bundleIdentifier": "com.urbanclub.mobile",
       "supportsTablet": false,
       "infoPlist": {
-        "NSCameraUsageDescription": "Urban Club uses the camera to scan garment barcodes at handover and to photograph a customer's ID proof.",
+        "NSCameraUsageDescription": "Urban Club uses the camera to scan garment barcodes at handover and to photograph a customer's ID proof, garments, categories, damage and receipts.",
         "NSPhotoLibraryUsageDescription": "Urban Club lets you pick a photo of a customer's ID proof from your library to attach to their record."
       }
     },
@@ -50,13 +50,14 @@
       [
         "expo-camera",
         {
-          "cameraPermission": "Urban Club uses the camera to scan garment barcodes at handover and to photograph a customer's ID proof."
+          "cameraPermission": "Urban Club uses the camera to scan garment barcodes at handover and to photograph a customer's ID proof, garments, categories, damage and receipts."
         }
       ],
       [
         "expo-image-picker",
         {
-          "photosPermission": "Urban Club lets you pick a photo of a customer's ID proof from your library to attach to their record."
+          "photosPermission": "Urban Club lets you pick photos from your library to attach to customer records, garments, categories and damage reports.",
+          "cameraPermission": "Urban Club uses the camera to scan garment barcodes at handover and to photograph a customer's ID proof, garments, categories, damage and receipts."
         }
       ],
       [
@@ -64,10 +65,13 @@
         {
           "savePhotosPermission": "Urban Club saves garment barcode images to your photo library when you download them.",
           "isAccessMediaLocationEnabled": false,
-          "granularPermissions": ["photo"]
+          "granularPermissions": [
+            "photo"
+          ]
         }
       ],
-      "expo-sharing"
+      "expo-sharing",
+      "expo-asset"
     ],
     "experiments": {
       "typedRoutes": true
