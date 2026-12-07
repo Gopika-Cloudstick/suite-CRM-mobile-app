@@ -104,7 +104,19 @@ export const invTotal = (b: Booking) => (b.invoice ? b.invoice.total + (b.invoic
 
 export const balOf = (b: Booking) => (b.invoice && b.invoice.status !== "cancelled" ? Math.max(0, invTotal(b) - paidOf(b)) : 0);
 
-export const payStatus = (b: Booking) => {
+/**
+ * The late fee and damage of a booking, and how much of each is still unpaid, the way the server works it out: money received beyond the
+ * rental part of the invoice pays the late fee first, then the damage. (The security deposit is not counted here.) The damage falls back to
+ * the damage records when the invoice does not carry it.
+ */
+export function chargesOf(b: Booking) {
+	const lateFee = b.invoice?.lateFee ?? 0;
+	const damage = b.invoice?.damage || b.damages.reduce((s, d) => s + d.repair + d.replace, 0);
+	const covered = Math.max(0, paidOf(b) - (b.invoice?.total ?? 0));
+	return { lateFee, damage, lateUnpaid: Math.max(0, lateFee - covered), damageUnpaid: Math.max(0, damage - Math.max(0, covered - lateFee)) };
+}
+
+export const payStatus =(b: Booking) => {
 	if (!b.invoice || b.invoice.status === "cancelled") return "-";
 	const p = paidOf(b);
 	return p >= invTotal(b) ? "paid" : p > 0 ? "partial" : "pending";

@@ -32,6 +32,8 @@ import { accessoryActiveOnServer, accessoryDeleteOnServer, categoryActiveOnServe
 import type { AccessoryItem, Category } from "../types/inventory.types";
 import { daysUnused, GSTAT, lastRented, movementLabel, stockSummary } from "../utils/inventoryStats";
 
+// Column widths of the movements table, also the table's total width.
+const MOVE_WIDTHS = [96, 56, 190, 130, 100, 100, 120, 100, 180];
 const HEADS = ["Avail.", "Booked", "Ready", "Deliv.", "Ret.", "Insp.", "Alt.", "Dmg.", "Retd."];
 
 export default function InventoryPage() {
@@ -137,7 +139,7 @@ export default function InventoryPage() {
 	const rowOf = (g: (typeof rows)[number]) => {
 		return (
 			<FindRow
-				lead={<GarmentThumb image={g.image} hex={g.hex} size={36} />}
+				lead={<GarmentThumb image={g.shown} hex={g.hex} size={36} />}
 				title={g.name}
 				sub={
 					<View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
@@ -180,7 +182,7 @@ export default function InventoryPage() {
 							<Card collapsible title={`By category (${plural(sum.byCategory.length, "category", "categories")}, ${plural(sum.total, "garment")})`}>
 								{sum.byCategory.length ? (
 									<TableScroll>
-										<View>
+										<View style={{ width: 110 + 56 * 6 }}>
 											<TableRow cells={["Category", "Avail.", "Out", "Attn.", "Dmg.", "Retd.", "Total"]} head />
 											{sum.byCategory.map((r) => <TableRow key={r.name} cells={[r.name, r.available, r.out, r.attention, r.damaged, r.retired, r.total]} />)}
 											<TableRow cells={["Total", sum.available, sum.out, sum.attention, sum.damaged, sum.retired, sum.total]} head />
@@ -190,7 +192,7 @@ export default function InventoryPage() {
 							</Card>
 							<Card collapsible title="Branch by status">
 								<TableScroll>
-									<View>
+									<View style={{ width: 110 + 56 * (HEADS.length + 1) }}>
 										<TableRow cells={["Branch", ...HEADS, "Total"]} head />
 										{stock.map((r) => <TableRow key={String(r[0])} cells={[...r, r.slice(1).reduce<number>((s, n) => s + Number(n), 0)]} />)}
 										<TableRow cells={["Total", ...HEADS.map((_, i) => stock.reduce((s, r) => s + (r[i + 1] as number), 0)), stock.reduce((s, r) => s + r.slice(1).reduce<number>((t, n) => t + Number(n), 0), 0)]} head />
@@ -210,7 +212,7 @@ export default function InventoryPage() {
 								<Card flush>
 									{moves.length ? (
 										<TableScroll>
-											<View>
+											<View style={{ width: MOVE_WIDTHS.reduce((t, w) => t + w, 0) }}>
 												<MoveRow head cells={["Date", "Time", "Garment", "Type", "From", "To", "Branch", "By", "Note"]} />
 												{moves.map((m) => {
 													const g = gOf(m.gid);
@@ -340,7 +342,7 @@ export default function InventoryPage() {
 
 	// One line of the movements table; the column widths are fixed so the header and every row line up.
 	function MoveRow({ cells, head, onPress }: { cells: string[]; head?: boolean; onPress?: () => void }) {
-		const widths = [96, 56, 190, 130, 100, 100, 120, 100, 180];
+		const widths = MOVE_WIDTHS;
 		return (
 			<Pressable disabled={!onPress} onPress={onPress} style={{ flexDirection: "row", backgroundColor: head ? colors.surface2 : "transparent", borderBottomWidth: 1, borderBottomColor: colors.border }}>
 				{cells.map((c, i) => (

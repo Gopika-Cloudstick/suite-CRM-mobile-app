@@ -48,6 +48,8 @@ export default function NewBookingPage() {
 	});
 	const [step, setStep] = useState(0);
 	const [reached, setReached] = useState(0);
+	// Once a step was refused for the customer, the Customer step marks every field still missing.
+	const [custTried, setCustTried] = useState(false);
 
 	const set = <K extends keyof BookingDraft>(k: K, v: BookingDraft[K]) => setDraft((d) => ({ ...d, [k]: v }));
 	const branch = branches.find((b) => b.id === draft.branch) ?? current;
@@ -57,17 +59,17 @@ export default function NewBookingPage() {
 	const check = (s: number) => checkStep(s, draft, garments, cfg, branch, limit, allBookings, can("skip_advance"), accStock);
 
 	const goTo = (i: number) => {
-		for (let s = step; s < i; s++) { const m = check(s); if (m) return toast(m); }
+		for (let s = step; s < i; s++) { const m = check(s); if (m) { if (s === 1) setCustTried(true); return toast(m); } }
 		setStep(i);
 		setReached((r) => Math.max(r, i));
 	};
 
-	const next = () => { const m = check(step); if (m) return toast(m); goTo(step + 1); };
+	const next = () => { const m = check(step); if (m) { if (step === 1) setCustTried(true); return toast(m); } goTo(step + 1); };
 
 	const [saving, setSaving] = useState(false);
 	const save = async () => {
 		if (saving) return;
-		for (let s = 0; s < 4; s++) { const m = check(s); if (m) { setStep(s); return toast(m); } }
+		for (let s = 0; s < 4; s++) { const m = check(s); if (m) { setStep(s); if (s === 1) setCustTried(true); return toast(m); } }
 		const blocked = yearBlock(years);
 		if (blocked) return toast(blocked);
 		const t = nbTotals(draft, garments, cfg, branch, limit);
@@ -105,7 +107,7 @@ export default function NewBookingPage() {
 			</View>
 			{draft.enquiry ? <Banner color="info" title={"Converting enquiry " + draft.enquiry} text="The enquiry is marked converted once the booking is created." /> : null}
 			{step === 0 ? <GarmentsStep draft={draft} set={set} /> : null}
-			{step === 1 ? <><CustomerStep draft={draft} set={set} /><DraftSummary draft={draft} /></> : null}
+			{step === 1 ? <><CustomerStep draft={draft} set={set} showErrors={custTried} /><DraftSummary draft={draft} /></> : null}
 			{step === 2 ? <AlterationsStep draft={draft} set={set} /> : null}
 			{step === 3 ? <BillingStep draft={draft} set={set} /> : null}
 		</Screen>

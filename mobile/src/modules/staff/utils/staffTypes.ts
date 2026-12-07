@@ -25,3 +25,9 @@ export const isRoleStaff = (s: Pick<Staff, "role" | "type">, role: string) => {
 	const t = ROLE_TYPE[role];
 	return !!t && staffTypeOf(s) === t;
 };
+
+/** True only for a person whose permission role is Sales Staff ("Sales" or "Sales Staff"). Decided by role name alone, never by staff type: managers and admins can carry the default "sales" type but are not Sales Staff. */
+export const isSalesStaff = (s: Pick<Staff, "role">) => /^sales(\s+staff)?$/i.test((s.role ?? "").trim());
+
+/** True when a role name asked for means Sales Staff. */
+export const isSalesRoleName = (role: string) => /^sales(\s+staff)?$/i.test(role.trim());

@@ -57,6 +57,21 @@ export function nbTotals(d: BookingDraft, garments: Garment[], cfg: AppSettings,
 
 export const isBulk = (d: BookingDraft, cfg: AppSettings) => cfg.bulkThreshold > 0 && d.items.length >= cfg.bulkThreshold;
 
+/** Everything wrong with the customer step, by field, in the order the form lists them: all of it at once, not one message at a time. */
+export function customerErrors(c: BookingDraft["cust"], cfg: AppSettings): Record<string, string> {
+	const e: Record<string, string> = {};
+	if (!/^[0-9]{10}$/.test(c.phone)) e.phone = c.phone ? "Phone number must be 10 digits" : "Enter a 10-digit phone number";
+	if (!c.name.trim()) e.name = "Enter the customer name";
+	if (!c.address.trim()) e.address = c.id ? "This customer has no saved address. Add it from the customer profile" : "Customer address is required";
+	if (c.email && !/^[^ @]+@[^ @]+[.][^ @]+$/.test(c.email)) e.email = "Enter a valid email";
+	const pe = pinError(c.pincode);
+	if (pe) e.pincode = c.id && !c.pincode ? "This customer has no saved PIN code. Edit the customer to add it" : pe;
+	if (cfg.requireId && !c.idType) e.idType = "ID proof is required for bookings";
+	else if (c.idNo && !c.idType) e.idType = "Select the ID proof type";
+	if (c.idType && c.idNo && !ID_RULES[c.idType].re.test(c.idNo)) e.idNo = c.idType + ": " + ID_RULES[c.idType].hint;
+	return e;
+}
+
 export function checkStep(step: number, d: BookingDraft, garments: Garment[], cfg: AppSettings, branch: Branch, limit: number = cfg.discountLimit, bookings: Booking[] = [], canSkipAdvance = false, stock: Record<string, number> = {}): string {
 	if (step === 0) {
 		if (!d.branch) return "Select a branch";
@@ -78,15 +93,8 @@ export function checkStep(step: number, d: BookingDraft, garments: Garment[], cf
 		if (d.ret < d.pickup) return "Return date must be on or after the pickup date";
 	}
 	if (step === 1) {
-		const c = d.cust;
-		if (!/^\d{10}$/.test(c.phone)) return "Enter a 10-digit phone number";
-		if (!c.name.trim()) return "Enter the customer name";
-		if (!c.address.trim()) return c.id ? "This customer has no saved address. Add it from the customer profile" : "Customer address is required";
-		if (c.email && !/^\S+@\S+\.\S+$/.test(c.email)) return "Enter a valid email";
-		if (pinError(c.pincode)) return c.id && !c.pincode ? "This customer has no saved PIN code. Edit the customer to add it" : pinError(c.pincode);
-		if (cfg.requireId && !c.idType) return "ID proof is required for bookings";
-		if (c.idNo && !c.idType) return "Select the ID proof type";
-		if (c.idType && c.idNo && !ID_RULES[c.idType].re.test(c.idNo)) return c.idType + ": " + ID_RULES[c.idType].hint;
+		const first = Object.values(customerErrors(d.cust, cfg))[0];
+		if (first) return first;
 	}
 	if (step === 2) {
 		for (const it of d.items) {

@@ -12,6 +12,7 @@ import { ThemeProvider, useTheme } from "@/common/theme/ThemeProvider";
 import { useAppSelector } from "@/store/hooks";
 import { store } from "@/store";
 import { restoreServerSession } from "@/common/api/auth";
+import { restoreTheme } from "@/common/theme/themePref";
 
 // Keep the native splash up (same navy) until the saved session is read, so no blank screen shows.
 SplashScreen.preventAutoHideAsync().catch(() => {});
@@ -42,7 +43,8 @@ export default function RootLayout() {
 	// checks the latest password (never the built-in demo one).
 	const [ready, setReady] = useState(false);
 	useEffect(() => {
-		restoreServerSession().finally(() => {
+		// The saved theme is read together with the saved login, and the first screen waits for both, so it never shows in light first.
+		Promise.allSettled([restoreTheme(), restoreServerSession()]).finally(() => {
 			setReady(true);
 			SplashScreen.hideAsync().catch(() => {});
 		});

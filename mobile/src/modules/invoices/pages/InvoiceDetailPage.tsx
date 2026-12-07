@@ -13,7 +13,8 @@ import { Kv, KvList } from "@/common/components/ui/Kv";
 import { ConfirmSheet } from "@/common/components/ui/ReasonSheet";
 import { LinkText } from "@/common/components/ui/Section";
 import { Row } from "@/common/components/ui/Rows";
-import { useBooking, useCan, useSpecial, useCfg, useCustomers, useGarments } from "@/common/hooks/useLookups";
+import { GarmentThumb } from "@/modules/inventory/components/GarmentVisuals";
+import { useBooking, useCan, useSpecial, useCfg, useCustomers, useGarments, useStaffName } from "@/common/hooks/useLookups";
 import { dfmt, money, tfmt, titleCase } from "@/common/utils/format";
 import { useAppSelector } from "@/store/hooks";
 import { DiscountSheet } from "@/modules/bookings/components/DiscountSheet";
@@ -31,6 +32,7 @@ export default function InvoiceDetailPage() {
 	const { id } = useLocalSearchParams<{ id: string }>();
 	const cfg = useCfg();
 	const can = useCan();
+	const staffName = useStaffName();
 	const special = useSpecial();
 	const garments = useGarments();
 	const requests = useAppSelector((s) => s.discounts.requests);
@@ -69,7 +71,7 @@ export default function InvoiceDetailPage() {
 						["Pickup", dfmt(b.pickup)],
 						["Return due", dfmt(b.ret)],
 						["Advance", money(inv.advance)],
-						["Created by", inv.by || b.handledBy || "-"]
+						["Created by", staffName(inv.by || b.handledBy) || "-"]
 					]} />
 				</Card>
 
@@ -83,6 +85,7 @@ export default function InvoiceDetailPage() {
 					{lines.map((l, i) => (
 						<View key={l.key} style={{ flexDirection: "row", gap: 10, paddingVertical: 8 }}>
 							<AppText size="sm" color="muted" style={{ width: 18 }}>{i + 1}</AppText>
+							{l.hex ? <GarmentThumb image={l.image} hex={l.hex} size={48} /> : null}
 							<View style={{ flex: 1 }}>
 								<AppText weight="semibold">{l.description}</AppText>
 								{l.detail ? <AppText size="sm" color="muted">{l.detail}</AppText> : null}

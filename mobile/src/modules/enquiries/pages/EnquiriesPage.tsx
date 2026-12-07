@@ -5,7 +5,6 @@ import { useAllBookings, useCan, useGarments, useInScope, useScope } from "@/com
 
 import { Screen } from "@/common/components/layout/Screen";
 import { Badge } from "@/common/components/ui/Badge";
-import { ChipRow } from "@/common/components/ui/Chips";
 import { Empty } from "@/common/components/ui/Empty";
 import { ExportAction } from "@/common/components/ui/ExportAction";
 import { exportQuery } from "@/common/api/exporter";
@@ -36,9 +35,9 @@ export default function EnquiriesPage() {
 	const branchName = (id: string) => branches.find((b) => b.id === id)?.name ?? "";
 	const canChange = can("Enquiry", "change");
 	const enquiries = allEnquiries.filter((e) => inBranch(e.branch));
-	const [status, setStatus] = useState("all");
 	const [q, setQ] = useState("");
 	const [filters, setFilters] = useState<EnquiryFilters>(NO_ENQUIRY_FILTERS);
+	const status = filters.status;
 	const [filterOpen, setFilterOpen] = useState(false);
 	const [form, setForm] = useState(false);
 	const [editing, setEditing] = useState<Enquiry | null>(null);
@@ -46,9 +45,17 @@ export default function EnquiriesPage() {
 	const [deleting, setDeleting] = useState<Enquiry | null>(null);
 	const [open, setOpen] = useState("");
 
-	const handlers = useMemo(() => [...new Set(enquiries.filter((e) => !filters.branch || e.branch === filters.branch).map((e) => e.by).filter(Boolean))].sort(), [enquiries, filters.branch]);
+	// Every active staff member the person may see (the chosen branch only, when one is picked; people with no branch, such as the super admin,
+	// always), plus anyone who already handled an enquiry here (so a staff member who has since left can still be filtered on).
+	const staffList = useAppSelector((s) => s.staff.staff);
+	const handlers = useMemo(() => {
+		const names = new Set<string>();
+		for (const m of staffList) if (m.active && m.name && (!m.branch || (filters.branch ? m.branch === filters.branch : inBranch(m.branch)))) names.add(m.name);
+		for (const e of enquiries) if (e.by && (!filters.branch || e.branch === filters.branch)) names.add(e.by);
+		return [...names].sort((a, b) => a.localeCompare(b));
+	}, [staffList, enquiries, filters.branch, inBranch]);
 	const rows = enquiries.filter((e) =>
-		(status === "all" || e.status === status)
+		(!status || e.status === status)
 		&& (e.name + e.phone + e.code + e.subject + e.cat).toLowerCase().includes(q.toLowerCase())
 		&& (!filters.from || (e.received && e.received >= filters.from))
 		&& (!filters.to || (e.received && e.received <= filters.to))
@@ -56,9 +63,8 @@ export default function EnquiriesPage() {
 		&& (!filters.branch || e.branch === filters.branch));
 	const filtered = enquiryFiltersActive(filters);
 	// The download carries the same filters as the list. The server filters by staff id; the phone keeps the name.
-	const staffList = useAppSelector((s) => s.staff.staff);
 	const staffId = filters.staff ? staffList.find((s) => s.name === filters.staff)?.id : undefined;
-	const exportFilters = [q.trim() && "Search: " + q.trim(), status !== "all" && "Status: " + titleCase(status.replace(/_/g, " ")), filters.branch && "Branch: " + branchName(filters.branch), filters.staff && "Handled by: " + filters.staff, filters.from && "From " + filters.from, filters.to && "To " + filters.to].filter(Boolean).join(", ");
+	const exportFilters = [q.trim() && "Search: " + q.trim(), status && "Status: " + titleCase(status.replace(/_/g, " ")), filters.branch && "Branch: " + branchName(filters.branch), filters.staff && "Handled by: " + filters.staff, filters.from && "From " + filters.from, filters.to && "To " + filters.to].filter(Boolean).join(", ");
 
 	// Nothing is saved here: the enquiry is marked converted only once the booking has been created. What the customer
 	// asked for is carried into the new booking (the event day becomes the pickup, the enquiry becomes the booking's note).
@@ -72,7 +78,7 @@ export default function EnquiriesPage() {
 		<>
 			<Screen
 				title="Enquiries"
-				right={<ExportAction path="/enquiry" name="enquiries" title="Download enquiries" query={exportQuery({ search: q.trim(), status: status === "all" ? "" : status, from_date: filters.from, to_date: filters.to, branch_id: filters.branch, handled_by: staffId, filters: exportFilters })} />}
+				right={<ExportAction path="/enquiry" name="enquiries" title="Download enquiries" query={exportQuery({ search: q.trim(), status, from_date: filters.from, to_date: filters.to, branch_id: filters.branch, handled_by: staffId, filters: exportFilters })} />}
 				fab={canChange ? { label: "New enquiry", onPress: () => setForm(true) } : undefined}
 				list={{
 					data: rows,
@@ -93,7 +99,7 @@ export default function EnquiriesPage() {
 							onPress={() => setOpen(e.id)}
 						/>
 					),
-					empty: <Empty title="No enquiries found" text={filtered || q || status !== "all" ? "No enquiries match these filters." : "Record an enquiry when a customer asks about a garment or an event."} />
+					empty: <Empty title="No enquiries found" text={filtered || q ? "No enquiries match these filters." : "Record an enquiry when a customer asks about a garment or an event."} />
 				}}
 			>
 				<View style={{ marginBottom: 12 }}>
@@ -104,7 +110,6 @@ export default function EnquiriesPage() {
 					]} />
 				</View>
 				<SearchFilter value={q} onChange={setQ} placeholder="ID, name or phone" onFilter={() => setFilterOpen(true)} active={!!filtered} />
-				<ChipRow value={status} onChange={setStatus} options={[["all", "All"], ["new", "New"], ["followed_up", "Followed up"], ["interested", "Interested"], ["converted", "Converted"], ["lost", "Lost"], ["cancelled", "Cancelled"]]} />
 			</Screen>
 			<EnquiryFormSheet visible={form || !!editing} enquiry={editing} onClose={() => { setForm(false); setEditing(null); }} />
 			<EnquirySheet

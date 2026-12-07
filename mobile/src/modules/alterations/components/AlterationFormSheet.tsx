@@ -58,6 +58,7 @@ export function AlterationFormSheet({ visible, onClose, target, bookingId, garme
 	const booking = bookings.find((b) => b.id === (target?.bid ?? bid));
 	const tailors = useSalesStaff("Tailor", booking?.branch);
 	const cName = (id: string) => customers.find((c) => c.id === id)?.name ?? "";
+	const cPhone = (id: string) => customers.find((c) => c.id === id)?.phone ?? "";
 	const gOf = (id: string) => garments.find((g) => g.id === id);
 	const current = target && booking ? itemAlts(booking.items.find((i) => i.gid === target.gid)!)[target.index] : undefined;
 
@@ -129,10 +130,11 @@ export function AlterationFormSheet({ visible, onClose, target, bookingId, garme
 					<SelectField
 						label="Booking"
 						req
+						searchable
 						disabled={!!bookingId}
 						value={bid}
 						placeholder={open.length ? "Select booking" : "No booked or ready bookings"}
-						options={open.map((b) => [b.id, `${b.id} - ${cName(b.cust)}`])}
+						options={open.map((b) => [b.id, `${b.id} - ${cName(b.cust)}${cPhone(b.cust) ? " · " + cPhone(b.cust) : ""}`])}
 						onChange={(v) => { setBid(v); setGid(""); setTailor(""); }}
 					/>
 					<SelectField

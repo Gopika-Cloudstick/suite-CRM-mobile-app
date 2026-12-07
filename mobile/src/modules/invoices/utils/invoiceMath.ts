@@ -12,6 +12,9 @@ export interface InvoiceLine {
 	qty: number;
 	rate: number;
 	amount: number;
+	/** The garment's photo and colour (garment lines only), so the bill shows what was rented. */
+	image?: string;
+	hex?: string;
 }
 
 /** The bill's lines: each garment at its rent, then each accessory taken with it ("Sash for Sherwani"). */
@@ -20,7 +23,7 @@ export function invoiceLines(b: Booking, garments: Garment[]): InvoiceLine[] {
 		const g = garments.find((x) => x.id === it.gid);
 		if (!g) return [];
 		const rent = baseRent(it, g);
-		const lines: InvoiceLine[] = [{ key: it.gid, description: `${g.name} (${g.bc})`, detail: [g.cat, g.size, g.color, g.brand].filter(Boolean).join(" / "), qty: 1, rate: rent, amount: rent }];
+		const lines: InvoiceLine[] = [{ key: it.gid, description: `${g.name} (${g.bc})`, detail: [g.cat, g.size, g.color, g.brand].filter(Boolean).join(" / "), qty: 1, rate: rent, amount: rent, image: g.shown, hex: g.hex }];
 		accGroups(g, it.acc).forEach((a) => lines.push({ key: it.gid + a.id, description: `${a.name} for ${g.name}`, detail: "", qty: a.qty, rate: a.price, amount: round2(a.price * a.qty) }));
 		return lines;
 	});

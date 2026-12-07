@@ -1,12 +1,12 @@
-import { Children, useState, type ReactNode } from "react";
-import { Platform, Pressable, StyleSheet, Switch, TextInput, View, type KeyboardTypeOptions } from "react-native";
+import { Children, useEffect, useRef, useState, type ReactNode } from "react";
+import { Keyboard, Platform, Pressable, StyleSheet, Switch, TextInput, View, type KeyboardTypeOptions } from "react-native";
 import DateTimePicker, { type DateTimePickerEvent } from "@react-native-community/datetimepicker";
 
 import { AppText } from "./AppText";
 import { Icon } from "./Icon";
 import { CalendarSheet } from "./CalendarSheet";
 import { Sheet } from "./Sheet";
-import { revealFocusedInput } from "@/common/hooks/useKeyboardReveal";
+import { revealFocusedInput, revealFocusedInputWithList } from "@/common/hooks/useKeyboardReveal";
 import { useTheme } from "@/common/theme/ThemeProvider";
 import { radius, sizes, spacing } from "@/common/theme/tokens";
 import { dfmt, tfmt } from "@/common/utils/format";
@@ -113,12 +113,20 @@ interface SelectFieldProps {
 	disabled?: boolean;
 	hint?: string;
 	error?: string;
+	/** The field itself becomes type-to-search, with the matching options listed under it; use it for long lists such as bookings or customers. */
+	searchable?: boolean;
 }
 
-export function SelectField({ label, value, onChange, options, placeholder, req, disabled, hint, error }: SelectFieldProps) {
+export function SelectField(props: SelectFieldProps) {
+	return props.searchable ? <ComboField {...props} /> : <PlainSelect {...props} />;
+}
+
+function PlainSelect({ label, value, onChange, options, placeholder, req, disabled, hint, error }: SelectFieldProps) {
 	const { colors } = useTheme();
 	const [open, setOpen] = useState(false);
 	const style = useInputStyle(disabled);
+	const shown = options.filter(([v]) => placeholder === undefined || v !== "");
+	const close = () => setOpen(false);
 	const current = options.find(([v]) => String(v) === String(value));
 	return (
 		<FieldShell label={label} req={req} hint={hint} error={error}>
@@ -126,14 +134,62 @@ export function SelectField({ label, value, onChange, options, placeholder, req,
 				<AppText color={current ? "text" : "muted"} numberOfLines={1} style={{ flex: 1 }}>{current ? current[1] : placeholder ?? "Select"}</AppText>
 				<Icon name="down" size={16} color={colors.muted} />
 			</Pressable>
-			<Sheet visible={open} title={label} onClose={() => setOpen(false)}>
-				{placeholder !== undefined ? (
-					<Option label={placeholder} on={value === ""} onPress={() => { onChange(""); setOpen(false); }} />
-				) : null}
-				{options.filter(([v]) => placeholder === undefined || v !== "").map(([v, l]) => (
-					<Option key={v} label={l} on={String(v) === String(value)} onPress={() => { onChange(v); setOpen(false); }} />
+			<Sheet visible={open} title={label} onClose={close}>
+				{placeholder !== undefined ? <Option label={placeholder} on={value === ""} onPress={() => { onChange(""); close(); }} /> : null}
+				{shown.map(([v, l]) => (
+					<Option key={v} label={l} on={String(v) === String(value)} onPress={() => { onChange(v); close(); }} />
 				))}
 			</Sheet>
+		</FieldShell>
+	);
+}
+
+const COMBO_MAX = 8;
+const COMBO_REVEAL = 190; // about three rows of the list stay in view above the keyboard
+
+// The dropdown field itself is the search box: tap it and type, and the list under it narrows to what matches.
+// No separate search field and no second sheet. The chosen option's label shows in the field once it is picked.
+function ComboField({ label, value, onChange, options, placeholder, req, disabled, hint, error }: SelectFieldProps) {
+	const { colors } = useTheme();
+	const style = useInputStyle(disabled);
+	const [text, setText] = useState<string | null>(null); // null = not editing, the field shows the chosen label
+	const [open, setOpen] = useState(false);
+	const blurTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+	useEffect(() => () => { if (blurTimer.current) clearTimeout(blurTimer.current); }, []);
+	const current = options.find(([v]) => String(v) === String(value));
+	const words = (text ?? "").trim().toLowerCase().split(/\s+/).filter(Boolean);
+	const matches = options.filter(([v, l]) => v !== "" && words.every((w) => l.toLowerCase().includes(w)));
+	const shown = matches.slice(0, COMBO_MAX);
+	const pick = (v: string) => { onChange(v); setText(null); setOpen(false); Keyboard.dismiss(); };
+	return (
+		<FieldShell label={label} req={req} hint={hint} error={error}>
+			<View>
+				<TextInput
+					value={text ?? current?.[1] ?? ""}
+					onChangeText={(t) => { setText(t); setOpen(true); }}
+					onFocus={() => { if (blurTimer.current) clearTimeout(blurTimer.current); setText(""); setOpen(true); revealFocusedInputWithList(COMBO_REVEAL); }}
+					onBlur={() => { blurTimer.current = setTimeout(() => { setOpen(false); setText(null); }, 200); }}
+					editable={!disabled}
+					placeholder={current ? current[1] : placeholder ?? "Type to search"}
+					placeholderTextColor={current ? colors.text : colors.muted}
+					autoCorrect={false}
+					autoCapitalize="none"
+					returnKeyType="search"
+					accessibilityLabel={label}
+					style={[style, { paddingRight: 48 }, error ? { borderColor: colors.danger } : null]}
+				/>
+				<View pointerEvents="none" style={styles.eye}>
+					<Icon name="down" size={16} color={colors.muted} />
+				</View>
+			</View>
+			{open && !disabled ? (
+				<View style={{ gap: 6 }}>
+					{placeholder !== undefined && !words.length ? <Option label={placeholder} on={value === ""} onPress={() => pick("")} /> : null}
+					{shown.map(([v, l]) => <Option key={v} label={l} on={String(v) === String(value)} onPress={() => pick(v)} />)}
+					{matches.length > shown.length ? <AppText size="xs" color="muted" style={{ textAlign: "center" }}>{`${matches.length - shown.length} more, keep typing to narrow the list`}</AppText> : null}
+					{words.length && !matches.length ? <AppText color="muted" style={{ textAlign: "center", paddingVertical: spacing.s3 }}>{`Nothing matches "${(text ?? "").trim()}"`}</AppText> : null}
+				</View>
+			) : null}
 		</FieldShell>
 	);
 }

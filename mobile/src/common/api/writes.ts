@@ -3,12 +3,12 @@
 // refused is shown to the person and undone.
 import type { SpecialKey } from "@/modules/staff/types/staff.types";
 import type { AppSettings } from "@/modules/settings/types/settings.types";
-import { api, isLocalFile, uploadFile } from "./client";
+import { api, ApiError, isLocalFile, uploadFile } from "./client";
 import { accessoryAlias, mapYear, alterationIds, getRawSettings, mapRolePermissions, findModulePermissionIds, findSpecialPermissionIds, apiBookingId, categoryIds, expenseCatIds, invoiceIds, itemIds, numId, reminderLinks, saleCatIds, voucherIds } from "./mappers";
 import { beginWrite, endWrite, refreshLists, syncAll, type ListKey } from "./sync";
 import { toast } from "@/common/utils/toast";
 import { productHistoryLoaded, setProductActive, setSaleCategoryActive } from "@/modules/sales/store/saleSlice";
-import { setCategoryActive, setAccessoryActive, addAccessory, accessoryReplaced } from "@/modules/inventory/store/inventorySlice";
+import { setCategoryActive, setAccessoryActive, addAccessory, accessoryReplaced, setGarmentAccessories, updateGarment } from "@/modules/inventory/store/inventorySlice";
 import type { AccessoryItem } from "@/modules/inventory/types/inventory.types";
 import { categoryActiveSet } from "@/modules/expenses/store/expenseSlice";
 import { setStaffActive, setRoleActive, setPerm, setSpecial, setAllPerms, rolePermsRestored, addRole, updateRole, deleteRole } from "@/modules/staff/store/staffSlice";
@@ -22,14 +22,15 @@ import type { Customer } from "@/modules/customers/types/customer.types";
 
 const pendingAcc = new Set<Promise<unknown>>();
 const aid = (id: string) => accessoryAlias.get(id) ?? id;
+// An accessory still being created has no real id yet. Only a write that sends accessory ids waits for the answer (normally already in);
+// every other write goes out at once instead of queueing behind it.
+const accReady = (): Promise<unknown> => (pendingAcc.size ? Promise.allSettled([...pendingAcc]) : Promise.resolve());
 
 const msg = (e: unknown) => (e instanceof Error ? e.message : "The server could not do that");
 
 // Every write goes through here. While it is on its way a refresh cannot overwrite the screen with older values, and when it ends
 // (accepted or refused) the app's data is read again in the background. Nothing on screen waits for that refresh.
 async function tracked<T>(task: () => Promise<T>): Promise<T> {
-	// An accessory still being created has no real id yet; a write that may mention it waits for the answer (normally already in).
-	if (pendingAcc.size) await Promise.allSettled([...pendingAcc]);
 	beginWrite();
 	try {
 		return await task();
@@ -73,6 +74,7 @@ const staffId = (name: string) => {
 
 // A booking is made on the server first, so the booking number the person sees is the real one.
 export async function createBookingOnServer(draft: BookingDraft): Promise<string> {
+	await accReady();
 	const s = store.getState();
 	const branch = s.branches.branches.find((b) => b.id === draft.branch)!;
 	const t = nbTotals(draft, s.inventory.garments, s.settings, branch, 100);
@@ -142,6 +144,7 @@ export function verifyOnServer(no: string, deposit: number | null, via?: { mode:
 async function doVerify(no: string, deposit: number | null, via?: { mode: string; ref: string; bank: string }): Promise<boolean> {
 	try {
 		await tracked(async () => {
+			await accReady();
 			const b = store.getState().bookings.bookings.find((x) => x.id === no);
 			if (!b) return;
 			if (deposit) await api.post(`/booking/${bid(no)}/collect-deposit`, { amount: deposit, mode: via?.mode ?? "cash", bank_name: via?.bank ?? "", reference: via?.ref ?? "" });
@@ -166,17 +169,43 @@ export const deliverOnServer = (no: string, handover: { kind: "pickup" | "return
 		await api.post(`/booking/${bid(no)}/handover`, { kind: handover.kind, person_name: handover.name, person_phone: handover.phone, is_customer: handover.self, id_verified: handover.idOk, notes: handover.notes });
 	}, `${no} delivered`);
 
-export const returnOnServer = (no: string, gid: string, date: string, damage: { desc: string; missing: string; repair: number; replace: number; missingIds?: string[] } | null, garmentOk: boolean) =>
-	writeThrough(async () => {
-		const g = store.getState().inventory.garments.find((x) => x.id === gid);
-		if (!g) return;
-		await api.post(`/booking/${bid(no)}/scan-return`, {
+/** ["7","7","9"] -> [{ accessory_id: 7, quantity: 2 }, { accessory_id: 9, quantity: 1 }] */
+export function missingAccessoryCounts(ids: string[]): { accessory_id: number; quantity: number }[] {
+	const n = new Map<number, number>();
+	for (const id of ids) n.set(numId(id), (n.get(numId(id)) ?? 0) + 1);
+	return [...n].map(([accessory_id, quantity]) => ({ accessory_id, quantity }));
+}
+export type ReturnPayment = { amount: number; mode: string; bank: string; reference: string };
+/** The outcome of receiving a garment: done, or refused. `due` is set when the server wants the late fee, damage and balance paid first. */
+export type ReturnResult = { ok: true } | { ok: false; error: string; due?: number };
+
+// Receives one garment, and only on the server's say-so. A garment is accepted as returned only against a fully paid invoice, so when
+// money is still owing (a replacement or repair cost, a late fee, the rent balance) the server answers "payment required" with the
+// amount; the caller then keeps the person on the same screen, collects it, and sends the same return again with the payments.
+export async function returnOnServer(no: string, gid: string, date: string, damage: { desc: string; missing: string; repair: number; replace: number; missingIds?: string[]; photos?: string[] } | null, garmentOk: boolean, payments?: ReturnPayment[]): Promise<ReturnResult> {
+	const g = store.getState().inventory.garments.find((x) => x.id === gid);
+	if (!g) return { ok: false, error: "This garment is not on the server yet. Pull down to refresh." };
+	try {
+		const res = await tracked(async () => { await accReady(); return api.post(`/booking/${bid(no)}/scan-return`, {
 			barcode: g.bc,
 			return_date: date,
 			...(damage && (damage.desc || damage.repair || damage.replace) ? { damage: { description: damage.desc, missing_items: damage.missing, repair_cost: damage.repair, replacement_cost: damage.replace, garment_ok: garmentOk } } : {}),
-			...(damage?.missingIds?.length ? { missing_accessory_ids: [...new Set(damage.missingIds.map(numId))] } : {})
-		});
-	});
+			// Same shape the website sends: each missing accessory once, with how many are missing.
+			...(damage?.missingIds?.length ? { missing_accessories: missingAccessoryCounts(damage.missingIds) } : {}),
+			...(payments?.length ? { payments: payments.map((p) => ({ amount: p.amount, mode: p.mode, bank_name: p.bank, reference: p.reference })) } : {})
+		}); });
+		const recordId = res?.data?.damage_record_id;
+		if (recordId && damage?.photos?.length) {
+			let failed = 0;
+			for (const uri of damage.photos) await tracked(() => uploadFile(`/damage/${recordId}/photos`, uri, "files")).catch(() => { failed++; });
+			if (failed) toast("Garment returned, but " + failed + " photo(s) could not be uploaded");
+		}
+		return { ok: true };
+	} catch (e) {
+		if (e instanceof ApiError && e.data?.payment_required) return { ok: false, error: e.message, due: Number(e.data.amount_due) || undefined };
+		return { ok: false, error: msg(e) };
+	}
+}
 
 export const alterationStatusOnServer = (no: string, gid: string, index: number, to: "in_progress" | "completed") =>
 	writeThrough(async () => {
@@ -191,7 +220,7 @@ const itemId = (no: string, gid: string) => {
 	return id;
 };
 export const itemPriceOnServer = (no: string, gid: string, rent: number, reason: string) => writeThrough(() => api.patch(`/booking/${bid(no)}/items/${itemId(no, gid)}/price`, { rent_price: rent, reason }));
-export const itemAccessoriesOnServer = (no: string, gid: string, acc: string[], reason: string) => writeThrough(() => api.patch(`/booking/${bid(no)}/items/${itemId(no, gid)}/accessories`, { accessory_ids: acc.map(numId), reason }));
+export const itemAccessoriesOnServer = (no: string, gid: string, acc: string[], reason: string) => writeThrough(async () => { await accReady(); return api.patch(`/booking/${bid(no)}/items/${itemId(no, gid)}/accessories`, { accessory_ids: acc.map(numId), reason }); });
 export const itemExchangeOnServer = (no: string, oldGid: string, newGid: string, reason: string) => writeThrough(() => api.post(`/booking/${bid(no)}/items/${itemId(no, oldGid)}/exchange`, { garment_id: numId(newGid), accessory_ids: [], reason }));
 export const itemsAddOnServer = (no: string, gids: string[]) => writeThrough(() => api.post(`/booking/${bid(no)}/items`, { items: gids.map((g) => ({ garment_id: numId(g) })) }));
 export const itemRemoveOnServer = (no: string, gid: string, reason: string) => writeThrough(() => api.del(`/booking/${bid(no)}/items/${itemId(no, gid)}/delete`, { reason }));
@@ -313,6 +342,7 @@ export const categoryDeleteOnServer = (name: string) => runAndSync(() => api.del
 // Changes an accessory that is already on the server (name, rental price, total quantity).
 export const accessorySaveOnServer = (name: string, price: number, quantity: number, editId: string) =>
 	runAndSync(async () => {
+		await accReady();
 		const made = (await api.patch(`/accessory/${aid(editId)}/update`, { name, rental_price: price, quantity })).data;
 		return { id: String(made?.id ?? aid(editId)), name, price, quantity, active: true };
 	}, "Accessory updated", ["accessories"]);
@@ -324,6 +354,7 @@ export function accessoryAddOnServer(name: string, price: number, quantity: numb
 	const item: AccessoryItem = { id: "tmp-" + ++tempSeq, name, price, quantity, available: quantity, active: true };
 	store.dispatch(addAccessory(item));
 	beginWrite(); // from now on a refresh cannot overwrite the screen with the server's older list
+	toast("Accessory added"); // the row is already on screen; a refusal (below) reports itself and takes the row off
 	// A caller's callback must never break the bookkeeping here (a screen may have closed meanwhile).
 	const tell = (real?: AccessoryItem) => { try { onResolved?.(item.id, real); } catch { /* ignored */ } };
 	const job = (async () => {
@@ -347,7 +378,6 @@ export function accessoryAddOnServer(name: string, price: number, quantity: numb
 			store.dispatch(accessoryReplaced({ tempId: item.id }));
 			tell();
 		}
-		toast("Accessory added");
 	})();
 	pendingAcc.add(job);
 	void job.catch(() => {}).then(() => {
@@ -358,8 +388,8 @@ export function accessoryAddOnServer(name: string, price: number, quantity: numb
 	return item;
 }
 export const accessoryActiveOnServer = (id: string, active: boolean) =>
-	flip(() => { store.dispatch(setAccessoryActive({ id, active })); }, () => { store.dispatch(setAccessoryActive({ id, active: !active })); }, async () => { await api.patch(`/accessory/${aid(id)}/is_active`, { status: active }); });
-export const accessoryDeleteOnServer = (id: string) => runAndSync(() => api.del(`/accessory/${aid(id)}/delete`), "Accessory deleted", ["accessories"]);
+	flip(() => { store.dispatch(setAccessoryActive({ id, active })); }, () => { store.dispatch(setAccessoryActive({ id, active: !active })); }, async () => { await accReady(); await api.patch(`/accessory/${aid(id)}/is_active`, { status: active }); });
+export const accessoryDeleteOnServer = (id: string) => runAndSync(async () => { await accReady(); return api.del(`/accessory/${aid(id)}/delete`); }, "Accessory deleted", ["accessories"]);
 
 export interface GarmentPayload {
 	name: string;
@@ -380,6 +410,7 @@ export interface GarmentPayload {
 // New stock: one garment (and barcode) per piece. Resolves to the barcodes the server made.
 export const garmentCreateOnServer = (p: GarmentPayload, branch: string) =>
 	runAndSync(async () => {
+		await accReady();
 		const made: any[] = (await api.post("/garment", { name: p.name, category_id: catId(p.cat), brand: p.brand, color: p.color, condition_grade: p.grade, purchase_cost: p.cost, rental_price: p.rent, purchase_date: p.bought || undefined, description: p.desc, branch_id: numId(branch), accessory_ids: p.acc.map(numId), is_active: p.active, sizes: p.sizes })).data ?? [];
 		if (isLocalFile(p.image)) await Promise.allSettled(made.map((g) => uploadFile(`/garment/${g.id}/image`, p.image!)));
 		return made.map((g) => String(g.barcode));
@@ -387,14 +418,36 @@ export const garmentCreateOnServer = (p: GarmentPayload, branch: string) =>
 
 export const garmentUpdateOnServer = (id: string, size: string, p: GarmentPayload) =>
 	runAndSync(async () => {
+		await accReady();
 		if (isLocalFile(p.image)) await uploadFile(`/garment/${id}/image`, p.image!);
 		const r = (await api.patch(`/garment/${id}/update`, { name: p.name, category_id: catId(p.cat), brand: p.brand, size, color: p.color, condition_grade: p.grade, purchase_cost: p.cost, rental_price: p.rent, purchase_date: p.bought || undefined, description: p.desc, is_active: p.active, accessory_ids: p.acc.map(numId), sizes: p.sizes })).data;
 		return (r?.added?.length ?? 0) as number;
 	}, undefined);
 
 // Links accessories to a garment (the full list it should have), as the website does from a garment's page.
-export const garmentAccessoriesOnServer = (id: string, accessoryIds: string[], done: string) =>
-	runAndSync(() => api.patch(`/garment/${id}/update`, { accessory_ids: accessoryIds.map(numId).filter((n) => Number.isFinite(n)) }), done);
+// The garment shows them in the same moment as the touch; the server is told afterwards (after any accessory still being created
+// has its real id), and the change is undone with the server's reason only if it refuses. No full refresh follows: the screen
+// already holds the result, and a full read made the app stutter right after the touch.
+export function garmentAccessoriesOnServer(id: string, accessoryIds: string[], done: string): void {
+	const before = store.getState().inventory.garments.find((g) => g.id === id)?.acc ?? [];
+	store.dispatch(setGarmentAccessories({ id, ids: accessoryIds }));
+	beginWrite();
+	toast(done); // already on screen; a refusal below undoes it and says why
+	void (async () => {
+		try {
+			if (pendingAcc.size) await Promise.allSettled([...pendingAcc]);
+			// Read the ids only now: an accessory created a moment ago has its real id by this point (or was refused).
+			const ids = accessoryIds.map((a) => numId(a));
+			if (ids.some((n) => !Number.isFinite(n))) throw new Error("The new accessory could not be saved, so it was not added to this garment");
+			await api.patch(`/garment/${id}/update`, { accessory_ids: ids });
+		} catch (e) {
+			store.dispatch(updateGarment({ id, patch: { acc: before } }));
+			toast(msg(e));
+		} finally {
+			endWrite(false);
+		}
+	})();
+}
 
 export const garmentRetireOnServer = (id: string, reason: string) => runAndSync(() => api.post(`/garment/${id}/retire`, { reason }), "Garment retired");
 export const garmentRemoveOnServer = (id: string, reason: string) => runAndSync(() => api.del(`/garment/${id}/delete?reason=${encodeURIComponent(reason)}`), "Garment removed from stock");

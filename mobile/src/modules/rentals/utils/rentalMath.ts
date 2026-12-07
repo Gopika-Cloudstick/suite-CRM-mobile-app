@@ -1,5 +1,5 @@
 import type { Booking, BookingItem } from "@/modules/bookings/types/booking.types";
-import { activeItems, accGroups, lateFeeFor, lateRulesOf } from "@/modules/bookings/utils/bookingMath";
+import { activeItems, accGroups, chargesOf, lateFeeFor, lateRulesOf } from "@/modules/bookings/utils/bookingMath";
 import type { Garment } from "@/modules/inventory/types/inventory.types";
 import type { AppSettings } from "@/modules/settings/types/settings.types";
 import { daysBetween } from "@/common/utils/format";
@@ -39,16 +39,22 @@ export function settlementOf(b: Booking, cfg: AppSettings, returnDate?: string):
 	let lateDays: number;
 	let lateFee: number;
 	let damage: number;
+	// What the deposit may still cover: the late fee and damage that are unpaid (what was paid at the return is not taken again).
+	let owed: number;
 	if (b.status === "returned" || b.status === "cancelled") {
+		const c = chargesOf(b);
 		lateDays = b.invoice?.lateDays ?? 0;
-		lateFee = (d?.late ?? 0) + (b.invoice?.lateFee ?? 0);
-		damage = (d?.damage ?? 0) + (b.invoice?.damage ?? 0);
+		lateFee = b.invoice ? c.lateFee : (d?.late ?? 0);
+		damage = c.damage;
+		owed = b.invoice ? c.lateUnpaid + c.damageUnpaid : lateFee + damage;
 	} else {
 		lateDays = Math.max(0, daysBetween(b.ret, returnDate ?? b.ret));
 		lateFee = lateFeeFor(lateDays, lateRulesOf(cfg));
 		damage = damageTotal(b);
+		owed = lateFee + damage;
 	}
-	const deductions = Math.min(collected, lateFee + damage);
+	const state = depositState(b);
+	const deductions = state === "settled" ? (d?.late ?? 0) + (d?.damage ?? 0) : Math.min(collected, owed);
 	return {
 		collected,
 		lateDays,
@@ -56,8 +62,8 @@ export function settlementOf(b: Booking, cfg: AppSettings, returnDate?: string):
 		damage,
 		deductions,
 		refundable: Math.max(0, collected - deductions),
-		extraDue: Math.max(0, lateFee + damage - collected),
-		status: depositState(b)
+		extraDue: Math.max(0, owed - collected),
+		status: state
 	};
 }
 

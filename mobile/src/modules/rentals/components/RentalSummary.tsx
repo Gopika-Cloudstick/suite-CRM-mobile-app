@@ -1,11 +1,11 @@
 import { View } from "react-native";
+import { GarmentThumb } from "@/modules/inventory/components/GarmentVisuals";
 import { Image } from "expo-image";
 
 import { AppText } from "@/common/components/ui/AppText";
 import { Pill } from "@/common/components/ui/Badge";
 import { Card } from "@/common/components/ui/Card";
 import { KvList } from "@/common/components/ui/Kv";
-import { Swatch } from "@/common/components/ui/Rows";
 import { useCfg, useCustomers, useGarments } from "@/common/hooks/useLookups";
 import { useTheme } from "@/common/theme/ThemeProvider";
 import { dfmt, money, plural, tfmt, titleCase } from "@/common/utils/format";
@@ -78,7 +78,7 @@ export function GarmentsSummaryCard({ booking: b }: { booking: Booking }) {
 				return (
 					<View key={it.gid} style={{ gap: 3, paddingVertical: 10, borderBottomWidth: n === items.length - 1 ? 0 : 1, borderBottomColor: colors.border }}>
 						<View style={{ flexDirection: "row", gap: 12, alignItems: "center" }}>
-							<Swatch hex={g.hex} size={36} />
+							<GarmentThumb image={g.shown} hex={g.hex} size={44} />
 							<View style={{ flex: 1 }}>
 								<AppText weight="bold">{g.name}</AppText>
 								<AppText size="sm" color="muted" mono>{g.bc}</AppText>

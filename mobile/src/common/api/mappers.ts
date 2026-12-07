@@ -31,6 +31,13 @@ export const numId = (id: string) => Number(accessoryAlias.get(id) ?? id);
 const day = (s?: string | null) => (s ? String(s).slice(0, 10) : "");
 const stamp = (s?: string | null) => (s ? String(s).slice(0, 16).replace("T", " ") : "");
 const file = (u?: string | null) => (u ? (u.startsWith("http") ? u : FILES_URL + u) : undefined);
+// The website shows a category picture for a garment with no photo of its own; the same files, so the app matches it.
+const PICTURES = ["sherwani", "suit", "coat", "gown"];
+const categoryPicture = (cat?: string): string | undefined => {
+	const c = (cat ?? "").toLowerCase();
+	const name = c.includes("dress") ? "gown" : PICTURES.find((p) => c.includes(p));
+	return name ? FILES_URL + "/uploads/garment/placeholder/" + name + ".svg" : undefined;
+};
 
 // Garments have a colour name on the server; the screens want a swatch, so common names get their own and the rest a stable one.
 const COLORS: Record<string, string> = { black: "#23252b", white: "#f4f1ea", ivory: "#e9e2d0", cream: "#efe6cf", navy: "#2c3e66", blue: "#2f5fa3", red: "#b73a45", maroon: "#7b1f2b", wine: "#6d2236", green: "#2f7d4f", emerald: "#1f6b4f", gold: "#c9a24a", golden: "#c9a24a", beige: "#cdb996", sand: "#cdb996", pink: "#e8b9b5", blush: "#e8b9b5", grey: "#8d8f96", gray: "#8d8f96", silver: "#b8bbc2", brown: "#6b4a32", teal: "#2b8a8f", purple: "#6d4aa0", orange: "#d9772b", yellow: "#d9b72b", slate: "#56627a", crimson: "#b73a45" };
@@ -76,7 +83,8 @@ export const mapCustomer = (c: any): Customer => ({
 	type: c.is_sale_customer ? "sale" : "rental",
 	branch: c.branch_id ? String(c.branch_id) : "",
 	since: day(c.created_at),
-	createdBy: c.created_by ? String(c.created_by) : undefined,
+	// The name when the server sends it; otherwise the id, which the screens turn into a name from the staff list.
+	createdBy: c.created_by_name ? cleanName(c.created_by_name) : c.created_by ? String(c.created_by) : undefined,
 	notes: Array.isArray(c.notes) ? c.notes.map((n: any) => [n.note ?? n.text ?? "", day(n.created_at), n.created_by_name ?? n.by] as [string, string, string?]) : []
 });
 
@@ -106,7 +114,7 @@ export const mapEnquiry = (e: any, detail?: any): Enquiry => {
 		qty: e.quantity ? Number(e.quantity) : "",
 		status: ENQUIRY_STATUSES.includes(e.status) ? e.status : "new",
 		notes: e.notes ?? "",
-		by: e.handled_by_name ?? "",
+		by: cleanName(e.handled_by_name),
 		received: day(e.created_at),
 		followups: (Array.isArray(d.followups) ? d.followups : []).map((n: any) => [n.note ?? n.text ?? "", day(n.created_at), n.created_by_name ?? n.by] as [string, string, string?]),
 		booking: e.booking_number ?? undefined
@@ -148,6 +156,7 @@ export const mapGarment = (g: any, acc: any[] = g.accessories ?? []): Garment =>
 	desc: g.description ?? "",
 	active: g.is_active !== false,
 	image: file(g.image_url),
+	shown: file(g.image_url) ?? categoryPicture(g.category_name ?? g.category?.name),
 	home: g.home_branch_id && g.home_branch_id !== g.branch_id ? String(g.home_branch_id) : undefined
 });
 
@@ -243,10 +252,12 @@ const mapAlteration = (a: any): Alteration => ({
 export function mapInvoice(inv: any, detail?: any): Invoice | null {
 	if (!inv) return null;
 	invoiceIds.set(inv.invoice_number, inv.id);
-	const late = Number(inv.late_fee_amount ?? 0);
-	const dmg = Number(inv.damage_amount ?? 0);
+	// A booking's own invoice summary does not carry the late fee and damage; the invoice record does (and its total includes them).
+	const late = Number(detail?.late_fee_amount ?? inv.late_fee_amount ?? 0);
+	const dmg = Number(detail?.damage_amount ?? inv.damage_amount ?? 0);
+	// Like the server's "paid": money in on the invoice, not the security deposit taken or given back or a sale's payment.
 	const payments: Payment[] = (detail?.payments ?? [])
-		.filter((p: any) => p.direction !== "out")
+		.filter((p: any) => p.direction !== "out" && !["deposit", "deposit_refund", "sale"].includes(p.payment_type))
 		.map((p: any) => ({ amt: Number(p.amount), mode: p.mode, date: day(p.paid_at), ref: p.reference ?? "", type: p.payment_type === "advance" ? "advance" : "payment", by: p.staff_name, at: stamp(p.paid_at) }));
 	return {
 		no: inv.invoice_number,

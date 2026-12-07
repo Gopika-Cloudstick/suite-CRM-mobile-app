@@ -20,6 +20,8 @@ interface Props {
 	booking: Booking;
 	visible: boolean;
 	onClose: () => void;
+	/** Buttons under the PDF (for example Edit invoice, Cancel invoice). */
+	actions?: { label: string; variant?: "solid" | "ghost" | "danger"; onPress: () => void }[];
 }
 
 type File = { uri: string; name: string };
@@ -27,7 +29,7 @@ type File = { uri: string; name: string };
 // The invoice itself, as the website shows it: the PDF the server builds from the rental shop's own invoice template and branding,
 // full screen, with Print, Download and Share in the top bar. Nothing is drawn on the phone, so the phone, the website and the file that
 // is saved or shared are always the same document. If the server cannot supply it, the person is told why and can try again.
-export function InvoiceViewer({ booking: b, visible, onClose }: Props) {
+export function InvoiceViewer({ booking: b, visible, onClose, actions }: Props) {
 	const { colors } = useTheme();
 	const insets = useSafeAreaInsets();
 	const no = b.invoice?.no ?? "";
@@ -96,7 +98,7 @@ export function InvoiceViewer({ booking: b, visible, onClose }: Props) {
 					{action("download", "Download PDF", "save")}
 					{action("share", "Share PDF", "share")}
 				</View>
-				<View style={{ flex: 1, paddingBottom: insets.bottom }}>
+				<View style={{ flex: 1 }}>
 					{file ? <PdfView key={file.uri} uri={file.uri} /> : error ? (
 						<View style={{ flex: 1, alignItems: "center", justifyContent: "center", padding: 24, gap: 14 }}>
 							<AppText weight="bold" style={{ textAlign: "center" }}>The invoice could not be opened</AppText>
@@ -109,6 +111,11 @@ export function InvoiceViewer({ booking: b, visible, onClose }: Props) {
 						</View>
 					)}
 				</View>
+				{actions?.length ? (
+					<View style={{ flexDirection: "row", gap: 10, padding: 12, paddingBottom: 12 + insets.bottom, borderTopWidth: 1, borderTopColor: colors.border }}>
+						{actions.map((a) => <Button key={a.label} label={a.label} variant={a.variant ?? "ghost"} flex={1} onPress={a.onPress} />)}
+					</View>
+				) : <View style={{ height: insets.bottom }} />}
 				<Toast placement="top" />
 			</View>
 		</Modal>

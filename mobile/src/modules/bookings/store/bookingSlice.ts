@@ -2,7 +2,7 @@ import { createSlice, type PayloadAction } from "@reduxjs/toolkit";
 
 import { round2 } from "@/common/utils/discount";
 import { nowStamp } from "@/common/utils/format";
-import { lateFeeFor, type LateRules } from "../utils/bookingMath";
+import { chargesOf, lateFeeFor, type LateRules } from "../utils/bookingMath";
 import type { Alteration, AlterationStatus, Booking, BookingFilters, BookingItem, Damage, Handover, Payment } from "../types/booking.types";
 
 interface BookingState {
@@ -158,8 +158,8 @@ const bookingSlice = createSlice({
 			}
 			log(b, "Delivered to customer", action.payload.by);
 		},
-		garmentReturned(state, action: PayloadAction<{ id: string; gid: string; date: string; damage: Damage | null; late: LateRules; by: string }>) {
-			const { id, gid, date, damage, late, by } = action.payload;
+		garmentReturned(state, action: PayloadAction<{ id: string; gid: string; date: string; damage: Damage | null; late: LateRules; by: string; paid?: { amount: number; mode: string; reference: string }[] }>) {
+			const { id, gid, date, damage, late, by, paid } = action.payload;
 			const b = find(state, id);
 			const it = b?.items.find((i) => i.gid === gid && i.status !== "removed");
 			if (!b || !it || it.returnedAt) return;
@@ -169,27 +169,20 @@ const bookingSlice = createSlice({
 				b.damages.push(damage);
 				log(b, "Returned with damage or missing items", by);
 			} else log(b, "Returned item", by);
-			if (b.items.every((i) => i.status === "removed" || i.returnedAt)) {
-				const days = Math.max(0, Math.round((Date.parse(date) - Date.parse(b.ret)) / 864e5));
-				const fee = lateFeeFor(days, late);
-				const dmg = b.damages.reduce((s, x) => s + x.repair + x.replace, 0);
+			const dmg = b.damages.reduce((s, x) => s + x.repair + x.replace, 0);
+			const last = b.items.every((i) => i.status === "removed" || i.returnedAt);
+			const days = Math.max(0, Math.round((Date.parse(date) - Date.parse(b.ret)) / 864e5));
+			const fee = lateFeeFor(days, late);
+			// As on the server: the damage (and a late fee) goes on the invoice in full the moment it is known, and what is paid at the
+			// return is a payment on that invoice. The security deposit is not used here; it is settled separately afterwards.
+			if (b.invoice) {
+				if (damage) b.invoice.damage = dmg;
+				if (last || fee > (b.invoice.lateFee ?? 0)) { b.invoice.lateFee = fee; b.invoice.lateDays = days; }
+				(paid ?? []).forEach((p) => b.invoice!.payments.push({ amt: p.amount, mode: p.mode, date, ref: p.reference, type: "payment", by, at: nowStamp() }));
+			}
+			if (last) {
 				b.status = "returned";
 				b.actual = date;
-				// Charges are recovered from the security deposit first (the late fee, then the damage); only what the deposit
-				// cannot cover is added to the invoice, so nothing is charged twice. With no deposit, all of it goes on the invoice.
-				const held = b.deposit ? b.deposit.collected : 0;
-				const lateCovered = Math.min(held, fee);
-				const damageCovered = Math.min(held - lateCovered, dmg);
-				if (b.deposit) {
-					b.deposit.late = lateCovered;
-					b.deposit.damage = damageCovered;
-					b.deposit.status = "collected";
-				}
-				if (b.invoice) {
-					b.invoice.lateFee = fee - lateCovered;
-					b.invoice.lateDays = days;
-					b.invoice.damage = dmg - damageCovered;
-				}
 				log(b, "All garments returned", by);
 			}
 		},
@@ -199,6 +192,10 @@ const bookingSlice = createSlice({
 			const d = b.deposit;
 			const { by, mode = "cash", bank = "", ref = "" } = action.payload;
 			// The late fee is recovered from the deposit first, then the damage; the rest goes back to the customer.
+			// Only what is still unpaid is taken: what was paid at the return is not taken from the deposit again.
+			const c = chargesOf(b);
+			d.late = Math.min(d.collected, c.lateUnpaid);
+			d.damage = Math.min(d.collected - d.late, c.damageUnpaid);
 			const refund = Math.max(0, d.collected - d.late - d.damage);
 			d.status = "settled";
 			d.refund = { amount: refund, mode, bank, ref, at: nowStamp(), by };

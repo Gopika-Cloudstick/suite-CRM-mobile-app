@@ -69,7 +69,7 @@ export default function GarmentDetailPage() {
 			<Screen title={g.name}>
 				<Card>
 					<Row>
-						<GarmentThumb image={g.image} hex={g.hex} size={72} />
+						<GarmentThumb image={g.shown} hex={g.hex} size={72} />
 						<View style={{ flex: 1, gap: 6 }}>
 							<AppText size="lg" weight="bold">{g.name}</AppText>
 							<AppText size="sm" color="muted" mono>{g.bc}</AppText>
