@@ -1,5 +1,5 @@
 import { TODAY } from "@/common/config/appConfig";
-import { alterationStatusOnServer, cancelOnServer, deliverOnServer, verifyOnServer, itemAccessoriesOnServer, itemExchangeOnServer, itemPriceOnServer, itemRemoveOnServer, itemsAddOnServer, markReadyOnServer, paymentOnServer, returnOnServer } from "@/common/api/writes";
+import { alterationStatusOnServer, cancelOnServer, deliverOnServer, verifyOnServer, itemAccessoriesOnServer, itemExchangeOnServer, itemPriceOnServer, itemRemoveOnServer, itemsAddOnServer, markReadyOnServer, paymentOnServer, returnOnServer, type ReturnPayment, type ReturnResult } from "@/common/api/writes";
 import { discountRights } from "@/common/utils/discount";
 import { specialAllowed } from "@/common/utils/permissions";
 import { money, nowStamp } from "@/common/utils/format";
@@ -11,7 +11,7 @@ import { setGarmentStatus, countRental } from "@/modules/inventory/store/invento
 import { alterationStatusSet, deliveryVerified, verificationCleared, bookingCancelled, bookingCreated, bookingItemsChanged, delivered, garmentReturned, markedReady, paymentAdded } from "./bookingSlice";
 import { nbTotals } from "../utils/draftMath";
 import type { AlterationInput, Booking, BookingDraft, BookingItem, Damage } from "../types/booking.types";
-import { HOLDING, activeItems, baseRent, canBook, itemRent, lateRulesOf, pendingAlts } from "../utils/bookingMath";
+import { HOLDING, activeItems, balOf, baseRent, canBook, itemRent, lateRulesOf, pendingAlts } from "../utils/bookingMath";
 import type { GarmentStatus } from "@/modules/inventory/types/inventory.types";
 import type { Customer } from "@/modules/customers/types/customer.types";
 
@@ -279,11 +279,16 @@ export const deliverBooking = (id: string, deposit: number | null, via?: { mode:
 	if (handover) deliverOnServer(id, handover);
 };
 
-export const returnGarment = (id: string, gid: string, date: string, damaged: boolean, damage: Damage | null): Thunk => (dispatch, getState) => {
+// The server decides first: it refuses a return while money is owing (and says how much), and then nothing changes on the phone, so the
+// person stays on the inspect sheet to collect it. Only an accepted return is applied on screen.
+export const returnGarment = (id: string, gid: string, date: string, damaged: boolean, damage: Damage | null, payments?: ReturnPayment[]): Thunk<Promise<ReturnResult & { owing?: number }>> => async (dispatch, getState) => {
+	const result = await returnOnServer(id, gid, date, damage, !damaged, payments);
+	if (!result.ok) return result;
 	const s = getState();
-	dispatch(garmentReturned({ id, gid, date, damage, late: lateRulesOf(s.settings), by: s.settings.user }));
+	dispatch(garmentReturned({ id, gid, date, damage, late: lateRulesOf(s.settings), by: s.settings.user, paid: payments?.map((p) => ({ amount: p.amount, mode: p.mode, reference: p.reference })) }));
 	if (damaged) dispatch(setGarmentStatus({ id: gid, status: "damaged" }));
 	else release(dispatch, getState, gid);
 	dispatch(countRental(gid));
-	returnOnServer(id, gid, date, damage, !damaged);
+	// A server that accepted the return without payment leaves what is owing on the invoice: the caller must go on to collect it.
+	return { ...result, owing: balOf(getState().bookings.bookings.find((x) => x.id === id)!) };
 };

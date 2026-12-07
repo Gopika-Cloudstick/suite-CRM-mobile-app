@@ -1,3 +1,4 @@
+import { findModulePermissionIds } from "@/common/api/mappers";
 import { loadRolePermissions, permissionSetOnServer, permissionsAllOnServer, roleActiveOnServer, roleDeleteOnServer, specialSetOnServer } from "@/common/api/writes";
 import { useEffect, useState } from "react";
 import { Switch, View } from "react-native";
@@ -53,7 +54,7 @@ export default function RolesPage() {
 	const users = (name: string) => staff.filter((s) => s.role === name).length;
 	const nUsers = users(role.name);
 	const locked = !!role.system || !mayChange;
-	const rows = permissionRows();
+	const rows = permissionRows((m) => findModulePermissionIds(role.id, m, "change").length > 0);
 	const valueOf = (r: PermissionRow) => (r.kind === "view" || r.kind === "change" ? !!perms[role.id]?.[r.module]?.[r.kind] : !!special[role.id]?.[r.kind]);
 	const on = rows.filter(valueOf).length;
 	const query = q.trim().toLowerCase();

@@ -91,14 +91,16 @@ export function Stack({ children, gap = spacing.s3 }: { children: ReactNode; gap
 	return <View style={{ gap }}>{children}</View>;
 }
 
-export function PickRow({ title, subtitle, right, on, onPress, leading }: { title: string; subtitle?: string; right?: ReactNode; on?: boolean; onPress: () => void; leading?: ReactNode }) {
+/** `warn` marks a row that cannot be chosen: it is dimmed and the reason shows under it. Pressing it still calls onPress, so the caller can explain. */
+export function PickRow({ title, subtitle, right, on, onPress, leading, warn }: { title: string; subtitle?: string; right?: ReactNode; on?: boolean; onPress: () => void; leading?: ReactNode; warn?: string }) {
 	const { colors } = useTheme();
 	return (
-		<Pressable onPress={onPress} accessibilityRole="button" style={{ minHeight: 52, flexDirection: "row", alignItems: "center", gap: spacing.s3, paddingVertical: 6, paddingHorizontal: spacing.s3, borderWidth: 1, borderColor: on ? colors.primary : colors.border, backgroundColor: on ? colors.accentSoft : "transparent", borderRadius: radius.md }}>
+		<Pressable onPress={onPress} accessibilityRole="button" style={{ minHeight: 52, flexDirection: "row", alignItems: "center", gap: spacing.s3, paddingVertical: 6, paddingHorizontal: spacing.s3, borderWidth: 1, borderColor: on ? colors.primary : colors.border, backgroundColor: on ? colors.accentSoft : "transparent", borderRadius: radius.md, opacity: warn ? 0.7 : 1 }}>
 			{leading}
 			<View style={{ flex: 1 }}>
 				<AppText weight="semibold">{title}</AppText>
 				{subtitle ? <AppText size="sm" color="muted">{subtitle}</AppText> : null}
+				{warn ? <AppText size="sm" weight="semibold" color="danger">{warn}</AppText> : null}
 			</View>
 			{right}
 			{on ? <Icon name="check" size={16} color={colors.primary} /> : null}

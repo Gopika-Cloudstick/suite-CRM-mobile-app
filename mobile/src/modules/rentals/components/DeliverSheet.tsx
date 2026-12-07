@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { GarmentThumb } from "@/modules/inventory/components/GarmentVisuals";
 import { Pressable, View } from "react-native";
 
 import { AppText } from "@/common/components/ui/AppText";
@@ -10,7 +11,7 @@ import { SelectField, TextField } from "@/common/components/ui/Fields";
 import { Icon } from "@/common/components/ui/Icon";
 import { IconTile } from "@/common/components/ui/IconTile";
 import { Pill } from "@/common/components/ui/Badge";
-import { Row, Stack, Swatch } from "@/common/components/ui/Rows";
+import { Row, Stack } from "@/common/components/ui/Rows";
 import { Sheet } from "@/common/components/ui/Sheet";
 import { PAY_MODES } from "@/common/config/appConfig";
 import { useCfg, useCustomers, useGarments } from "@/common/hooks/useLookups";
@@ -128,7 +129,7 @@ export function DeliverSheet({ booking: b, visible, onClose }: Props) {
 					return (
 						<View key={it.gid} style={{ gap: 8 }}>
 						<Pressable accessibilityRole="checkbox" accessibilityState={{ checked: on }} onPress={() => { setChecked((p) => ({ ...p, [it.gid]: !p[it.gid] })); if (on) setAccOk((p) => ({ ...p, [it.gid]: [] })); }} style={{ minHeight: 52, flexDirection: "row", alignItems: "center", gap: 12, padding: 6, paddingHorizontal: 12, borderWidth: 1, borderColor: on ? colors.primary : colors.border, backgroundColor: on ? colors.accentSoft : "transparent", borderRadius: 10 }}>
-							<Swatch hex={g.hex} size={36} />
+							<GarmentThumb image={g.shown} hex={g.hex} size={44} />
 							<View style={{ flex: 1 }}>
 								<AppText weight="bold">{g.name}</AppText>
 								<AppText size="sm" color="muted">{[g.size ? "Size " + g.size : "", g.color].filter(Boolean).join(" / ")}{on ? "" : " · Tap to verify"}</AppText>

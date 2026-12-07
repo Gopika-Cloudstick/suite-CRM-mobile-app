@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { View } from "react-native";
-import { router, useLocalSearchParams } from "expo-router";
+import { useLocalSearchParams } from "expo-router";
 
 import { Screen } from "@/common/components/layout/Screen";
 import { AppText } from "@/common/components/ui/AppText";
@@ -16,6 +16,7 @@ import { Row } from "@/common/components/ui/Rows";
 import { useBooking, useCfg, useCustomers, useSpecial } from "@/common/hooks/useLookups";
 import { TODAY } from "@/common/config/appConfig";
 import { dfmt, money, plural, tfmt } from "@/common/utils/format";
+import { InvoiceViewer } from "@/modules/bookings/components/InvoiceViewer";
 import { PaymentSheet } from "@/modules/bookings/components/PaymentSheet";
 import { activeItems, balOf, depositActive, effStatus, invTotal, paidOf } from "@/modules/bookings/utils/bookingMath";
 import { DeliverSheet } from "../components/DeliverSheet";
@@ -34,7 +35,7 @@ export default function RentalDetailPage() {
 	const b = useBooking(id);
 	const c = useCustomers().find((x) => x.id === b?.cust);
 	const [rdate, setRdate] = useState(TODAY);
-	const [sheet, setSheet] = useState<"" | "pay" | "deliver" | "inspect">("");
+	const [sheet, setSheet] = useState<"" | "pay" | "deliver" | "inspect" | "invoice">("");
 	const [gid, setGid] = useState("");
 
 	if (!b || !c) return <Screen title="Rental"><AppText color="muted">Booking not found.</AppText></Screen>;
@@ -71,7 +72,7 @@ export default function RentalDetailPage() {
 
 				{b.status === "ready_to_deliver" ? (
 					<>
-						<Card collapsible title="Invoice and payment" actions={inv ? <Button label="View invoice" size="sm" variant="ghost" onPress={() => router.push({ pathname: "/invoice/[id]", params: { id: b.id } })} /> : undefined}>
+						<Card collapsible title="Invoice and payment" actions={inv ? <Button label="View invoice" size="sm" variant="ghost" onPress={() => setSheet("invoice")} /> : undefined}>
 							{inv ? (
 								<>
 									<KvList rows={[
@@ -139,9 +140,10 @@ export default function RentalDetailPage() {
 					</>
 				) : null}
 			</Screen>
+			<InvoiceViewer booking={b} visible={sheet === "invoice"} onClose={close} />
 			<PaymentSheet booking={b} visible={sheet === "pay"} onClose={close} />
 			<DeliverSheet booking={b} visible={sheet === "deliver"} onClose={close} />
-			<InspectSheet booking={b} gid={gid} date={rdate} visible={sheet === "inspect"} onClose={close} />
+			<InspectSheet booking={b} gid={gid} date={rdate} visible={sheet === "inspect"} onClose={close} onOwing={() => setTimeout(() => setSheet("pay"), 400)} />
 		</>
 	);
 }

@@ -44,7 +44,12 @@
         {
           "backgroundColor": "#0a0a45",
           "image": "./assets/images/splash-icon.png",
-          "imageWidth": 220
+          "imageWidth": 220,
+          "android": {
+            "backgroundColor": "#0a0a45",
+            "image": "./assets/images/splash-icon-android.png",
+            "imageWidth": 288
+          }
         }
       ],
       [

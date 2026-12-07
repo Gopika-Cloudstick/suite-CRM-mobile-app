@@ -173,8 +173,14 @@ const inventorySlice = createSlice({
 		accessoryReplaced(state, action: PayloadAction<{ tempId: string; item?: AccessoryItem }>) {
 			const i = state.accessories.findIndex((x) => x.id === action.payload.tempId);
 			if (i < 0) return;
-			if (action.payload.item) state.accessories[i] = action.payload.item;
+			const { tempId, item } = action.payload;
+			if (item) state.accessories[i] = item;
 			else state.accessories.splice(i, 1);
+			// Garments that already carry the placeholder (added to a garment before the server answered) follow it.
+			state.garments.forEach((g) => {
+				if (!g.acc.some((x) => x.id === tempId)) return;
+				g.acc = item ? g.acc.map((x) => (x.id === tempId ? { ...x, id: item.id } : x)) : g.acc.filter((x) => x.id !== tempId);
+			});
 		},
 		// Changing an accessory changes it on the garments that carry it.
 		updateAccessory(state, action: PayloadAction<{ id: string; name: string; price: number }>) {

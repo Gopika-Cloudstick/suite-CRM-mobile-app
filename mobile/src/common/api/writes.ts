@@ -3,12 +3,12 @@
 // refused is shown to the person and undone.
 import type { SpecialKey } from "@/modules/staff/types/staff.types";
 import type { AppSettings } from "@/modules/settings/types/settings.types";
-import { api, isLocalFile, uploadFile } from "./client";
+import { api, ApiError, isLocalFile, uploadFile } from "./client";
 import { accessoryAlias, mapYear, alterationIds, getRawSettings, mapRolePermissions, findModulePermissionIds, findSpecialPermissionIds, apiBookingId, categoryIds, expenseCatIds, invoiceIds, itemIds, numId, reminderLinks, saleCatIds, voucherIds } from "./mappers";
 import { beginWrite, endWrite, refreshLists, syncAll, type ListKey } from "./sync";
 import { toast } from "@/common/utils/toast";
 import { productHistoryLoaded, setProductActive, setSaleCategoryActive } from "@/modules/sales/store/saleSlice";
-import { setCategoryActive, setAccessoryActive, addAccessory, accessoryReplaced } from "@/modules/inventory/store/inventorySlice";
+import { setCategoryActive, setAccessoryActive, addAccessory, accessoryReplaced, setGarmentAccessories, updateGarment } from "@/modules/inventory/store/inventorySlice";
 import type { AccessoryItem } from "@/modules/inventory/types/inventory.types";
 import { categoryActiveSet } from "@/modules/expenses/store/expenseSlice";
 import { setStaffActive, setRoleActive, setPerm, setSpecial, setAllPerms, rolePermsRestored, addRole, updateRole, deleteRole } from "@/modules/staff/store/staffSlice";
@@ -166,17 +166,43 @@ export const deliverOnServer = (no: string, handover: { kind: "pickup" | "return
 		await api.post(`/booking/${bid(no)}/handover`, { kind: handover.kind, person_name: handover.name, person_phone: handover.phone, is_customer: handover.self, id_verified: handover.idOk, notes: handover.notes });
 	}, `${no} delivered`);
 
-export const returnOnServer = (no: string, gid: string, date: string, damage: { desc: string; missing: string; repair: number; replace: number; missingIds?: string[] } | null, garmentOk: boolean) =>
-	writeThrough(async () => {
-		const g = store.getState().inventory.garments.find((x) => x.id === gid);
-		if (!g) return;
-		await api.post(`/booking/${bid(no)}/scan-return`, {
+/** ["7","7","9"] -> [{ accessory_id: 7, quantity: 2 }, { accessory_id: 9, quantity: 1 }] */
+export function missingAccessoryCounts(ids: string[]): { accessory_id: number; quantity: number }[] {
+	const n = new Map<number, number>();
+	for (const id of ids) n.set(numId(id), (n.get(numId(id)) ?? 0) + 1);
+	return [...n].map(([accessory_id, quantity]) => ({ accessory_id, quantity }));
+}
+export type ReturnPayment = { amount: number; mode: string; bank: string; reference: string };
+/** The outcome of receiving a garment: done, or refused. `due` is set when the server wants the late fee, damage and balance paid first. */
+export type ReturnResult = { ok: true } | { ok: false; error: string; due?: number };
+
+// Receives one garment, and only on the server's say-so. A garment is accepted as returned only against a fully paid invoice, so when
+// money is still owing (a replacement or repair cost, a late fee, the rent balance) the server answers "payment required" with the
+// amount; the caller then keeps the person on the same screen, collects it, and sends the same return again with the payments.
+export async function returnOnServer(no: string, gid: string, date: string, damage: { desc: string; missing: string; repair: number; replace: number; missingIds?: string[]; photos?: string[] } | null, garmentOk: boolean, payments?: ReturnPayment[]): Promise<ReturnResult> {
+	const g = store.getState().inventory.garments.find((x) => x.id === gid);
+	if (!g) return { ok: false, error: "This garment is not on the server yet. Pull down to refresh." };
+	try {
+		const res = await tracked(() => api.post(`/booking/${bid(no)}/scan-return`, {
 			barcode: g.bc,
 			return_date: date,
 			...(damage && (damage.desc || damage.repair || damage.replace) ? { damage: { description: damage.desc, missing_items: damage.missing, repair_cost: damage.repair, replacement_cost: damage.replace, garment_ok: garmentOk } } : {}),
-			...(damage?.missingIds?.length ? { missing_accessory_ids: [...new Set(damage.missingIds.map(numId))] } : {})
-		});
-	});
+			// Same shape the website sends: each missing accessory once, with how many are missing.
+			...(damage?.missingIds?.length ? { missing_accessories: missingAccessoryCounts(damage.missingIds) } : {}),
+			...(payments?.length ? { payments: payments.map((p) => ({ amount: p.amount, mode: p.mode, bank_name: p.bank, reference: p.reference })) } : {})
+		}));
+		const recordId = res?.data?.damage_record_id;
+		if (recordId && damage?.photos?.length) {
+			let failed = 0;
+			for (const uri of damage.photos) await tracked(() => uploadFile(`/damage/${recordId}/photos`, uri, "files")).catch(() => { failed++; });
+			if (failed) toast("Garment returned, but " + failed + " photo(s) could not be uploaded");
+		}
+		return { ok: true };
+	} catch (e) {
+		if (e instanceof ApiError && e.data?.payment_required) return { ok: false, error: e.message, due: Number(e.data.amount_due) || undefined };
+		return { ok: false, error: msg(e) };
+	}
+}
 
 export const alterationStatusOnServer = (no: string, gid: string, index: number, to: "in_progress" | "completed") =>
 	writeThrough(async () => {
@@ -393,8 +419,29 @@ export const garmentUpdateOnServer = (id: string, size: string, p: GarmentPayloa
 	}, undefined);
 
 // Links accessories to a garment (the full list it should have), as the website does from a garment's page.
-export const garmentAccessoriesOnServer = (id: string, accessoryIds: string[], done: string) =>
-	runAndSync(() => api.patch(`/garment/${id}/update`, { accessory_ids: accessoryIds.map(numId).filter((n) => Number.isFinite(n)) }), done);
+// The garment shows them in the same moment as the touch; the server is told afterwards (after any accessory still being created
+// has its real id), and the change is undone with the server's reason only if it refuses. No full refresh follows: the screen
+// already holds the result, and a full read made the app stutter right after the touch.
+export function garmentAccessoriesOnServer(id: string, accessoryIds: string[], done: string): void {
+	const before = store.getState().inventory.garments.find((g) => g.id === id)?.acc ?? [];
+	store.dispatch(setGarmentAccessories({ id, ids: accessoryIds }));
+	beginWrite();
+	void (async () => {
+		try {
+			if (pendingAcc.size) await Promise.allSettled([...pendingAcc]);
+			// Read the ids only now: an accessory created a moment ago has its real id by this point (or was refused).
+			const ids = accessoryIds.map((a) => numId(a));
+			if (ids.some((n) => !Number.isFinite(n))) throw new Error("The new accessory could not be saved, so it was not added to this garment");
+			await api.patch(`/garment/${id}/update`, { accessory_ids: ids });
+			toast(done);
+		} catch (e) {
+			store.dispatch(updateGarment({ id, patch: { acc: before } }));
+			toast(msg(e));
+		} finally {
+			endWrite(false);
+		}
+	})();
+}
 
 export const garmentRetireOnServer = (id: string, reason: string) => runAndSync(() => api.post(`/garment/${id}/retire`, { reason }), "Garment retired");
 export const garmentRemoveOnServer = (id: string, reason: string) => runAndSync(() => api.del(`/garment/${id}/delete?reason=${encodeURIComponent(reason)}`), "Garment removed from stock");

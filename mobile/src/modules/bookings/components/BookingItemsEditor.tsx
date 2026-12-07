@@ -5,7 +5,8 @@ import { AppText } from "@/common/components/ui/AppText";
 import { Button } from "@/common/components/ui/Button";
 import { TextField } from "@/common/components/ui/Fields";
 import { ReasonSheet } from "@/common/components/ui/ReasonSheet";
-import { PickRow, Row, Swatch } from "@/common/components/ui/Rows";
+import { PickRow, Row } from "@/common/components/ui/Rows";
+import { GarmentThumb } from "@/modules/inventory/components/GarmentVisuals";
 import { Sheet } from "@/common/components/ui/Sheet";
 import { useAccessoryStock, useAllBookings, useCfg, useGarments } from "@/common/hooks/useLookups";
 import { useOnOpen } from "@/common/hooks/useOnOpen";
@@ -62,7 +63,7 @@ export function BookingItemsEditor({ booking: b }: Props) {
 					return (
 						<View key={it.gid} style={{ gap: 8 }}>
 							<Row>
-								<Swatch hex={gar.hex} size={36} />
+								<GarmentThumb image={gar.shown} hex={gar.hex} size={44} />
 								<View style={{ flex: 1 }}>
 									<AppText weight="semibold" numberOfLines={1}>{gar.name}</AppText>
 									<AppText size="sm" color="muted" numberOfLines={1}>{gar.bc}{it.acc.length ? " · + " + accText(gar, it.acc) : ""}</AppText>
@@ -110,7 +111,7 @@ export function BookingItemsEditor({ booking: b }: Props) {
 			>
 				<AppText color="muted">The new garment is billed at the higher of the two rents.</AppText>
 				{free.length ? free.map((x) => (
-					<PickRow key={x.id} title={x.name} subtitle={`${x.bc} · ${x.size} · ${x.color}`} on={pick[0] === x.id} leading={<Swatch hex={x.hex} size={36} />} right={<AppText weight="bold">{money(x.rent)}</AppText>} onPress={() => setPick([x.id])} />
+					<PickRow key={x.id} title={x.name} subtitle={`${x.bc} · ${x.size} · ${x.color}`} on={pick[0] === x.id} leading={<GarmentThumb image={x.shown} hex={x.hex} size={44} />} right={<AppText weight="bold">{money(x.rent)}</AppText>} onPress={() => setPick([x.id])} />
 				)) : <AppText color="muted">No other garment is available at this branch for these dates.</AppText>}
 				<TextField label="Reason" req multiline value={reason} onChange={setReason} />
 			</Sheet>
@@ -122,7 +123,7 @@ export function BookingItemsEditor({ booking: b }: Props) {
 				footer={<Button label={pick.length ? `Add ${pick.length} garment${pick.length > 1 ? "s" : ""}` : "Add garments"} block onPress={() => run(dispatch(addBookingItems(b.id, pick, reason)))} />}
 			>
 				{free.length ? free.map((x) => (
-					<PickRow key={x.id} title={x.name} subtitle={`${x.bc} · ${x.size} · ${x.color}`} on={pick.includes(x.id)} leading={<Swatch hex={x.hex} size={36} />} right={<AppText weight="bold">{money(x.rent)}</AppText>} onPress={() => setPick((cur) => (cur.includes(x.id) ? cur.filter((y) => y !== x.id) : [...cur, x.id]))} />
+					<PickRow key={x.id} title={x.name} subtitle={`${x.bc} · ${x.size} · ${x.color}`} on={pick.includes(x.id)} leading={<GarmentThumb image={x.shown} hex={x.hex} size={44} />} right={<AppText weight="bold">{money(x.rent)}</AppText>} onPress={() => setPick((cur) => (cur.includes(x.id) ? cur.filter((y) => y !== x.id) : [...cur, x.id]))} />
 				)) : <AppText color="muted">No garment is available at this branch for these dates.</AppText>}
 				<TextField label="Reason" req multiline value={reason} onChange={setReason} />
 			</Sheet>

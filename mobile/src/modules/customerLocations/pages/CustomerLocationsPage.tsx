@@ -13,6 +13,7 @@ import { ExportAction } from "@/common/components/ui/ExportAction";
 import { Banner } from "@/common/components/ui/Feedback";
 import { FindRow, SearchFilter } from "@/common/components/ui/FindList";
 import { Half, Kpi, KpiGrid } from "@/common/components/ui/Rows";
+import { useScope } from "@/common/hooks/useLookups";
 import { useTheme } from "@/common/theme/ThemeProvider";
 import { radius } from "@/common/theme/tokens";
 import { useAppSelector } from "@/store/hooks";
@@ -38,7 +39,11 @@ export default function CustomerLocationsPage() {
 	const [opts, setOpts] = useState<LocationSheetValue>(noLocationSheet);
 	const [tick, setTick] = useState(0);
 	const q = useDebounced(search);
-	const filters: LocationFilters = useMemo(() => ({ search: q, branch_id: opts.branch_id, from_date: opts.from_date, to_date: opts.to_date }), [q, opts.branch_id, opts.from_date, opts.to_date]);
+	// As on the website, the branch the app is working in applies to this page: a branch user, or a super admin who switched to one
+	// branch, sees that branch only. Only "All branches" leaves the Branch filter in the sheet in charge.
+	const scope = useScope();
+	const branchId = scope.all ? opts.branch_id : scope.branchId;
+	const filters: LocationFilters = useMemo(() => ({ search: q, branch_id: branchId, from_date: opts.from_date, to_date: opts.to_date }), [q, branchId, opts.from_date, opts.to_date]);
 	const filterCount = locationFilterCount(opts, "");
 	const filtered = filterCount > 0 || !!q;
 
@@ -47,9 +52,9 @@ export default function CustomerLocationsPage() {
 	const list = usePagedList<PincodeRow>(JSON.stringify([filters, opts.sort, tick]), (page) => fetchPincodeDistribution(filters, opts.sort, page, PAGE), PAGE);
 	const top = list.rows.slice(0, CHART_ROWS);
 	const max = Math.max(1, ...top.map((r) => r.total_customers));
-	const open = (pincode: string) => router.push({ pathname: "/customer-locations/[pincode]", params: { pincode, branch_id: opts.branch_id, from_date: opts.from_date, to_date: opts.to_date } });
-	const branchName = branches.find((b) => b.id === opts.branch_id)?.name ?? opts.branch_id;
-	const describe = [q && "Pincode starts with " + q, opts.branch_id && "Branch: " + branchName, opts.from_date && "From " + opts.from_date, opts.to_date && "To " + opts.to_date].filter(Boolean).join(", ");
+	const open = (pincode: string) => router.push({ pathname: "/customer-locations/[pincode]", params: { pincode, branch_id: branchId, from_date: opts.from_date, to_date: opts.to_date } });
+	const branchName = branches.find((b) => b.id === branchId)?.name ?? branchId;
+	const describe = [q && "Pincode starts with " + q, branchId && "Branch: " + branchName, opts.from_date && "From " + opts.from_date, opts.to_date && "To " + opts.to_date].filter(Boolean).join(", ");
 	const reload = () => setTick((t) => t + 1);
 
 	const items: Item[] = [...list.rows.map((row): Item => ({ kind: "row", row })), ...(list.hasMore ? [{ kind: "more" } as Item] : [])];
@@ -60,7 +65,7 @@ export default function CustomerLocationsPage() {
 			<Screen
 				title="Customer Locations"
 				onRefresh={reload}
-				right={<ExportAction path={`${LOCATION_PATH}/report`} name="customer-locations" title="Download customer locations" query={exportQuery({ report: opts.report, search: q, branch_id: opts.branch_id, from_date: opts.from_date, to_date: opts.to_date, sort: opts.sort, filters: describe })} />}
+				right={<ExportAction path={`${LOCATION_PATH}/report`} name="customer-locations" title="Download customer locations" query={exportQuery({ report: opts.report, search: q, branch_id: branchId, from_date: opts.from_date, to_date: opts.to_date, sort: opts.sort, filters: describe })} />}
 				list={{
 					data: items,
 					keyOf: (i) => (i.kind === "row" ? i.row.pincode : "more"),
@@ -88,7 +93,7 @@ export default function CustomerLocationsPage() {
 				{summary ? (
 					<>
 						<KpiGrid>
-							<Half><Kpi label="Total customers" value={num(summary.total_customers)} hint={filtered ? `of ${num(summary.overall_total)} overall (filters applied)` : summary.without_pincode > 0 ? `${num(summary.without_pincode)} have no pincode yet` : undefined} /></Half>
+							<Half><Kpi label="Total customers" value={num(summary.total_customers)} hint={(filtered ? `of ${num(summary.overall_total)} overall (filters applied)` : "") + (summary.without_pincode > 0 ? `${filtered ? " · " : ""}${num(Math.max(0, summary.total_customers - summary.without_pincode))} with a pincode, ${num(summary.without_pincode)} without` : "") || undefined} /></Half>
 							<Half><Kpi label="Unique pincodes" value={num(summary.unique_pincodes)} /></Half>
 							<Half><Kpi label="Highest location" value={summary.highest ? summary.highest.pincode : "-"} hint={summary.highest ? people(summary.highest.total_customers) : "No data"} color="success" /></Half>
 							<Half><Kpi label="Lowest location" value={summary.lowest ? summary.lowest.pincode : "-"} hint={summary.lowest ? people(summary.lowest.total_customers) : "No data"} color="warning" /></Half>

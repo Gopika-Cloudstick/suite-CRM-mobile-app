@@ -4,9 +4,12 @@ import { API_URL } from "./config";
 
 export class ApiError extends Error {
 	status: number;
-	constructor(message: string, status = 0) {
+	/** The server's whole JSON answer (e.g. `payment_required` and `amount_due` on a return that still has money owing). */
+	data?: any;
+	constructor(message: string, status = 0, data?: any) {
 		super(message);
 		this.status = status;
+		this.data = data;
 	}
 }
 
@@ -46,7 +49,7 @@ export async function request<T = any>(method: "GET" | "POST" | "PATCH" | "DELET
 		});
 		const json = await res.json().catch(() => ({}));
 		if (res.status === 401 && session && !path.endsWith("/login")) onUnauthorized?.();
-		if (!res.ok || json?.success === false) throw new ApiError(json?.error || json?.message || "The server could not do that (" + res.status + ")", res.status);
+		if (!res.ok || json?.success === false) throw new ApiError(json?.error || json?.message || "The server could not do that (" + res.status + ")", res.status, json);
 		return json as T;
 	} catch (e) {
 		if (e instanceof ApiError) throw e;

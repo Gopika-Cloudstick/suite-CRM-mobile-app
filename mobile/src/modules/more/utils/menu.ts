@@ -31,7 +31,7 @@ export const MENU: MenuGroup[] = [
 	] },
 	{ title: "Insights", items: [
 		{ href: "/reports", icon: "chart", label: "Reports", module: "Report" },
-		{ href: "/customer-locations/index", icon: "pin", label: "Customer Locations", module: "Customer Location" }
+		{ href: "/customer-locations", icon: "pin", label: "Customer Locations", module: "Customer Location" }
 	] },
 	{ title: "Administration", items: [
 		{ href: "/branches", icon: "building", label: "Branches", module: "Branch" },

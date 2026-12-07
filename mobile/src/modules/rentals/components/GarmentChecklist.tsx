@@ -1,10 +1,10 @@
 import type { ReactNode } from "react";
+import { GarmentThumb } from "@/modules/inventory/components/GarmentVisuals";
 import { View } from "react-native";
 
 import { AppText } from "@/common/components/ui/AppText";
 import { Pill } from "@/common/components/ui/Badge";
 import { Progress } from "@/common/components/ui/Feedback";
-import { Swatch } from "@/common/components/ui/Rows";
 import { useGarments } from "@/common/hooks/useLookups";
 import { useTheme } from "@/common/theme/ThemeProvider";
 import { dfmt } from "@/common/utils/format";
@@ -42,7 +42,7 @@ export function GarmentChecklist({ booking: b, track, action }: Props) {
 				const act = action?.(it);
 				return (
 					<View key={it.gid} style={{ flexDirection: "row", gap: 12, alignItems: "center", paddingVertical: 10, borderBottomWidth: n === items.length - 1 ? 0 : 1, borderBottomColor: colors.border }}>
-						<Swatch hex={g.hex} />
+						<GarmentThumb image={g.shown} hex={g.hex} size={56} />
 						<View style={{ flex: 1, gap: 2 }}>
 							<AppText weight="bold">{g.name}</AppText>
 							<AppText size="sm" color="muted">{[g.size ? "Size " + g.size : "", g.color].filter(Boolean).join(" / ") || g.cat}</AppText>

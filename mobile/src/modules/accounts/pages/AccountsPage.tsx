@@ -18,7 +18,7 @@ import { useTheme } from "@/common/theme/ThemeProvider";
 import { Half, Kpi, KpiGrid, Row } from "@/common/components/ui/Rows";
 import { TODAY, PAY_MODES } from "@/common/config/appConfig";
 import { useInScope, useScope } from "@/common/hooks/useLookups";
-import { dfmt, money, plural } from "@/common/utils/format";
+import { dfmt, money, plural, titleCase } from "@/common/utils/format";
 import { toast } from "@/common/utils/toast";
 import { useAppSelector } from "@/store/hooks";
 
@@ -69,10 +69,15 @@ export default function AccountsPage() {
 	const [branch, setBranch] = useState("");
 
 	const inView = branches.filter((b) => inBranch(b.id));
-	const query = { from, to, ...(branch ? { branch_id: branch } : {}) };
+	// The branch worked in: the one picked in the app's branch switcher (or the login's own), else the dropdown below.
+	const activeBranch = scope.all ? branch : scope.branchId;
+	const query = { from, to, ...(activeBranch ? { branch_id: activeBranch } : {}) };
 	const overview = useServer<Overview>("/account/overview", query, tab === "overview");
 	const dayWise = useServer<DayWise>("/account/day-wise", { ...query, limit: "0" }, tab === "day");
 	const ov = overview.data;
+	// The summary lists only the branch chosen (or the one this login is bound to), whatever the server sends back.
+	const onlyBranch = activeBranch;
+	const branchRows = (ov?.branch_wise ?? []).filter((b) => !onlyBranch || String(b.branch_id) === onlyBranch);
 
 	// The quick range that matches the dates chosen, if one does.
 	const changed = from !== monthStart || to !== TODAY || !!branch;
@@ -89,7 +94,7 @@ export default function AccountsPage() {
 	const share = async () => {
 		if (!dw) return;
 		const cell = (v: unknown) => '"' + String(v ?? "").replace(/"/g, '""') + '"';
-		const head = dw.columns.map((c) => cell(c.label)).join(",");
+		const head = dw.columns.map((c) => cell(titleCase(c.label))).join(",");
 		const lines = dw.rows.map((row) => dw.columns.map((c) => cell(row[c.key])).join(","));
 		const total = dw.totals ? dw.columns.map((c, i) => cell(c.key in dw.totals! ? dw.totals![c.key] : i === 0 ? "Total" : "")).join(",") : "";
 		try {
@@ -112,7 +117,7 @@ export default function AccountsPage() {
 	const failed = (msg: string, retry: () => void) => <Banner color="warning" title="Could not load the figures" text={msg} action={<View style={{ marginTop: 8 }}><Button label="Retry" size="sm" variant="ghost" onPress={retry} /></View>} />;
 
 	return (
-		<Screen swipe={swipe} title="Accounts" right={<ExportAction path="/account/day-wise" name={`day-wise-account-${from}-${to}`} title="Download day-wise account" query={exportQuery({ from, to, branch_id: branch })} />}>
+		<Screen swipe={swipe} title="Accounts" right={<ExportAction path="/account/day-wise" name={`day-wise-account-${from}-${to}`} title="Download day-wise account" query={exportQuery({ from, to, branch_id: activeBranch })} />}>
 			<Card collapsible title="Period">
 				<View style={{ gap: 12 }}>
 					<Row>
@@ -142,7 +147,7 @@ export default function AccountsPage() {
 					</Card>
 
 					<Card collapsible title="Branch-wise summary">
-						{ov?.branch_wise?.length ? ov.branch_wise.map((b, i, all) => (
+						{branchRows.length ? branchRows.map((b, i, all) => (
 							<View key={String(b.branch_id)} style={{ paddingVertical: 10, borderBottomWidth: i === all.length - 1 ? 0 : 1, borderBottomColor: "transparent", gap: 2 }}>
 								<Row between><AppText weight="bold">{b.branch_name}</AppText><AppText weight="bold">{money(n(b.billing))}</AppText></Row>
 								<AppText size="sm" color="muted">{plural(n(b.invoices), "invoice")} billed · Advance {money(n(b.advance))}</AppText>
@@ -170,12 +175,12 @@ export default function AccountsPage() {
 							{dw.rows.map((row, i) => (
 								<Card key={i} style={{ marginTop: 0, marginBottom: 12, gap: 2 }}>
 									<AppText weight="bold">{fmtCell(dw.columns[0], row[dw.columns[0].key])}</AppText>
-									{dw.columns.slice(1).map((c) => <Row key={c.key} between><AppText size="sm" color="muted">{c.label}</AppText><AppText size="sm">{fmtCell(c, row[c.key])}</AppText></Row>)}
+									{dw.columns.slice(1).map((c) => <Row key={c.key} between><AppText size="sm" color="muted">{titleCase(c.label)}</AppText><AppText size="sm">{fmtCell(c, row[c.key])}</AppText></Row>)}
 								</Card>
 							))}
 							{dw.totals ? (
 								<Card style={{ marginTop: 0 }} title="Total for the period">
-									<KvList rows={dw.columns.filter((c) => c.key in dw.totals!).map((c, i, all): [string, string, boolean?] => [c.label, fmtCell(c, dw.totals![c.key]), i === all.length - 1 ? true : undefined])} />
+									<KvList rows={dw.columns.filter((c) => c.key in dw.totals!).map((c, i, all): [string, string, boolean?] => [titleCase(c.label), fmtCell(c, dw.totals![c.key]), i === all.length - 1 ? true : undefined])} />
 									<AppText size="xs" color="muted" style={{ marginTop: 6 }}>Billing and outstanding leave out cancelled and replaced invoices.</AppText>
 								</Card>
 							) : null}

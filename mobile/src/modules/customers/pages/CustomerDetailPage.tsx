@@ -14,7 +14,7 @@ import { Kpi, KpiGrid, Half } from "@/common/components/ui/Rows";
 import { KvList } from "@/common/components/ui/Kv";
 import { ConfirmSheet } from "@/common/components/ui/ReasonSheet";
 import { Section } from "@/common/components/ui/Section";
-import { useBookings, useCfg, useCustomer, useScope } from "@/common/hooks/useLookups";
+import { useBookings, useCfg, useCustomer, useScope, useStaffName } from "@/common/hooks/useLookups";
 import { dfmt, money } from "@/common/utils/format";
 import { toast } from "@/common/utils/toast";
 import { useAppDispatch, useAppSelector } from "@/store/hooks";
@@ -36,6 +36,7 @@ export default function CustomerDetailPage() {
 	const c = useCustomer(id);
 	const cfg = useCfg();
 	const scope = useScope();
+	const staffName = useStaffName();
 	const bookings = useBookings();
 	const branches = useAppSelector((s) => s.branches.branches);
 	const sales = useAppSelector((s) => s.sales.sales);
@@ -88,7 +89,7 @@ export default function CustomerDetailPage() {
 					<KvList rows={[
 						["Customer ID", c.code],
 						["Phone", c.phone],
-						...(c.createdBy ? [["Created by", c.createdBy] as [string, string]] : []),
+						...(c.createdBy ? [["Created by", staffName(c.createdBy) || "-"] as [string, string]] : []),
 						...(scope.isBound ? [] : [["Branch", branches.find((b) => b.id === c.branch)?.name ?? "-"] as [string, string]]),
 						["Registered on", dfmt(c.since)],
 						["Email", c.email || "-"],

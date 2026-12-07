@@ -125,8 +125,20 @@ async function fetchProducts(): Promise<any[]> {
 	return [...byId.values()];
 }
 
-export type ListKey = "branches" | "staff" | "garmentCategories" | "accessories" | "saleCategories" | "products" | "expenseCategories" | "expenses" | "discounts";
+export type ListKey = "branches" | "staff" | "garmentCategories" | "accessories" | "saleCategories" | "products" | "expenseCategories" | "expenses" | "discounts" | "customers";
+// The server decides the tab: a sale customer who has booked is listed under rental, and one registered as both is in both lists.
+// So the type follows the list a customer came from, not the "is_sale_customer" flag, which stays set after a booking.
+function joinCustomers(rentalCust: any[], saleCust: any[]) {
+	const rentalIds = new Set(rentalCust.map((c) => String(c.id)));
+	const saleIds = new Set(saleCust.map((c) => String(c.id)));
+	return [...rentalCust.map((c) => ({ ...mapCustomer(c), type: "rental" as const, alsoSale: saleIds.has(String(c.id)) })), ...saleCust.filter((c) => !rentalIds.has(String(c.id))).map((c) => ({ ...mapCustomer(c), type: "sale" as const }))];
+}
 const lists: Record<ListKey, () => Promise<void>> = {
+	// Both customer lists, exactly as a full refresh reads them, so the Customers screen always shows the server's current customers.
+	customers: async () => {
+		const [rental, sale] = await Promise.all([api.list("/customer", { type: "rental" }), api.list("/customer", { type: "sale" })]);
+		store.dispatch(customersLoaded(joinCustomers(rental as any[], sale as any[])));
+	},
 	// The expense rows only (one request, no per-voucher reads): vouchers already on screen keep their details.
 	expenses: async () => {
 		const rows = (await api.list("/expense")) as any[];
@@ -264,11 +276,7 @@ async function doSync(me?: LoginUser) {
 	// A role already read on the Roles screen keeps its switches: the refresh must never move them.
 	roles.forEach((r) => { if (roleWasRead(r.id)) { perms[r.id] = {}; special[r.id] = {} as any; } });
 	s(rolesRestored({ roles, perms, special }));
-	// The server decides the tab: a sale customer who has booked is listed under rental, and one registered as both is in both lists.
-	// So the type follows the list a customer came from, not the "is_sale_customer" flag, which stays set after a booking.
-	const rentalIds = new Set((rentalCust as any[]).map((c) => String(c.id)));
-	const saleIds = new Set((saleCust as any[]).map((c) => String(c.id)));
-	const custList = [...(rentalCust as any[]).map((c) => ({ ...mapCustomer(c), type: "rental" as const, alsoSale: saleIds.has(String(c.id)) })), ...(saleCust as any[]).filter((c) => !rentalIds.has(String(c.id))).map((c) => ({ ...mapCustomer(c), type: "sale" as const }))];
+	const custList = joinCustomers(rentalCust as any[], saleCust as any[]);
 	s(customersLoaded(custList));
 	const mappedGarments = (garments as any[]).map((g) => mapGarment(g, accOf.get(g.id) ?? []));
 	s(inventoryLoaded({ movements: (movementRows as any[]).map(mapMovement), garments: mappedGarments, categories: (categories as any[]).map(mapCategory), accessories: (accessories as any[]).map(mapAccessory) }));

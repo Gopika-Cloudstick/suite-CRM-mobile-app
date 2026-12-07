@@ -4,7 +4,7 @@ import { discountRights } from "@/common/utils/discount";
 import { specialAllowed } from "@/common/utils/permissions";
 import type { SpecialKey } from "@/modules/staff/types/staff.types";
 import { inScope, resolveScope } from "@/common/utils/scope";
-import { isRoleStaff } from "@/modules/staff/utils/staffTypes";
+import { isRoleStaff, isSalesRoleName, isSalesStaff } from "@/modules/staff/utils/staffTypes";
 import { useAppSelector } from "@/store/hooks";
 
 export const useCfg = () => useAppSelector((s) => s.settings);
@@ -39,6 +39,16 @@ export function useBranch() {
 }
 
 export const useUser = () => useAppSelector((s) => s.settings.user);
+
+// Records can carry the staff member as an id ("1") or already as a name. This always gives the name for display:
+// an id is looked up in the staff list, anything else is shown as it is.
+export function useStaffName() {
+	const staff = useAppSelector((s) => s.staff.staff);
+	return useMemo(() => (ref: string | undefined) => {
+		if (!ref) return "";
+		return staff.find((x) => x.id === String(ref))?.name ?? (/^\d+$/.test(ref) ? "" : ref);
+	}, [staff]);
+}
 
 // What the signed-in person's role allows, from the Roles & Permissions screen: can("Invoice") = may view invoices,
 // can("Invoice", "change") = may add or change them. A person whose role is switched off can do nothing.
@@ -131,13 +141,13 @@ export function useBooking(id: string) {
 	return useAllBookings().find((b) => b.id === id);
 }
 
-// Staff to choose from (a sales person, a tailor). They belong to the branch the work is for: pass that branch (a booking's,
+// Staff to choose from (a sales person, a tailor). With no role given this is Sales Staff only: managers are never listed. They belong to the branch the work is for: pass that branch (a booking's,
 // a sale's); without one, the branch(es) being worked in. Nobody sees another branch's staff.
 export function useSalesStaff(role?: string, branchId?: string) {
 	const staff = useAppSelector((s) => s.staff.staff);
 	const inBranch = useInScope();
 	return useMemo(
-		() => staff.filter((s) => s.active && (role ? isRoleStaff(s, role) : isRoleStaff(s, "Sales") || isRoleStaff(s, "Branch manager")) && (branchId ? s.branch === branchId : inBranch(s.branch))),
+		() => staff.filter((s) => s.active && (role && !isSalesRoleName(role) ? isRoleStaff(s, role) : isSalesStaff(s)) && (branchId ? s.branch === branchId : inBranch(s.branch))),
 		[staff, role, branchId, inBranch],
 	);
 }

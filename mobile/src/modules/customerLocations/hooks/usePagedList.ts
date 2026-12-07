@@ -55,19 +55,24 @@ export function usePagedList<T>(key: string, fetchPage: (page: number) => Promis
 	return { rows, total, loading, loadingMore, error: current?.error ?? "", hasMore, more, retry: () => setAttempt((n) => n + 1) };
 }
 
-/** A single value loaded from the server for `key`, with the same drop-stale-answers rule. */
+/**
+ * A single value loaded from the server for `key`, with the same drop-stale-answers rule. While the same filters reload (pull to
+ * refresh, Retry) the last answer stays; once the filters themselves change, an answer for the old ones is never shown, so a count can
+ * not keep showing the figure of another branch.
+ */
 export function useLoaded<T>(key: string, load: () => Promise<T>, attempt = 0) {
-	const [res, setRes] = useState<{ id: string; data: T | null; error: string } | null>(null);
+	const [res, setRes] = useState<{ key: string; id: string; data: T | null; error: string } | null>(null);
 	const id = `${key}#${attempt}`;
 	useEffect(() => {
 		let live = true;
 		load()
-			.then((data) => { if (live) setRes({ id, data, error: "" }); })
-			.catch((e) => { if (live) setRes({ id, data: null, error: why(e, "Could not load") }); });
+			.then((data) => { if (live) setRes({ key, id, data, error: "" }); })
+			.catch((e) => { if (live) setRes({ key, id, data: null, error: why(e, "Could not load") }); });
 		return () => { live = false; };
 		// `key` already holds every input of load.
 		// eslint-disable-next-line react-hooks/exhaustive-deps
 	}, [id]);
 	const current = res && res.id === id ? res : null;
-	return { data: (current ?? res)?.data ?? null, error: current?.error ?? "", loading: !current };
+	const shown = current ?? (res && res.key === key ? res : null);
+	return { data: shown?.data ?? null, error: current?.error ?? "", loading: !current };
 }

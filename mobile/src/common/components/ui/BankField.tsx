@@ -22,7 +22,7 @@ interface Props {
 }
 
 // The bank picker used wherever a card, UPI or transfer payment names its bank. Besides choosing a bank it lets the person
-// add a new one, and remove (Cancel) one that was added before. The list is kept with the settings, so it survives a restart.
+// add a new one, and remove (X icon) one that was added before. The list is kept with the settings, so it survives a restart.
 export function BankField({ value, onChange, label = "Bank", req, error }: Props) {
 	const { colors } = useTheme();
 	const dispatch = useAppDispatch();
@@ -82,7 +82,15 @@ export function BankField({ value, onChange, label = "Bank", req, error }: Props
 								<AppText weight={on ? "bold" : "regular"} style={{ flex: 1 }}>{b}</AppText>
 								{on ? <Icon name="check" size={16} color={colors.primary} /> : null}
 							</Pressable>
-							<Button label="Cancel" variant="danger" size="sm" accessibilityLabel={"Remove " + b} onPress={() => setRemoving(b)} />
+							<Pressable
+								accessibilityRole="button"
+								accessibilityLabel={"Remove " + b}
+								hitSlop={8}
+								onPress={() => setRemoving(b)}
+								style={{ width: 40, height: 40, alignItems: "center", justifyContent: "center", borderRadius: radius.md, borderWidth: 1, borderColor: colors.border }}
+							>
+								<Icon name="x" size={18} color={colors.danger} />
+							</Pressable>
 						</View>
 					);
 				})}

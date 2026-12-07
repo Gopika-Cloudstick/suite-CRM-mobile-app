@@ -7,7 +7,8 @@ import { Banner } from "@/common/components/ui/Feedback";
 import { Card } from "@/common/components/ui/Card";
 import { DateField, SelectField } from "@/common/components/ui/Fields";
 import { Icon } from "@/common/components/ui/Icon";
-import { PickRow, Row, Stack, Swatch } from "@/common/components/ui/Rows";
+import { PickRow, Row, Stack } from "@/common/components/ui/Rows";
+import { GarmentThumb } from "@/modules/inventory/components/GarmentVisuals";
 import { SearchBox } from "@/common/components/ui/SearchBox";
 import { TODAY } from "@/common/config/appConfig";
 import { useAccessoryStock, useAllBookings, useCfg, useGarments, useSalesStaff, useScope } from "@/common/hooks/useLookups";
@@ -17,7 +18,7 @@ import { money } from "@/common/utils/format";
 import { toast } from "@/common/utils/toast";
 import { useAppSelector } from "@/store/hooks";
 import type { BookingDraft } from "../../types/booking.types";
-import { canBook } from "../../utils/bookingMath";
+import { canBook, rentable } from "../../utils/bookingMath";
 import { AccessoryStepper } from "../AccessoryStepper";
 import { garmentAccessoriesOnServer } from "@/common/api/writes";
 import { AccessorySheet } from "@/modules/inventory/components/InventorySheets";
@@ -70,11 +71,17 @@ export function GarmentsStep({ draft, set }: Props) {
 	const matches = garments.filter((x) => x.branch === draft.branch && free(x) && !draft.items.some((i) => i.gid === x.id) && words.every((w) => hay(x).includes(w)));
 	const searching = words.length > 0;
 	const avail = searching ? matches : matches.slice(0, LIMIT);
+	// Like the website, a product that is booked for these dates still turns up when searched for, marked as not available, so the
+	// person sees it exists and why it can't be added (instead of "No garments match"). It is listed after the available ones.
+	const why = (x: (typeof garments)[number]) => (rentable(x) ? "This product is not available for these dates" : "This product is not available: " + (x.status === "inspection" ? "under inspection after its return" : x.status));
+	const blocked = searching ? garments.filter((x) => x.active && x.branch === draft.branch && !free(x) && !draft.items.some((i) => i.gid === x.id) && words.every((w) => hay(x).includes(w))) : [];
 	const add = (gid: string) => { set("items", [...draft.items, { gid, acc: [], alt: { on: false, loc: "", req: "", desc: "", tailor: "", due: "" } }]); setQ(""); };
 	const onScanned = (code: string) => {
 		setScan(false);
-		const hit = garments.find((x) => x.bc === code.toUpperCase() && x.branch === draft.branch && free(x));
-		if (!hit) return toast("No garment with that barcode is available in this branch for these dates");
+		const any = garments.find((x) => x.bc === code.toUpperCase() && x.branch === draft.branch && x.active);
+		if (any && !free(any)) return toast(any.name + " (" + any.bc + ") is not available for these dates");
+		const hit = any;
+		if (!hit) return toast("No garment with that barcode is available in this branch");
 		if (draft.items.some((i) => i.gid === hit.id)) return toast("Already added");
 		add(hit.id);
 		toast(hit.name + " added");
@@ -93,10 +100,13 @@ export function GarmentsStep({ draft, set }: Props) {
 						<Button icon="scan" variant="ghost" square accessibilityLabel="Scan barcode" onPress={() => setScan(true)} />
 					</Row>
 					<Stack gap={8}>
-						{avail.length ? avail.map((x) => (
-							<PickRow key={x.id} title={x.name} subtitle={`${x.bc} · ${x.size} · ${x.color}`} leading={<Swatch hex={x.hex} size={36} />} right={<AppText weight="bold">{money(x.rent)}</AppText>} onPress={() => add(x.id)} />
+						{avail.length || blocked.length ? avail.map((x) => (
+							<PickRow key={x.id} title={x.name} subtitle={`${x.bc} · ${x.size} · ${x.color}`} leading={<GarmentThumb image={x.shown} hex={x.hex} size={44} />} right={<AppText weight="bold">{money(x.rent)}</AppText>} onPress={() => add(x.id)} />
 						)) : <AppText size="sm" color="muted">{searching ? "No garments match your search." : "No garments are available in this branch for these dates."}</AppText>}
-						{!searching && matches.length > LIMIT ? <AppText size="sm" color="muted">Showing {LIMIT} of {matches.length} garments. Search by name or barcode to find others.</AppText> : null}
+						{blocked.map((x) => (
+								<PickRow key={x.id} title={x.name} subtitle={`${x.bc} · ${x.size} · ${x.color}`} warn={why(x)} leading={<GarmentThumb image={x.shown} hex={x.hex} size={44} />} right={<AppText weight="bold">{money(x.rent)}</AppText>} onPress={() => toast(why(x))} />
+							))}
+							{!searching && matches.length > LIMIT ? <AppText size="sm" color="muted">Showing {LIMIT} of {matches.length} garments. Search by name or barcode to find others.</AppText> : null}
 					</Stack>
 				</Stack>
 			</Card>
@@ -111,6 +121,7 @@ export function GarmentsStep({ draft, set }: Props) {
 					return (
 						<View key={it.gid} style={{ paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: colors.border }}>
 							<Row>
+								<GarmentThumb image={gm.shown} hex={gm.hex} size={56} />
 								<View style={{ flex: 1 }}>
 									<AppText weight="bold">{gm.name}</AppText>
 									<AppText size="sm" color="muted">{gm.bc} · {gm.size} · {money(gm.rent)}</AppText>

@@ -18,7 +18,8 @@ import { DateField, SelectField, TextField } from "@/common/components/ui/Fields
 import { Icon } from "@/common/components/ui/Icon";
 import { KvList } from "@/common/components/ui/Kv";
 import { ID_RULES, PAY_MODES } from "@/common/config/appConfig";
-import { Row, Swatch, PickRow } from "@/common/components/ui/Rows";
+import { Row, PickRow } from "@/common/components/ui/Rows";
+import { GarmentThumb } from "@/modules/inventory/components/GarmentVisuals";
 import { Segmented } from "@/common/components/ui/Chips";
 import { SwipePanel } from "@/common/components/ui/SwipePanel";
 import { Sheet } from "@/common/components/ui/Sheet";
@@ -28,6 +29,7 @@ import { spacing } from "@/common/theme/tokens";
 import { dfmt, dshort, money, tfmt, titleCase } from "@/common/utils/format";
 import { toast } from "@/common/utils/toast";
 import { useAppDispatch, useAppSelector } from "@/store/hooks";
+import { sendInvoiceOnWhatsApp } from "@/modules/invoices/utils/whatsappInvoice";
 import { InvoiceViewer } from "../components/InvoiceViewer";
 import { NextStepNote } from "../components/NextStepNote";
 import { BookingItemsEditor } from "../components/BookingItemsEditor";
@@ -58,6 +60,7 @@ export default function BookingDetailPage() {
 	const staff = useSalesStaff(undefined, b?.branch);
 	const [tab, setTab] = useState("garments");
 	const [sheet, setSheet] = useState<Sheets>("");
+	const [waBusy, setWaBusy] = useState(false);
 	const [edit, setEdit] = useState({ pickup: "", ptime: "", ret: "", staff: "", notes: "", deposit: "", reason: "", name: "", phone: "", email: "", address: "", city: "", pincode: "", idType: "", idNo: "" });
 	const [editCust, setEditCust] = useState(false);
 	const [tailorFor, setTailorFor] = useState("");
@@ -75,6 +78,17 @@ export default function BookingDetailPage() {
 
 	if (!b) return <Screen title="Booking"><AppText color="muted">Booking not found.</AppText></Screen>;
 	const c = customers.find((x) => x.id === b.cust)!;
+	const sendWa = async () => {
+		if (waBusy || !c) return;
+		setWaBusy(true);
+		try {
+			await sendInvoiceOnWhatsApp(b, c);
+		} catch (e) {
+			toast(e instanceof Error && e.message ? e.message : "Could not send the invoice");
+		} finally {
+			setWaBusy(false);
+		}
+	};
 	const st = stepsOf(b, garments);
 	const inv = st.inv;
 	const tot = invTotal(b);
@@ -129,6 +143,7 @@ export default function BookingDetailPage() {
 	);
 	const empty = (t: string) => <AppText key="n" color="muted">{t}</AppText>;
 	const alts = altEntries(b);
+	const noAltItems = editItems && can("Alteration", "change") ? live.filter((it) => !it.deliveredAt && !alts.some((x) => x.it.gid === it.gid)) : [];
 	const recorded = (k: "pickup" | "return") => b.handovers.some((h) => h.kind === k);
 	const movedAt = (k: "pickup" | "return") => live.map((i) => (k === "pickup" ? i.deliveredAt : i.returnedAt)).filter(Boolean) as string[];
 	const moves = [
@@ -151,7 +166,7 @@ export default function BookingDetailPage() {
 			const accSum = it.acc.reduce((t, a) => t + (g.acc.find((x) => x.id === a)?.price ?? 0), 0);
 			return (
 				<View key={it.gid} style={{ flexDirection: "row", gap: 12, paddingVertical: 12, borderBottomWidth: i === b.items.length - 1 ? 0 : 1, borderBottomColor: colors.border, opacity: removed ? 0.5 : 1 }}>
-					<Swatch hex={g.hex} />
+					<GarmentThumb image={g.shown} hex={g.hex} size={56} />
 					<Pressable style={{ flex: 1, gap: 2 }} onPress={() => router.push({ pathname: "/garment/[id]", params: { id: g.id } })}>
 						<AppText weight="bold" numberOfLines={2}>{g.name}</AppText>
 						<AppText size="sm" color="muted">{[g.cat, g.size ? "Size " + g.size : "", g.color].filter(Boolean).join(" · ")}</AppText>
@@ -168,8 +183,7 @@ export default function BookingDetailPage() {
 				</View>
 			);
 		}),
-		alterations: alts.length
-			? alts.map(({ it, alt, i: n }, i) => row(it.gid + n, i === alts.length - 1, (
+		alterations: [...alts.map(({ it, alt, i: n }, i) => row(it.gid + n, i === alts.length - 1, (
 				<>
 					<Row between><AppText weight="bold" numberOfLines={1} style={{ flex: 1 }}>{gOf(it.gid).name}</AppText><Badge status={alt.status} /></Row>
 					<AppText size="sm" color="muted">{alt.loc}{alt.req ? " · " + alt.req : ""}</AppText>
@@ -185,8 +199,16 @@ export default function BookingDetailPage() {
 					{/* Under the last alteration of every product, so each product has its own button. */}
 					{alts[i + 1]?.it.gid !== it.gid && editItems && !it.deliveredAt && can("Alteration", "change") ? <Button label="Add alteration" icon="plus" variant="ghost" size="sm" onPress={() => setAddAltFor(it.gid)} /> : null}
 				</>
-			)))
-			: [empty("No alterations on this booking.")],
+			))),
+			// Every eligible product with no alteration yet gets its own Add button, so a booking with none can still get its first one.
+			...noAltItems.map((it, k) => row("add" + it.gid, k === noAltItems.length - 1, (
+				<>
+					<AppText weight="bold" numberOfLines={1}>{gOf(it.gid).name}</AppText>
+					<AppText size="sm" color="muted">No alteration on this product.</AppText>
+					<Button label="Add alteration" icon="plus" variant="ghost" size="sm" onPress={() => setAddAltFor(it.gid)} />
+				</>
+			))),
+			...(alts.length || noAltItems.length ? [] : [empty("No alterations on this booking.")])],
 		// (each product has its own "Add alteration" button under its last alteration, above)
 		handover: moves.length
 			? moves.map((h, i) => row(i, i === moves.length - 1, (
@@ -313,7 +335,7 @@ export default function BookingDetailPage() {
 								) : null}
 								<View style={{ flexDirection: "row", gap: 8, marginTop: spacing.s4 }}>
 									<Button label="View invoice" icon="receipt" variant="ghost" size="sm" flex={1} onPress={() => setSheet("invoice")} />
-									<Button label="Send on WhatsApp" icon="chat" variant="ghost" size="sm" flex={1} onPress={() => toast("Invoice sent on WhatsApp")} />
+									<Button label="Send on WhatsApp" icon="chat" variant="ghost" size="sm" flex={1} disabled={waBusy} onPress={sendWa} />
 								</View>
 							</>
 						) : (

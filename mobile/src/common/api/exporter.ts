@@ -5,6 +5,7 @@ import { Platform } from "react-native";
 import { API_URL } from "./config";
 import { ApiError, getApiSession } from "./client";
 import { invoiceIds } from "./mappers";
+import { base64ToBytes, bytesToBase64, wrapXlsxText } from "@/common/utils/xlsxWrap";
 
 export type ExportFormat = "xlsx" | "pdf";
 export type ExportQuery = Record<string, string | number | boolean | undefined | null>;
@@ -69,7 +70,21 @@ export async function fetchExport(path: string, query: ExportQuery, format: Expo
 		try { reason = JSON.parse(text)?.error ?? ""; } catch { /* not JSON */ }
 		throw new ApiError(reason || "The download failed (" + res.status + ")", res.status || 500);
 	}
+	if (format === "xlsx") await wrapExcelText(res.uri);
 	return res.uri;
+}
+
+// Turns text wrapping on in every cell of a downloaded Excel file, so text stays inside its cell instead of running over the next
+// columns (which cuts it off when the sheet is made into a PDF). If the file cannot be changed it is kept as the server made it.
+async function wrapExcelText(uri: string): Promise<void> {
+	try {
+		const b64 = await FileSystem.readAsStringAsync(uri, { encoding: FileSystem.EncodingType.Base64 });
+		const bytes = base64ToBytes(b64);
+		const wrapped = wrapXlsxText(bytes);
+		if (wrapped !== bytes) await FileSystem.writeAsStringAsync(uri, bytesToBase64(wrapped), { encoding: FileSystem.EncodingType.Base64 });
+	} catch {
+		/* leave the file as downloaded */
+	}
 }
 
 // Hands a finished file on the phone to the person: Android "save" writes it into a chosen folder, everything else opens the share sheet.

@@ -50,6 +50,8 @@ export interface Garment {
 	active: boolean;
 	/** A photo of the garment (a local file address). */
 	image?: string;
+	/** What to show for the garment: its own photo, else the category picture the website uses (sherwani, suit, coat, gown). */
+	shown?: string;
 	/** The branch the garment belongs to while it is on loan at another branch (a temporary transfer). */
 	home?: string;
 	/** Why the garment was retired, written when it was. */

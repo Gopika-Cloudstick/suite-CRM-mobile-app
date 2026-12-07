@@ -14,6 +14,7 @@ type Reveal = (input: NonNullable<ReturnType<typeof TextInput.State.currentlyFoc
 
 const MARGIN = 16;
 const scrollers = new Set<Reveal>();
+let want = 0; // extra height under the focused field that should be visible too (a dropdown list)
 let keyboardTop = Number.POSITIVE_INFINITY; // window y of the top edge of the keyboard; infinite while it is closed
 let timer: ReturnType<typeof setTimeout> | null = null;
 let listening = false;
@@ -35,11 +36,17 @@ function listen() {
 	// Wait for the view to finish shrinking (it follows the keyboard's own animation) before measuring.
 	Keyboard.addListener("keyboardDidShow", (e) => { keyboardTop = e.endCoordinates.screenY; schedule(120); });
 	Keyboard.addListener("keyboardDidChangeFrame", (e) => { if (e.endCoordinates.height > 0) { keyboardTop = e.endCoordinates.screenY; schedule(120); } });
-	Keyboard.addListener("keyboardDidHide", () => { keyboardTop = Number.POSITIVE_INFINITY; });
+	Keyboard.addListener("keyboardDidHide", () => { keyboardTop = Number.POSITIVE_INFINITY; want = 0; });
 }
 
 // Call from a field's onFocus: moving between fields while the keyboard stays open fires no keyboard event.
 export function revealFocusedInput() {
+	revealFocusedInputWithList(0);
+}
+
+// Same, for a field with a dropdown list under it: `below` px under the field are kept in view too.
+export function revealFocusedInputWithList(below: number) {
+	want = below;
 	listen();
 	if (Number.isFinite(keyboardTop)) schedule(60);
 }
@@ -63,7 +70,9 @@ export function useKeyboardReveal(box: RefObject<ViewRef | null>, scrollBy: (dy:
 						node.measureInWindow((_x, top, _w, height) => {
 							input.measureInWindow((_ix, inputTop, _iw, inputHeight) => {
 								const bottom = Math.min(keyboardTop, top + height);
-								if (inputTop + inputHeight + MARGIN > bottom) by.current(inputTop + inputHeight + MARGIN - bottom);
+								const need = inputTop + inputHeight + MARGIN + want - bottom;
+								// Never scroll the field itself off the top just to fit the list.
+								if (need > 0) by.current(Math.min(need, Math.max(inputTop - top - MARGIN, inputTop + inputHeight + MARGIN - bottom)));
 								else if (inputTop < top + MARGIN) by.current(inputTop - top - MARGIN);
 								done(true);
 							});

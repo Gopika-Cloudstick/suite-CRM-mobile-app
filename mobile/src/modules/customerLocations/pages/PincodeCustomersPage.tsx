@@ -11,6 +11,7 @@ import { Empty } from "@/common/components/ui/Empty";
 import { ExportAction } from "@/common/components/ui/ExportAction";
 import { Banner } from "@/common/components/ui/Feedback";
 import { FindRow, SearchFilter } from "@/common/components/ui/FindList";
+import { useScope } from "@/common/hooks/useLookups";
 import { dfmt } from "@/common/utils/format";
 import { useAppSelector } from "@/store/hooks";
 import { LocationFilterSheet, locationFilterCount, noLocationSheet, type LocationSheetValue } from "../components/LocationFilterSheet";
@@ -31,13 +32,16 @@ export default function PincodeCustomersPage() {
 	const [sheet, setSheet] = useState(false);
 	const [opts, setOpts] = useState<LocationSheetValue>({ ...noLocationSheet, branch_id: p.branch_id ?? "", from_date: p.from_date ?? "", to_date: p.to_date ?? "" });
 	const q = useDebounced(search.trim());
-	const filters = useMemo(() => ({ search: q, branch_id: opts.branch_id, from_date: opts.from_date, to_date: opts.to_date }), [q, opts.branch_id, opts.from_date, opts.to_date]);
+	// The branch the app is working in (a branch user, or a super admin who switched to one) always applies, as on the website.
+	const scope = useScope();
+	const branchId = scope.all ? opts.branch_id : scope.branchId;
+	const filters = useMemo(() => ({ search: q, branch_id: branchId, from_date: opts.from_date, to_date: opts.to_date }), [q, branchId, opts.from_date, opts.to_date]);
 	const filterCount = locationFilterCount(opts, "");
 	const [tick, setTick] = useState(0);
 
 	const list = usePagedList<LocationCustomer>(JSON.stringify([pincode, filters, tick]), (page) => fetchPincodeCustomers(pincode, filters, page, PAGE), PAGE);
-	const branchName = branches.find((b) => b.id === opts.branch_id)?.name ?? opts.branch_id;
-	const describe = [opts.branch_id && "Branch: " + branchName, opts.from_date && "From " + opts.from_date, opts.to_date && "To " + opts.to_date, q && "Search: " + q].filter(Boolean).join(", ");
+	const branchName = branches.find((b) => b.id === branchId)?.name ?? branchId;
+	const describe = [branchId && "Branch: " + branchName, opts.from_date && "From " + opts.from_date, opts.to_date && "To " + opts.to_date, q && "Search: " + q].filter(Boolean).join(", ");
 	const items: Item[] = [...list.rows.map((row): Item => ({ kind: "row", row })), ...(list.hasMore ? [{ kind: "more" } as Item] : [])];
 	const firstLoad = list.loading && !list.rows.length;
 
@@ -46,7 +50,7 @@ export default function PincodeCustomersPage() {
 			<Screen
 				title={`Pincode ${pincode}`}
 				onRefresh={() => setTick((t) => t + 1)}
-				right={<ExportAction path={`${LOCATION_PATH}/${encodeURIComponent(pincode)}/customers`} name={`customers-${pincode}`} title={`Download customers in ${pincode}`} query={exportQuery({ search: q, branch_id: opts.branch_id, from_date: opts.from_date, to_date: opts.to_date, filters: describe })} />}
+				right={<ExportAction path={`${LOCATION_PATH}/${encodeURIComponent(pincode)}/customers`} name={`customers-${pincode}`} title={`Download customers in ${pincode}`} query={exportQuery({ search: q, branch_id: branchId, from_date: opts.from_date, to_date: opts.to_date, filters: describe })} />}
 				list={{
 					data: items,
 					keyOf: (i) => (i.kind === "row" ? String(i.row.id) : "more"),

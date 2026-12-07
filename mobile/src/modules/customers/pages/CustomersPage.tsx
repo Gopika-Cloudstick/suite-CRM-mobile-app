@@ -1,23 +1,22 @@
-import { useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { customerRemoveOnServer } from "@/common/api/writes";
 import { View } from "react-native";
-import { router } from "expo-router";
+import { router, useFocusEffect } from "expo-router";
 
 import { Screen } from "@/common/components/layout/Screen";
 import { AppText } from "@/common/components/ui/AppText";
 import { Empty } from "@/common/components/ui/Empty";
+import { api } from "@/common/api/client";
+import { refreshLists } from "@/common/api/sync";
 import { exportQuery } from "@/common/api/exporter";
 import { ExportAction } from "@/common/components/ui/ExportAction";
 import { HeaderAction } from "@/common/components/ui/HeaderAction";
 import { Icon } from "@/common/components/ui/Icon";
 import { ConfirmSheet } from "@/common/components/ui/ReasonSheet";
-import { StatTiles } from "@/common/components/ui/Pipeline";
-import { PickRow, ListItem } from "@/common/components/ui/Rows";
+import { Half, Kpi, KpiGrid, PickRow, ListItem } from "@/common/components/ui/Rows";
 import { Sheet } from "@/common/components/ui/Sheet";
-import { useBookings, useScopedCustomers } from "@/common/hooks/useLookups";
+import { useBookings, useScope, useScopedCustomers } from "@/common/hooks/useLookups";
 import { useTheme } from "@/common/theme/ThemeProvider";
-import { TODAY } from "@/common/config/appConfig";
-import { saleTotal } from "@/modules/sales/utils/saleMath";
 import { money } from "@/common/utils/format";
 import { toast } from "@/common/utils/toast";
 import { useAppDispatch, useAppSelector } from "@/store/hooks";
@@ -29,6 +28,9 @@ import { useCustomerFilters, useCustomerKind, useCustomersQuery, useCustomersTop
 
 // One of the two Customers pages. The Rental / Sale switch and search are pinned above the pager (CustomersTop),
 // so each page is only its own stats and list, and swiping between them is the pager's own swipe.
+/** What the server reports for one Customers tab (the website's "Customer status" figures). */
+interface CustomerStats { total: number; new_this_month: number; sales_amount?: number; active_rentals?: number; repeat_customers?: number; with_pending: number; pending_amount?: number }
+
 function CustomersKindPage({ kind }: { kind: "rental" | "sale" }) {
 	const { colors } = useTheme();
 	const dispatch = useAppDispatch();
@@ -42,6 +44,28 @@ function CustomersKindPage({ kind }: { kind: "rental" | "sale" }) {
 	const [picked, setPicked] = useState<Customer | null>(null);
 	const [confirm, setConfirm] = useState(false);
 	const sale = kind === "sale";
+	const scope = useScope();
+	// The list is the server's current list each time this screen opens, not whatever was cached at sign-in.
+	useFocusEffect(useCallback(() => { void refreshLists(["customers"]); }, []));
+
+	// The figures above the list are the server's own (the same call the website makes), never counted from the phone's copy of the list,
+	// so "Total customers" is the same number on both. The branch and dates are the filters in force; it is read again when the list changes.
+	const branchSel = scope.all ? filters.branch : scope.branchId;
+	const statsKey = JSON.stringify([kind, branchSel, filters.from, filters.to, customers.length]);
+	const scopeKey = JSON.stringify([kind, branchSel, filters.from, filters.to]);
+	const [stats, setStats] = useState<{ scope: string; v: CustomerStats } | null>(null);
+	useEffect(() => {
+		let alive = true;
+		api.get("/customer/stats", { type: kind, branch_id: branchSel, from_date: filters.from, to_date: filters.to }).then((r) => {
+			const d = r?.message ?? r?.data ?? r;
+			if (alive && d && typeof d === "object") setStats({ scope: scopeKey, v: d });
+		}).catch(() => undefined);
+		return () => { alive = false; };
+		// eslint-disable-next-line react-hooks/exhaustive-deps
+	}, [statsKey]);
+	// Another tab or filter never shows the previous one's figures; a refresh after an add or delete keeps the last ones until the new arrive.
+	const st = stats?.scope === scopeKey ? stats.v : undefined;
+	const num = (n: number | undefined) => (n === undefined || n === null ? "-" : Number(n).toLocaleString("en-IN"));
 
 	const ofKind = useMemo(() => customers.filter((c) => c.type === kind || (kind === "sale" && !!c.alsoSale)), [customers, kind]);
 	const rows = useMemo(() => {
@@ -54,15 +78,6 @@ function CustomersKindPage({ kind }: { kind: "rental" | "sale" }) {
 	}, [ofKind, bookings, q, filters, sale]);
 
 	const pendingOf = (c: Customer) => custStats(c, bookings).pending;
-	const dueRows = sale ? [] : ofKind.filter((c) => pendingOf(c) > 0);
-	const dueTotal = dueRows.reduce((t, c) => t + pendingOf(c), 0);
-	// Sale customers: who joined this month, and what their completed sales add up to.
-	const newThisMonth = sale ? ofKind.filter((c) => c.since.slice(0, 7) === TODAY.slice(0, 7)).length : 0;
-	const salesTotal = useMemo(() => {
-		if (!sale) return 0;
-		const names = new Set(ofKind.map((c) => c.name));
-		return sales.filter((x) => x.status === "completed" && names.has(x.cust)).reduce((t, x) => t + saleTotal(x), 0);
-	}, [sale, ofKind, sales]);
 	const del = () => {
 		if (!picked) return;
 		const used = bookings.some((b) => b.cust === picked.id) || sales.some((s) => s.cust === picked.name);
@@ -99,7 +114,21 @@ function CustomersKindPage({ kind }: { kind: "rental" | "sale" }) {
 			>
 				<View style={{ height: Math.max(0, topH - 16) }} />
 				<View style={{ marginBottom: 16 }}>
-					<StatTiles items={sale ? [{ label: "Customers", value: ofKind.length, icon: "users", color: "primary" }, { label: "New this month", value: newThisMonth, icon: "plus", color: "primary" }, { label: "Total sales", value: money(salesTotal), icon: "wallet", badge: "₹", color: "primary" }] : [{ label: "Customers", value: ofKind.length, icon: "users", color: "primary" }, { label: "With dues", value: dueRows.length, icon: "alert", color: "primary" }, { label: "Pending", value: money(dueTotal), icon: "wallet", badge: "₹", color: "primary" }]} />
+					{sale ? (
+						<KpiGrid>
+							<Half><Kpi label="Sale customers" value={num(st?.total)} /></Half>
+							<Half><Kpi label="New this month" value={num(st?.new_this_month)} color="success" /></Half>
+							<Half><Kpi label="Total sales amount" value={st ? money(st.sales_amount ?? 0) : "-"} /></Half>
+						</KpiGrid>
+					) : (
+						<KpiGrid>
+							<Half><Kpi label="Total customers" value={num(st?.total)} /></Half>
+							<Half><Kpi label="New this month" value={num(st?.new_this_month)} color="success" /></Half>
+							<Half><Kpi label="Active rentals" value={num(st?.active_rentals)} /></Half>
+							<Half><Kpi label="Repeat customers" value={num(st?.repeat_customers)} /></Half>
+							<Half><Kpi label="Pending payments" value={num(st?.with_pending)} hint={st ? money(st.pending_amount ?? 0) + " to collect" : undefined} color={st && st.with_pending > 0 ? "warning" : undefined} /></Half>
+						</KpiGrid>
+					)}
 				</View>
 			</Screen>
 
