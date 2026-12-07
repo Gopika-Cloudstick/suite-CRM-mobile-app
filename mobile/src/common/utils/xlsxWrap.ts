@@ -23,16 +23,28 @@ export function wrapStylesXml(xml: string): string {
 	);
 }
 
-/** The bytes of an .xlsx with text wrapping on; the same bytes back if it has no cell formats to change. */
+/** A sheet with fixed row heights removed, so every row grows to show its wrapped text (a fixed height would cut it off). */
+export function autoHeightSheetXml(xml: string): string {
+	return xml.replace(/<row\b[^>]*>/g, (tag) => tag.replace(/\s(?:ht|customHeight)="[^"]*"/g, ""));
+}
+
+/** The bytes of an .xlsx with text wrapping on; the same bytes back if nothing had to change. */
 export function wrapXlsxText(bytes: Uint8Array): Uint8Array {
 	const files = unzipSync(bytes);
+	let changed = false;
 	const styles = files["xl/styles.xml"];
-	if (!styles) return bytes;
-	const before = strFromU8(styles);
-	const after = wrapStylesXml(before);
-	if (after === before) return bytes;
-	files["xl/styles.xml"] = strToU8(after);
-	return zipSync(files);
+	if (styles) {
+		const before = strFromU8(styles);
+		const after = wrapStylesXml(before);
+		if (after !== before) { files["xl/styles.xml"] = strToU8(after); changed = true; }
+	}
+	for (const name of Object.keys(files)) {
+		if (!/^xl\/worksheets\/[^/]+\.xml$/.test(name)) continue;
+		const before = strFromU8(files[name]);
+		const after = autoHeightSheetXml(before);
+		if (after !== before) { files[name] = strToU8(after); changed = true; }
+	}
+	return changed ? zipSync(files) : bytes;
 }
 
 const B64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";

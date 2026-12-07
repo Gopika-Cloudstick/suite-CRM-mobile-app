@@ -12,8 +12,10 @@ async function load(): Promise<ThemePref | null> {
 	try {
 		const f = file();
 		if (!f.exists) return null;
-		const v = (JSON.parse(await f.text()) as { theme?: string } | null)?.theme;
-		return v === "dark" || v === "light" ? v : null;
+		// Read the word itself rather than parsing JSON: a write that is shorter than the old file ("dark" is shorter than "light") can
+		// leave the old file's last characters behind, which made the whole file unparsable and the theme fall back to light.
+		const m = /"theme"\s*:\s*"(dark|light)"/.exec(await f.text());
+		return m ? (m[1] as ThemePref) : null;
 	} catch {
 		return null; // unreadable: keep the default (light)
 	}
@@ -22,7 +24,8 @@ async function load(): Promise<ThemePref | null> {
 async function save(theme: ThemePref): Promise<void> {
 	try {
 		const f = file();
-		if (!f.exists) f.create();
+		if (f.exists) f.delete(); // replace the file, never overwrite part of it
+		f.create();
 		await f.write(JSON.stringify({ theme }));
 	} catch {
 		// Storage can fail; the choice still holds for this session.
