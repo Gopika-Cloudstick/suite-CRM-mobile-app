@@ -5,7 +5,8 @@ import { Button } from "@/common/components/ui/Button";
 import { TextField } from "@/common/components/ui/Fields";
 import { Sheet } from "@/common/components/ui/Sheet";
 import { useOnOpen } from "@/common/hooks/useOnOpen";
-import { toast } from "@/common/utils/toast";
+import { useFormErrors } from "@/common/hooks/useFormErrors";
+
 import { useAppSelector } from "@/store/hooks";
 
 interface Props {
@@ -23,16 +24,21 @@ export function CategoryFormSheet({ visible, category, onClose, onSaved }: Props
 	const [name, setName] = useState("");
 	useOnOpen(visible, () => setName(category ?? ""));
 
+	const { errors, check } = useFormErrors(() => {
+		const n = name.trim();
+		if (!n) return { name: "Enter the category name" };
+		if (categories.some((c) => c.name.toLowerCase() === n.toLowerCase() && c.name !== category)) return { name: "This category already exists" };
+		return {};
+	}, visible);
 	const save = () => {
 		const n = name.trim();
-		if (!n) return toast("Enter the category name");
-		if (categories.some((c) => c.name.toLowerCase() === n.toLowerCase() && c.name !== category)) return toast("This category already exists");
+		if (!check()) return;
 		void expenseCategorySaveOnServer(n, category).then((r) => { if (r === undefined) return; onSaved?.(n); onClose(); });
 	};
 
 	return (
 		<Sheet visible={visible} title={category ? "Edit category" : "New category"} onClose={onClose} footer={<Button label={category ? "Save" : "Add category"} block onPress={save} />}>
-			<TextField label="Category name" req value={name} onChange={setName} />
+			<TextField label="Category name" req error={errors.name} value={name} onChange={setName} />
 		</Sheet>
 	);
 }

@@ -1,5 +1,4 @@
 import { useCallback, useDeferredValue, useMemo } from "react";
-import { View } from "react-native";
 
 import { Screen } from "@/common/components/layout/Screen";
 import { Empty } from "@/common/components/ui/Empty";
@@ -10,7 +9,8 @@ import { money, plural } from "@/common/utils/format";
 import type { Booking } from "@/modules/bookings/types/booking.types";
 import { RentalCard, type RentalQueue } from "../components/RentalCard";
 import { useRentalQueues } from "../hooks/useRentalQueues";
-import { setRentalQueue, useRentalQueue, useRentalsQuery, useRentalsTopHeight } from "../utils/rentalsUi";
+import { RentalsTop } from "../components/RentalsTop";
+import { setRentalQueue, useRentalQueue, useRentalsQuery } from "../utils/rentalsUi";
 
 const HEADS: Record<RentalQueue, string> = { deliver: "Ready to hand over", return: "Out with customers", overdue: "Overdue returns", completed: "Returned" };
 const EMPTIES: Record<RentalQueue, string> = { deliver: "No bookings are ready for pickup", return: "No garments are out for return", overdue: "Nothing is overdue", completed: "No returned bookings yet" };
@@ -21,7 +21,6 @@ function RentalsQueuePage({ queue }: { queue: RentalQueue }) {
 	const customers = useCustomers();
 	const queues = useRentalQueues();
 	const q = useRentalsQuery().toLowerCase();
-	const topH = useRentalsTopHeight();
 
 	// The Delivered page lists every delivered booking, so late ones show here as well as under Overdue.
 	const rows = useMemo(() => {
@@ -38,11 +37,11 @@ function RentalsQueuePage({ queue }: { queue: RentalQueue }) {
 		<Screen
 			title="Delivery & Return"
 			root
-			refreshOffset={topH}
-			// A virtualized list: only the cards on screen are built, so a long queue does not slow the swipe between queues.
+			top={<RentalsTop />}
+			alwaysScroll
+			// A virtualized list: only the cards on screen are built, so a long queue does not slow the page swipe or a tap on a queue tab.
 			list={{ data: rows, keyOf: (b) => b.id, joined: true, render, empty: <Empty text={EMPTIES[queue]} /> }}
 		>
-			<View style={{ height: Math.max(0, topH - 16) }} />
 			{queues.overdue.length && queue === "deliver" ? (
 				<Note color="danger" icon="alert" chevron onPress={() => setRentalQueue("overdue")} title={`${plural(queues.overdue.length, "rental")} ${queues.overdue.length > 1 ? "are" : "is"} past the return date`} text={`Late fee ${money(cfg.lateFee)} a day. Call to arrange the return.`} />
 			) : null}
@@ -55,6 +54,8 @@ function RentalsQueuePage({ queue }: { queue: RentalQueue }) {
 // The tab highlight follows the tap at once (RentalsTop reads the queue directly); the list catches up in a low-priority render,
 // so building a long list never holds up the tap, and the old list stays up until the new one is ready instead of blinking.
 export default function RentalsPage() {
-	const queue = useDeferredValue(useRentalQueue());
+	const current = useRentalQueue();
+	const queue = useDeferredValue(current);
+	// Swiping the records moves between the main pages (Bookings / Customers), as on every other page; queues change only by tapping the tabs.
 	return <RentalsQueuePage queue={queue} />;
 }

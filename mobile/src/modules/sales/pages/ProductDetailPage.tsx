@@ -1,6 +1,7 @@
 import { productActiveOnServer, refreshProductHistory } from "@/common/api/writes";
 import { useEffect, useState } from "react";
-import { View } from "react-native";
+import { Modal, Pressable, useWindowDimensions, View } from "react-native";
+import { Image } from "expo-image";
 import { router, useLocalSearchParams } from "expo-router";
 
 import { Screen } from "@/common/components/layout/Screen";
@@ -30,6 +31,8 @@ export default function ProductDetailPage() {
 	const sales = useAppSelector((s) => s.sales.sales);
 	const events = useAppSelector((s) => s.sales.events);
 	const branches = useAppSelector((s) => s.branches.branches);
+	const { width } = useWindowDimensions();
+	const [zoom, setZoom] = useState(false);
 	const [dialog, setDialog] = useState<"" | "edit" | "stock">("");
 	if (!p) return <Screen title="Product"><Empty text="Product not found" /></Screen>;
 
@@ -45,6 +48,11 @@ export default function ProductDetailPage() {
 	return (
 		<>
 			<Screen title={p.name}>
+					{p.image ? (
+						<Pressable onPress={() => setZoom(true)} accessibilityRole="imagebutton" accessibilityLabel={`Photo of ${p.name}. Tap to enlarge`} style={{ width: "100%", height: Math.min(Math.round(width * 0.8), 340), borderRadius: 16, overflow: "hidden", marginBottom: 12, backgroundColor: colors.muted }}>
+							<Image source={{ uri: p.image }} style={{ width: "100%", height: "100%" }} contentFit="contain" cachePolicy="memory-disk" recyclingKey={p.image} transition={120} accessibilityIgnoresInvertColors />
+						</Pressable>
+					) : null}
 				<Card>
 					<Row>
 						<GarmentThumb image={p.image} hex={colors.muted} size={72} />
@@ -111,7 +119,14 @@ export default function ProductDetailPage() {
 					</Stack>
 				) : <AppText color="muted">No activity recorded</AppText>}
 			</Screen>
-			<ProductFormSheet visible={dialog === "edit"} product={p} onClose={close} />
+			{p.image ? (
+					<Modal visible={zoom} transparent animationType="fade" onRequestClose={() => setZoom(false)} statusBarTranslucent>
+						<Pressable onPress={() => setZoom(false)} accessibilityLabel="Close photo" style={{ flex: 1, backgroundColor: "rgba(0,0,0,0.92)", justifyContent: "center" }}>
+							<Image source={{ uri: p.image }} style={{ width: "100%", height: "80%" }} contentFit="contain" cachePolicy="memory-disk" />
+						</Pressable>
+					</Modal>
+				) : null}
+				<ProductFormSheet visible={dialog === "edit"} product={p} onClose={close} />
 			<StockSheet visible={dialog === "stock"} product={p} onClose={close} />
 		</>
 	);

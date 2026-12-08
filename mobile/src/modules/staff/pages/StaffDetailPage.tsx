@@ -110,7 +110,7 @@ export default function StaffDetailPage() {
 					{line("Total", money(invTotal(b)))}
 					{line("Balance", money(balOf(b)))}
 				</>
-			), () => router.push({ pathname: "/invoice/[id]", params: { id: b.id } })))
+			), () => router.push({ pathname: "/invoices", params: { open: b.id } })))
 			: [empty("No bills in this period")],
 		discounts: a.discounts.length
 			? a.discounts.map((d, i) => row(d.id, i === a.discounts.length - 1, (

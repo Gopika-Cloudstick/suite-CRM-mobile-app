@@ -23,6 +23,7 @@ import { setRentalQueue, setRentalsQuery } from "@/modules/rentals/utils/rentals
 import { useRentalQueues } from "@/modules/rentals/hooks/useRentalQueues";
 import { isDueToday, isOverdue as transferOverdue } from "@/modules/transfers/utils/transferUi";
 import { useMyPerformance } from "../hooks/useMyPerformance";
+import Greeting from "./Greeting";
 
 type Card = { label: string; value: string | number; icon: IconName; color: ColorName; badge?: string; onPress?: () => void };
 
@@ -58,7 +59,8 @@ export default function RoleDashboard() {
 	const [to, setTo] = useState(TODAY);
 
 	const sales = can("Sales"), booking = can("Booking"), rental = can("Rental"), invoice = can("Invoice"), discount = can("Discount"), alteration = can("Alteration");
-	const showMine = sales || booking || invoice || discount;
+	// Alteration is included so a Tailor (alteration-only role) also gets the date-ranged "My performance" and its From / To filter.
+	const showMine = sales || booking || invoice || discount || alteration;
 	const showWork = booking || rental || alteration;
 	const me = staff.find((x) => x.id === userId);
 
@@ -88,7 +90,7 @@ export default function RoleDashboard() {
 			{ label: "Pending amount", value: v(f && money(f.pending_amount)), icon: "clock" as IconName, color: "primary" as ColorName }
 		] : []),
 		...(discount ? [{ label: "Discounts given", value: v(f && money(f.discounts_given)), icon: "wallet" as IconName, color: "primary" as ColorName, onPress: () => router.push("/discounts") }] : []),
-		...(alteration ? [{ label: "Alterations done", value: v(f && f.alterations_completed + " / " + f.alterations_assigned), icon: "scissors" as IconName, color: "primary" as ColorName }] : [])
+		...(alteration ? [{ label: "Alterations done", value: v(f && f.alterations_completed + " / " + f.alterations_assigned), icon: "scissors" as IconName, color: "primary" as ColorName, onPress: () => router.push({ pathname: "/alterations", params: { tab: "completed" } }) }] : [])
 	];
 
 	const workCards: Card[] = [
@@ -101,7 +103,6 @@ export default function RoleDashboard() {
 		...(alteration ? [
 			{ label: "New alterations", value: altCount("pending"), icon: "scissors" as IconName, color: "primary" as ColorName, onPress: () => router.push({ pathname: "/alterations", params: { tab: "pending" } }) },
 			{ label: "In progress", value: altCount("in_progress"), icon: "scissors" as IconName, color: "primary" as ColorName, onPress: () => router.push({ pathname: "/alterations", params: { tab: "in_progress" } }) },
-			...(!showMine ? [{ label: "Alterations done", value: altCount("completed"), icon: "check" as IconName, color: "primary" as ColorName, onPress: () => router.push({ pathname: "/alterations", params: { tab: "completed" } }) }] : [])
 		] : []),
 		...(rental ? [{ label: "Pending reminders", value: pendingReminders, icon: "bell" as IconName, color: "primary" as ColorName, onPress: () => router.push("/reminders") }] : [])
 	];
@@ -116,7 +117,7 @@ export default function RoleDashboard() {
 
 	return (
 		<Screen title="Dashboard" root>
-			<AppText size="sm" color="muted" style={{ marginBottom: 12 }}>Your tasks and pending work{me?.role ? " - signed in as " + me.role : ""}</AppText>
+			<Greeting subtitle={"Your tasks and pending work" + (me?.role ? " - signed in as " + me.role : "")} />
 			{loansDue.length ? (
 				<View style={{ marginBottom: 12 }}>
 					<AlertList title="Garment Transfers to Return" subtitle="tap to view" items={loansDue.map((t) => ({ title: t.name, code: t.code, onPress: () => router.push({ pathname: "/transfers", params: { open: t.id } }), route: `${t.from} → ${t.to}`, late: !isDueToday(t), tag: isDueToday(t) ? "Due today" : "Overdue " + dshort(t.expected) }))} />

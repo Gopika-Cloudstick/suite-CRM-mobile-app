@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { api } from "@/common/api/client";
 import { exportQuery } from "@/common/api/exporter";
 import { ExportAction } from "@/common/components/ui/ExportAction";
-import { Share, View } from "react-native";
+import { View } from "react-native";
 
 import { Screen } from "@/common/components/layout/Screen";
 import { useTabSwipe } from "@/common/hooks/useTabSwipe";
@@ -19,7 +19,6 @@ import { Half, Kpi, KpiGrid, Row } from "@/common/components/ui/Rows";
 import { TODAY, PAY_MODES } from "@/common/config/appConfig";
 import { useInScope, useScope } from "@/common/hooks/useLookups";
 import { dfmt, money, plural, titleCase } from "@/common/utils/format";
-import { toast } from "@/common/utils/toast";
 import { useAppSelector } from "@/store/hooks";
 
 const monthStart = TODAY.slice(0, 8) + "01";
@@ -80,7 +79,6 @@ export default function AccountsPage() {
 	const branchRows = (ov?.branch_wise ?? []).filter((b) => !onlyBranch || String(b.branch_id) === onlyBranch);
 
 	// The quick range that matches the dates chosen, if one does.
-	const changed = from !== monthStart || to !== TODAY || !!branch;
 	const r = ov?.reconciliation;
 	const agree = !r || Math.abs(n(r.difference)) < 0.01;
 	const dw = dayWise.data;
@@ -89,19 +87,6 @@ export default function AccountsPage() {
 		if (v == null || v === "") return "-";
 		if (typeof v === "string" && !/^\d{4}-\d{2}-\d{2}/.test(v) && (c.type === "date" || isNaN(Number(v)))) return v;
 		return c.type === "money" ? money(n(v)) : c.type === "date" ? dfmt(String(v).slice(0, 10)) : String(v);
-	};
-
-	const share = async () => {
-		if (!dw) return;
-		const cell = (v: unknown) => '"' + String(v ?? "").replace(/"/g, '""') + '"';
-		const head = dw.columns.map((c) => cell(titleCase(c.label))).join(",");
-		const lines = dw.rows.map((row) => dw.columns.map((c) => cell(row[c.key])).join(","));
-		const total = dw.totals ? dw.columns.map((c, i) => cell(c.key in dw.totals! ? dw.totals![c.key] : i === 0 ? "Total" : "")).join(",") : "";
-		try {
-			await Share.share({ title: `Day-wise account ${from} to ${to}`, message: [`Day-wise account, ${from} to ${to}`, head, ...lines, ...(total ? [total] : [])].join("\n") });
-		} catch {
-			toast("Sharing is not available");
-		}
 	};
 
 	const dash = (v: unknown, f: (x: number) => string | number = money) => (overview.loading || v === undefined || v === null ? "..." : f(n(v)));
@@ -125,7 +110,7 @@ export default function AccountsPage() {
 						<View style={{ flex: 1 }}><DateField label="To" min={from} max={TODAY} value={to} onChange={setTo} /></View>
 					</Row>
 					{scope.all ? <SelectField label="Branch" value={branch} onChange={setBranch} options={inView.map((b) => [b.id, b.name])} placeholder="All branches" /> : null}
-					{changed ? <Button label="Reset to this month" variant="ghost" size="sm" onPress={() => { setFrom(monthStart); setTo(TODAY); setBranch(""); }} /> : null}
+					{from !== monthStart || to !== TODAY || !!branch ? <Button label="Reset" variant="ghost" size="sm" onPress={() => { setFrom(monthStart); setTo(TODAY); setBranch(""); }} /> : null}
 				</View>
 			</Card>
 			<View style={{ height: 12 }} />
@@ -184,7 +169,6 @@ export default function AccountsPage() {
 									<AppText size="xs" color="muted" style={{ marginTop: 6 }}>Billing and outstanding leave out cancelled and replaced invoices.</AppText>
 								</Card>
 							) : null}
-							<View style={{ marginTop: 12 }}><Button label="Share day-wise summary" icon="download" variant="ghost" block onPress={share} /></View>
 						</>
 					) : <Empty text="Nothing billed or received in this period" />}
 				</>

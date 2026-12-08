@@ -53,7 +53,10 @@ export default function GarmentDetailPage() {
 
 	const records = damages.filter((d) => d.gid === g.id).slice().reverse();
 	const open = records.find((d) => d.status === "reported" || d.status === "in_repair");
-	const inRepair = open?.status === "in_repair";
+	// Damage records live only in this session, but the server's movement history survives: the latest damage step of a damaged
+	// garment tells whether its repair has started (so Return to stock still shows after a restart or a refresh).
+	const lastStep = movements.filter((m) => m.gid === g.id && ["damaged", "repair_started", "repaired", "written_off"].includes(m.type)).sort((a, b) => b.at.localeCompare(a.at) || Number(b.id.slice(1)) - Number(a.id.slice(1)))[0];
+	const inRepair = g.status === "damaged" && (open ? open.status === "in_repair" : lastStep?.type === "repair_started");
 	const alts = bs.flatMap((b) => b.items.filter((i) => i.gid === g.id && i.status !== "removed").flatMap((i) => itemAlts(i).map((a) => ({ b, a }))));
 	const trs = transfers.filter((t) => t.kind === "garment" && t.code === g.bc);
 	const history = movements.filter((m) => m.gid === g.id).slice().sort((a, b) => b.at.localeCompare(a.at) || Number(b.id.slice(1)) - Number(a.id.slice(1)));

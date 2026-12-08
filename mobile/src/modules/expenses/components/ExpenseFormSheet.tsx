@@ -8,7 +8,8 @@ import { Sheet } from "@/common/components/ui/Sheet";
 import { PAY_MODES, TODAY } from "@/common/config/appConfig";
 import { useBranch, useCan, useScope } from "@/common/hooks/useLookups";
 import { useOnOpen } from "@/common/hooks/useOnOpen";
-import { toast } from "@/common/utils/toast";
+import { useFormErrors } from "@/common/hooks/useFormErrors";
+
 import { useAppSelector } from "@/store/hooks";
 import { yearBlock } from "@/modules/branches/utils/financialYear";
 import type { Expense } from "../types/expense.types";
@@ -44,15 +45,19 @@ export function ExpenseFormSheet({ visible, expense, onClose }: Props) {
 	const options = categories.filter((c) => c.active || c.name === expense?.cat).map((c) => [c.name, c.name] as [string, string]);
 	const catOptions = can("Expense", "change") ? [...options, [NEW, "+ New category"] as [string, string]] : options;
 
-	const save = () => {
-		if (!f.date) return toast("Enter the date");
-		const blocked = yearBlock(years, f.date);
-		if (blocked) return toast(blocked);
-		if (!f.branch) return toast("Select a branch");
-		if (!f.cat) return toast("Select a category");
-		if (!(+f.amount > 0)) return toast("Enter an amount above zero");
+	const { errors, check } = useFormErrors(() => {
+		const e: Record<string, string> = {};
+		if (!f.date) e.date = "Enter the date";
+		else { const blocked = yearBlock(years, f.date); if (blocked) e.date = blocked; }
+		if (!f.branch) e.branch = "Select a branch";
+		if (!f.cat) e.cat = "Select a category";
+		if (!(+f.amount > 0)) e.amount = "Enter an amount above zero";
 		// Anything other than cash goes through a bank, and the bank is recorded.
-		if (f.mode !== "cash" && !f.bank) return toast("Select the bank for this payment");
+		if (f.mode !== "cash" && !f.bank) e.bank = "Select the bank for this payment";
+		return e;
+	}, visible);
+	const save = () => {
+		if (!check()) return;
 		const details = { date: f.date, cat: f.cat, amount: Math.round(+f.amount * 100) / 100, mode: f.mode, bank: f.mode === "cash" ? "" : f.bank, branch: f.branch, notes: f.notes.trim(), description: expense?.description };
 		if (saving.current) return;
 		saving.current = true;
@@ -68,12 +73,12 @@ export function ExpenseFormSheet({ visible, expense, onClose }: Props) {
 				title={editing ? "Edit expense " + (expense?.code ?? "") : "Add expense"}
 				onClose={onClose}
 			>
-				<DateField label="Date" req max={TODAY} value={f.date} onChange={p("date")} />
-				<SelectField label="Branch" req disabled={!scope.all || editing} value={f.branch} onChange={p("branch")} options={branches.map((b) => [b.id, b.name])} placeholder="Select branch" />
-				<SelectField label="Category" req value={f.cat} onChange={(v) => (v === NEW ? setNewCat(true) : p("cat")(v))} options={catOptions} placeholder="Select category" />
-				<TextField label="Amount" req keyboard="decimal-pad" value={f.amount} onChange={(v) => p("amount")(v.replace(/[^\d.]/g, ""))} />
+				<DateField label="Date" req error={errors.date} max={TODAY} value={f.date} onChange={p("date")} />
+				<SelectField label="Branch" req error={errors.branch} disabled={!scope.all || editing} value={f.branch} onChange={p("branch")} options={branches.map((b) => [b.id, b.name])} placeholder="Select branch" />
+				<SelectField label="Category" req error={errors.cat} value={f.cat} onChange={(v) => (v === NEW ? setNewCat(true) : p("cat")(v))} options={catOptions} placeholder="Select category" />
+				<TextField label="Amount" req error={errors.amount} keyboard="decimal-pad" value={f.amount} onChange={(v) => p("amount")(v.replace(/[^\d.]/g, ""))} />
 				<SelectField label="Payment mode" value={f.mode} onChange={p("mode")} options={PAY_MODES} />
-				{f.mode !== "cash" ? <BankField req value={f.bank} onChange={p("bank")} /> : null}
+				{f.mode !== "cash" ? <BankField req error={errors.bank} value={f.bank} onChange={p("bank")} /> : null}
 				<TextField label="Remarks" multiline value={f.notes} onChange={p("notes")} />
 			</Sheet>
 			<CategoryFormSheet visible={newCat} onClose={() => setNewCat(false)} onSaved={(n) => setF((x) => ({ ...x, cat: n }))} />

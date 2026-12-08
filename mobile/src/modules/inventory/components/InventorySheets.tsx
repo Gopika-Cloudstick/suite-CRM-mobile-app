@@ -9,8 +9,9 @@ import { Sheet } from "@/common/components/ui/Sheet";
 import { TODAY } from "@/common/config/appConfig";
 import { useScope } from "@/common/hooks/useLookups";
 import { useOnOpen } from "@/common/hooks/useOnOpen";
+import { useFormErrors } from "@/common/hooks/useFormErrors";
 import { toTitleCase } from "@/common/utils/format";
-import { toast } from "@/common/utils/toast";
+
 import { useAppDispatch, useAppSelector } from "@/store/hooks";
 import { setFilters } from "../store/inventorySlice";
 import type { AccessoryItem, Category, Garment, GarmentFilters } from "../types/inventory.types";
@@ -92,10 +93,16 @@ export function CategorySheet({ visible, onClose, onAdded, category }: SheetProp
 	const [name, setName] = useState("");
 	const [image, setImage] = useState<string | undefined>();
 	useOnOpen(visible, () => { setName(category?.name ?? ""); setImage(category?.image); });
+	const { errors, check } = useFormErrors(() => {
+		const n = toTitleCase(name.trim());
+		const e: Record<string, string> = {};
+		if (!n) e.name = "Enter a name";
+		else if (categories.some((c) => c.name.toLowerCase() === n.toLowerCase() && c.name !== category?.name)) e.name = "This category already exists, pick it from the list";
+		return e;
+	}, visible);
 	const save = () => {
 		const n = toTitleCase(name.trim());
-		if (!n) return toast("Enter a name");
-		if (categories.some((c) => c.name.toLowerCase() === n.toLowerCase() && c.name !== category?.name)) return toast("This category already exists, pick it from the list");
+		if (!check()) return;
 		// Saved on the server first; the list reloads from it.
 		void categorySaveOnServer(n, image, category?.name).then((id) => { if (id && !category) onAdded?.(n); });
 		onClose();
@@ -103,7 +110,7 @@ export function CategorySheet({ visible, onClose, onAdded, category }: SheetProp
 	return (
 		<Sheet footer={<Button label="Save" block onPress={save} />} visible={visible} title={category ? "Edit category" : "New category"} onClose={onClose}>
 			<PhotoField label="Category photo" value={image} onChange={setImage} />
-			<TextField label="Name" req autoCapitalize="words" value={name} onChange={(v) => setName(toTitleCase(v))} onSubmit={save} />
+			<TextField label="Name" req error={errors.name} autoCapitalize="words" value={name} onChange={(v) => setName(toTitleCase(v))} onSubmit={save} />
 		</Sheet>
 	);
 }
@@ -114,23 +121,31 @@ export function AccessorySheet({ visible, onClose, accessory, onSaved, onResolve
 	const [name, setName] = useState("");
 	const [price, setPrice] = useState("");
 	const [qty, setQty] = useState("");
-	useOnOpen(visible, () => { setName(accessory?.name ?? ""); setPrice(accessory ? String(accessory.price) : ""); setQty(accessory?.quantity ? String(accessory.quantity) : ""); });
+	const [image, setImage] = useState<string | undefined>();
+	useOnOpen(visible, () => { setName(accessory?.name ?? ""); setPrice(accessory ? String(accessory.price) : ""); setQty(accessory?.quantity ? String(accessory.quantity) : ""); setImage(accessory?.image); });
+	const { errors, check } = useFormErrors(() => {
+		const n = toTitleCase(name.trim());
+		const e: Record<string, string> = {};
+		if (!n) e.name = "Enter a name";
+		else if (list.some((a) => a.name.toLowerCase() === n.toLowerCase() && a.id !== accessory?.id)) e.name = "This accessory already exists";
+		if (price.trim() === "" || !(Number(price) >= 0)) e.price = "Enter the rental price";
+		if (!/^\d+$/.test(qty.trim()) || Number(qty) < 1) e.qty = "Enter the total quantity (a whole number, at least 1)";
+		return e;
+	}, visible);
 	const save = () => {
 		const n = toTitleCase(name.trim());
-		if (!n) return toast("Enter a name");
-		if (price.trim() === "" || !(Number(price) >= 0)) return toast("Enter the rental price");
-		if (!/^\d+$/.test(qty.trim()) || Number(qty) < 1) return toast("Enter the total quantity (a whole number, at least 1)");
-		if (list.some((a) => a.name.toLowerCase() === n.toLowerCase() && a.id !== accessory?.id)) return toast("This accessory already exists");
-		if (accessory) void accessorySaveOnServer(n, Number(price), Number(qty), accessory.id).then((a) => { if (a) onSaved?.(a); });
+		if (!check()) return;
+		if (accessory) void accessorySaveOnServer(n, Number(price), Number(qty), accessory.id, image).then((a) => { if (a) onSaved?.(a); });
 		// A new accessory is on screen at once (the server is told afterwards), so `onSaved` gets it straight away.
-		else onSaved?.(accessoryAddOnServer(n, Number(price), Number(qty), onResolved));
+		else onSaved?.(accessoryAddOnServer(n, Number(price), Number(qty), onResolved, image));
 		onClose();
 	};
 	return (
 		<Sheet footer={<Button label="Save" block onPress={save} />} visible={visible} title={accessory ? "Edit accessory" : "Add accessory"} onClose={onClose}>
-			<TextField label="Name" req autoCapitalize="words" value={name} onChange={setName} />
-			<TextField label="Rental price" req keyboard="decimal-pad" value={price} onChange={setPrice} />
-			<TextField label="Quantity" req keyboard="number-pad" value={qty} onChange={setQty} onSubmit={save} />
+			<PhotoField label="Accessory photo" value={image} onChange={setImage} />
+			<TextField label="Name" req error={errors.name} autoCapitalize="words" value={name} onChange={setName} />
+			<TextField label="Rental price" req error={errors.price} keyboard="decimal-pad" value={price} onChange={setPrice} />
+			<TextField label="Quantity" req error={errors.qty} keyboard="number-pad" value={qty} onChange={setQty} onSubmit={save} />
 		</Sheet>
 	);
 }
@@ -140,14 +155,15 @@ export function DamageSheet({ visible, onClose, garment }: SheetProps & { garmen
 	const [description, setDescription] = useState("");
 	const [missing, setMissing] = useState("");
 	useOnOpen(visible, () => { setDescription(""); setMissing(""); });
+	const { errors, check } = useFormErrors(() => (description.trim() ? {} : { description: "Describe the damage" }), visible);
 	const save = () => {
-		if (!description.trim()) return toast("Describe the damage");
+		if (!check()) return;
 		void garmentDamageOnServer(garment.id, "mark_damaged", { damage: { description: description.trim(), missing: missing.trim(), repair: 0, replace: 0 } }, "Garment moved to damaged stock");
 		onClose();
 	};
 	return (
 		<Sheet footer={<Button label="Mark damaged" variant="danger" block onPress={save} />} visible={visible} title="Mark damaged" onClose={onClose}>
-			<TextField label="What is damaged" req multiline value={description} onChange={setDescription} />
+			<TextField label="What is damaged" req error={errors.description} multiline value={description} onChange={setDescription} />
 			<TextField label="Missing items" value={missing} onChange={setMissing} />
 		</Sheet>
 	);
@@ -158,14 +174,15 @@ export function RepairSheet({ visible, onClose, garment, cost }: SheetProps & { 
 	const [amount, setAmount] = useState("");
 	const [note, setNote] = useState("");
 	useOnOpen(visible, () => { setAmount(cost ? String(cost) : ""); setNote(""); });
+	const { errors, check } = useFormErrors(() => (amount.trim() === "" || !(Number(amount) >= 0) ? { amount: "Enter the repair cost" } : {}), visible);
 	const save = () => {
-		if (amount.trim() === "" || !(Number(amount) >= 0)) return toast("Enter the repair cost");
+		if (!check()) return;
 		void garmentDamageOnServer(garment.id, "repair", { note: note.trim(), repairCost: Number(amount) }, "Repair started");
 		onClose();
 	};
 	return (
 		<Sheet footer={<Button label="Start repair" block onPress={save} />} visible={visible} title="Repair" onClose={onClose}>
-			<TextField label="Repair cost" req keyboard="decimal-pad" value={amount} onChange={setAmount} />
+			<TextField label="Repair cost" req error={errors.amount} keyboard="decimal-pad" value={amount} onChange={setAmount} />
 			<TextField label="Note" multiline value={note} onChange={setNote} />
 		</Sheet>
 	);
@@ -179,18 +196,23 @@ export function GarmentTransferSheet({ visible, onClose, garment }: SheetProps &
 	useOnOpen(visible, () => { setF(blank); });
 	const p = (k: keyof typeof blank) => (v: string) => setF((x) => ({ ...x, [k]: v }));
 	const from = branches.find((b) => b.id === garment.branch);
+	const { errors, check } = useFormErrors(() => {
+		const e: Record<string, string> = {};
+		if (!f.to) e.to = "Choose the destination branch";
+		if (f.type === "temporary" && !f.expected) e.expected = "Expected return date is required for a temporary transfer";
+		return e;
+	}, visible);
 	const save = () => {
-		if (!f.to) return toast("Choose the destination branch");
-		if (f.type === "temporary" && !f.expected) return toast("Expected return date is required for a temporary transfer");
+		if (!check()) return;
 		void transfersCreateOnServer({ kind: "garment", toId: f.to, items: [{ id: garment.id }], type: f.type as "temporary" | "permanent", date: f.date, expected: f.expected, note: f.note }).then((r) => { if (r) onClose(); });
 	};
 	return (
 		<Sheet footer={<Button label="Transfer" block onPress={save} />} visible={visible} title="New stock transfer" onClose={onClose}>
 			<TextField label="Source branch" value={from?.name ?? ""} onChange={() => undefined} disabled />
-			<SelectField label="Destination branch" req value={f.to} onChange={p("to")} options={branches.filter((b) => b.id !== garment.branch).map((b) => [b.id, b.name])} placeholder="Choose branch" />
+			<SelectField label="Destination branch" req error={errors.to} value={f.to} onChange={p("to")} options={branches.filter((b) => b.id !== garment.branch).map((b) => [b.id, b.name])} placeholder="Choose branch" />
 			<SelectField label="Type" value={f.type} onChange={p("type")} options={[["temporary", "Temporary (will come back)"], ["permanent", "Permanent (changes home branch)"]]} />
 			<DateField label="Transfer date" value={f.date} onChange={p("date")} hint={f.date > TODAY ? "Future date: the garment stays put and moves on this day." : undefined} />
-			{f.type === "temporary" ? <DateField label="Expected return date" req min={f.date} value={f.expected} onChange={p("expected")} /> : null}
+			{f.type === "temporary" ? <DateField label="Expected return date" req error={errors.expected} min={f.date} value={f.expected} onChange={p("expected")} /> : null}
 			<TextField label="Note" multiline maxLength={250} value={f.note} onChange={p("note")} />
 		</Sheet>
 	);

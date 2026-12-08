@@ -5,6 +5,7 @@ import { Button } from "@/common/components/ui/Button";
 import { Card } from "@/common/components/ui/Card";
 import { Banner } from "@/common/components/ui/Feedback";
 import { BankField } from "@/common/components/ui/BankField";
+import { useFormErrors } from "@/common/hooks/useFormErrors";
 import { SelectField, TextField } from "@/common/components/ui/Fields";
 import { KvList } from "@/common/components/ui/Kv";
 import { Stack } from "@/common/components/ui/Rows";
@@ -52,12 +53,13 @@ export function SettlementCard({ booking: b }: { booking: Booking }) {
 	const [mode, setMode] = useState("cash");
 	const [bank, setBank] = useState("");
 	const [ref, setRef] = useState("");
+	const { errors, check } = useFormErrors(() => (mode !== "cash" && s.refundable > 0 && !bank ? { bank: "Select the bank" } : {}));
 	if (!d) return null;
 	const open = b.status === "returned" && s.status === "held";
 	const needBank = mode !== "cash" && s.refundable > 0;
 
 	const settle = () => {
-		if (needBank && !bank) return toast("Select the bank");
+		if (!check()) return;
 		dispatch(depositSettled({ id: b.id, by: user, mode, bank: needBank ? bank : "", ref: s.refundable > 0 ? ref.trim() : "" }));
 		toast("Deposit settled");
 	};
@@ -73,7 +75,7 @@ export function SettlementCard({ booking: b }: { booking: Booking }) {
 					{open && can("Rental", "change") ? (
 						<>
 							<SelectField label="Refund mode" value={mode} onChange={setMode} options={PAY_MODES} />
-							{needBank ? <BankField value={bank} onChange={setBank} /> : null}
+							{needBank ? <BankField req error={errors.bank} value={bank} onChange={setBank} /> : null}
 							<TextField label="Reference" value={ref} onChange={setRef} />
 							<AppText size="sm" color="muted">{s.refundable > 0 ? money(s.refundable) + " will be refunded to the customer." : "The deposit is fully used, nothing will be refunded."}{s.extraDue > 0 ? " " + money(s.extraDue) + " will stay due on the invoice." : ""}</AppText>
 							<Button label="Settle deposit" block onPress={settle} />

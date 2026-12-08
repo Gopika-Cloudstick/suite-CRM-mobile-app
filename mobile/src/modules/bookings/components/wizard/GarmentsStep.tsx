@@ -131,10 +131,10 @@ export function GarmentsStep({ draft, set }: Props) {
 								</Pressable>
 							</Row>
 							{gm.acc.length ? <AccessoryStepper garment={gm} value={it.acc} max={(id) => (stock[id] == null ? Infinity : Math.max(0, stock[id] - draft.items.reduce((n, x, k) => n + (k === i ? 0 : x.acc.filter((y) => y === id).length), 0)))} onChange={(acc) => set("items", draft.items.map((x, k) => (k === i ? { ...x, acc, accAlt: Object.fromEntries(Object.entries(x.accAlt ?? {}).filter(([id]) => acc.includes(id))) } : x)))} /> : null}
-							<Row wrap gap={spacing.s2}>
+							<View style={{ marginTop: spacing.s3 }}><Row wrap gap={spacing.s2}>
 								{catalogue.some((a) => a.active && !gm.acc.some((x) => x.id === a.id)) ? <Button label="Add existing accessory" icon="plus" variant="ghost" size="sm" onPress={() => { setChosen([]); setPickFor(i); }} /> : null}
 								<Button label="Add new accessory" icon="plus" variant="ghost" size="sm" onPress={() => setNewFor(i)} />
-							</Row>
+							</Row></View>
 						</View>
 					);
 				}) : <AppText color="muted">No garments added yet.</AppText>}

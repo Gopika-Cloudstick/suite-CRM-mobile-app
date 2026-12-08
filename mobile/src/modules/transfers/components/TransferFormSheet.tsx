@@ -11,6 +11,7 @@ import { Sheet } from "@/common/components/ui/Sheet";
 import { TODAY } from "@/common/config/appConfig";
 import { useBranch, useScope } from "@/common/hooks/useLookups";
 import { useOnOpen } from "@/common/hooks/useOnOpen";
+import { useFormErrors } from "@/common/hooks/useFormErrors";
 import { toast } from "@/common/utils/toast";
 import { useAppSelector } from "@/store/hooks";
 import { CameraScanner } from "@/modules/bookings/components/wizard/CameraScanner";
@@ -106,11 +107,16 @@ export function TransferFormSheet({ visible, kind, onClose }: Props) {
 		toast(hit.title + " added");
 	};
 
+	const { errors, check } = useFormErrors(() => {
+		const e: Record<string, string> = {};
+		if (!src) e.from = "Choose the source branch";
+		if (!to) e.to = "Choose the destination branch";
+		if (!picked.length) e.items = "Add at least one " + (isGarment ? "garment" : "product");
+		if (type === "temporary" && !expected) e.expected = "Expected return date is required for a temporary transfer";
+		return e;
+	}, visible);
 	const save = () => {
-		if (!src) return toast("Choose the source branch");
-		if (!to) return toast("Choose the destination branch");
-		if (!picked.length) return toast("Add at least one " + (isGarment ? "garment" : "product"));
-		if (type === "temporary" && !expected) return toast("Expected return date is required for a temporary transfer");
+		if (!check()) return;
 		setProblems([]);
 		void transfersCreateOnServer({ kind, toId: to, items: picked.map((id) => ({ id, qty: isGarment ? undefined : Number(qty[id] || 0) })), type: type as "temporary" | "permanent", date, expected, note }).then((r) => {
 			if (!r) return;
@@ -130,8 +136,8 @@ export function TransferFormSheet({ visible, kind, onClose }: Props) {
 				onClose={onClose}
 				footer={<Button label={picked.length > 1 ? `Transfer ${picked.length} ${isGarment ? "garments" : "products"}` : "Transfer"} block onPress={save} />}
 			>
-				{scope.all ? <SelectField label="Source branch" req value={from} onChange={(v) => { setFrom(v); setTo((t) => (t === v ? "" : t)); setPicked([]); }} options={branches.map((b) => [b.id, b.name])} placeholder="Choose branch" /> : <TextField label="Source branch" value={branch.name} onChange={() => undefined} disabled />}
-				<SelectField label="Destination branch" req value={to} onChange={setTo} options={branches.filter((b) => b.id !== src).map((b) => [b.id, b.name])} placeholder="Choose branch" />
+				{scope.all ? <SelectField label="Source branch" req error={errors.from} value={from} onChange={(v) => { setFrom(v); setTo((t) => (t === v ? "" : t)); setPicked([]); }} options={branches.map((b) => [b.id, b.name])} placeholder="Choose branch" /> : <TextField label="Source branch" value={branch.name} onChange={() => undefined} disabled />}
+				<SelectField label="Destination branch" req error={errors.to} value={to} onChange={setTo} options={branches.filter((b) => b.id !== src).map((b) => [b.id, b.name])} placeholder="Choose branch" />
 
 				<Row>
 					<View style={{ flex: 1 }}><TextField label={isGarment ? "Search or scan a barcode" : "Search or scan a Product ID / SKU"} value={scan} onChange={setScan} autoCapitalize="characters" placeholder={isGarment ? "Barcode, ID or name" : "Product ID, SKU or name"} onSubmit={() => addByCode(scan)} /></View>
@@ -155,6 +161,7 @@ export function TransferFormSheet({ visible, kind, onClose }: Props) {
 					</View>
 				)}
 
+				{errors.items ? <AppText size="xs" color="danger" accessibilityRole="alert">{errors.items}</AppText> : null}
 				{problems.length ? (
 					<View style={{ gap: 4 }}>
 						{problems.map((p, k) => <AppText key={k} size="sm" color="danger">{p}</AppText>)}
@@ -185,7 +192,7 @@ export function TransferFormSheet({ visible, kind, onClose }: Props) {
 
 				<SelectField label="Type" value={type} onChange={setType} options={TYPE_OPTIONS} />
 				<DateField label="Transfer date" value={date} onChange={(v) => { setDate(v); setExpected((e) => (e && e < v ? "" : e)); }} hint={date > TODAY ? (isGarment ? "Future date: the garment stays put and moves on this day." : "Future date: it is scheduled for this day.") : undefined} />
-				{type === "temporary" ? <DateField label="Expected return date" req min={date} value={expected} onChange={setExpected} /> : null}
+				{type === "temporary" ? <DateField label="Expected return date" req error={errors.expected} min={date} value={expected} onChange={setExpected} /> : null}
 				<TextField label="Note" multiline maxLength={250} value={note} onChange={setNote} />
 			</Sheet>
 			<CameraScanner visible={camera} onClose={() => setCamera(false)} onScanned={(code) => { setCamera(false); addByCode(code); }} />

@@ -8,8 +8,9 @@ import { Sheet } from "@/common/components/ui/Sheet";
 import { TODAY } from "@/common/config/appConfig";
 import { useBookings, useCustomers, useGarments, useSalesStaff } from "@/common/hooks/useLookups";
 import { useOnOpen } from "@/common/hooks/useOnOpen";
+import { useFormErrors } from "@/common/hooks/useFormErrors";
 import { dfmt } from "@/common/utils/format";
-import { toast } from "@/common/utils/toast";
+
 import { alterationCreateOnServer, alterationUpdateOnServer } from "@/common/api/writes";
 import { activeItems, itemAlts } from "@/modules/bookings/utils/bookingMath";
 
@@ -86,16 +87,21 @@ export function AlterationFormSheet({ visible, onClose, target, bookingId, garme
 	const tailorChanged = editing && !!current?.tailor && !!tailor && tailor !== current.tailor;
 	const patchMore = (i: number, p: Partial<Work>) => setMore((m) => m.map((w, k) => (k === i ? { ...w, ...p } : w)));
 
+	// Every missing or invalid field is found at once and highlighted together; each highlight clears as the field becomes valid.
+	const { errors, check } = useFormErrors(() => {
+		const e: Record<string, string> = {};
+		if (!editing && !booking) e.booking = "Select a booking";
+		if (!editing && !gid) e.gid = "Select a garment";
+		if (!main.loc.trim()) e.loc0 = "Location is required";
+		more.forEach((w, i) => { if (!w.loc.trim()) e["loc" + (i + 1)] = "Location is required"; });
+		if (!tailor) e.tailor = "Select a tailor";
+		if (!due) e.due = "Expected completion date is required";
+		else if (pickup && due > pickup) e.due = `Must be on or before the pickup date (${dfmt(pickup)})`;
+		if (tailorChanged && !reason.trim()) e.reason = "Enter the reason for changing the tailor";
+		return e;
+	}, visible);
 	const save = () => {
-		if (!editing && !booking) return toast("Select a booking");
-		if (!editing && !gid) return toast("Select a garment");
-		if (!main.loc.trim()) return toast("Location is required");
-		const gap = more.findIndex((w) => !w.loc.trim());
-		if (gap >= 0) return toast(`Location is required for alteration ${gap + 2}`);
-		if (!tailor) return toast("Select a tailor");
-		if (!due) return toast("Expected completion date is required");
-		if (pickup && due > pickup) return toast(`The alteration must be completed on or before the pickup date (${dfmt(pickup)})`);
-		if (tailorChanged && !reason.trim()) return toast("Enter the reason for changing the tailor");
+		if (!check()) return;
 		const b = booking!;
 		const clean = (w: Work) => ({ loc: w.loc.trim(), req: w.req.trim(), desc: w.desc.trim(), tailor, due });
 		const done = (r: unknown) => { if (r !== undefined) onClose(); };
@@ -103,10 +109,10 @@ export function AlterationFormSheet({ visible, onClose, target, bookingId, garme
 		else void alterationCreateOnServer(b.id, gid, clean(main), more.map(clean)).then(done);
 	};
 
-	const block = (w: Work, set: (p: Partial<Work>) => void, label?: string) => (
+	const block = (w: Work, set: (p: Partial<Work>) => void, label?: string, err?: string) => (
 		<View style={{ gap: 12 }}>
 			{label ? <AppText weight="bold">{label}</AppText> : null}
-			<TextField label="Location (exact area)" req maxLength={150} placeholder="Left sleeve, waist, hem..." value={w.loc} onChange={(v) => set({ loc: v })} />
+			<TextField label="Location (exact area)" req error={err} maxLength={150} placeholder="Left sleeve, waist, hem..." value={w.loc} onChange={(v) => set({ loc: v })} />
 			<TextField label="Requirement" maxLength={250} placeholder="Take in 2 inch" value={w.req} onChange={(v) => set({ req: v })} />
 			<TextField label="Description" maxLength={500} placeholder="Note for the tailor" value={w.desc} onChange={(v) => set({ desc: v })} />
 		</View>
@@ -130,6 +136,7 @@ export function AlterationFormSheet({ visible, onClose, target, bookingId, garme
 					<SelectField
 						label="Booking"
 						req
+						error={errors.booking}
 						searchable
 						disabled={!!bookingId}
 						value={bid}
@@ -140,6 +147,7 @@ export function AlterationFormSheet({ visible, onClose, target, bookingId, garme
 					<SelectField
 						label="Garment"
 						req
+						error={errors.gid}
 						value={gid}
 						placeholder={booking ? "Select garment" : "Select a booking first"}
 						options={booking ? activeItems(booking).filter((i) => !i.deliveredAt).map((i) => [i.gid, `${gOf(i.gid)?.name} (${gOf(i.gid)?.bc})`]) : []}
@@ -149,19 +157,19 @@ export function AlterationFormSheet({ visible, onClose, target, bookingId, garme
 			)}
 
 			<AppText weight="bold">2. Alteration work</AppText>
-			{block(main, (p) => setMain((m) => ({ ...m, ...p })), more.length ? "Alteration 1" : undefined)}
+			{block(main, (p) => setMain((m) => ({ ...m, ...p })), more.length ? "Alteration 1" : undefined, errors.loc0)}
 			{more.map((w, i) => (
 				<View key={i} style={{ gap: 12 }}>
-					{block(w, (p) => patchMore(i, p), `Alteration ${i + 2}`)}
+					{block(w, (p) => patchMore(i, p), `Alteration ${i + 2}`, errors["loc" + (i + 1)])}
 					<Button label={`Remove alteration ${i + 2}`} size="sm" variant="ghost" onPress={() => setMore((m) => m.filter((_, k) => k !== i))} />
 				</View>
 			))}
 			{editing ? null : <Button label="+ Add alteration" size="sm" variant="ghost" onPress={() => setMore((m) => [...m, { ...blankWork }])} />}
 
 			<AppText weight="bold">3. Assignment</AppText>
-			<SelectField label="Assigned tailor" req value={tailor} placeholder={tailors.length ? "Select tailor" : "No tailor available"} options={tailors.map((t) => [t.name, t.name])} onChange={setTailor} />
-			<DateField label="Expected completion date" req min={minDue} max={pickup || undefined} hint={pickup ? `Booking pickup date: ${dfmt(pickup)}. Must be on or before it.` : undefined} value={due} onChange={setDue} />
-			{tailorChanged ? <TextField label="Reason for changing the tailor" req multiline placeholder="Why is this alteration being given to another tailor?" value={reason} onChange={setReason} /> : null}
+			<SelectField label="Assigned tailor" req error={errors.tailor} value={tailor} placeholder={tailors.length ? "Select tailor" : "No tailor available"} options={tailors.map((t) => [t.name, t.name])} onChange={setTailor} />
+			<DateField label="Expected completion date" req error={errors.due} min={minDue} max={pickup || undefined} hint={pickup ? `Booking pickup date: ${dfmt(pickup)}. Must be on or before it.` : undefined} value={due} onChange={setDue} />
+			{tailorChanged ? <TextField label="Reason for changing the tailor" req error={errors.reason} multiline placeholder="Why is this alteration being given to another tailor?" value={reason} onChange={setReason} /> : null}
 		</Sheet>
 	);
 }

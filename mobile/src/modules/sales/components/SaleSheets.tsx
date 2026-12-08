@@ -10,7 +10,8 @@ import { PAY_MODES } from "@/common/config/appConfig";
 import { useScope } from "@/common/hooks/useLookups";
 import { useOnOpen } from "@/common/hooks/useOnOpen";
 import { toTitleCase } from "@/common/utils/format";
-import { toast } from "@/common/utils/toast";
+
+import { useFormErrors } from "@/common/hooks/useFormErrors";
 import { PhotoField } from "@/modules/inventory/components/GarmentVisuals";
 import { useAppSelector } from "@/store/hooks";
 import type { Product, SaleCategory } from "../types/sale.types";
@@ -69,10 +70,15 @@ export function SaleCategorySheet({ visible, onClose, onAdded, category }: Sheet
 	const [name, setName] = useState("");
 	const [image, setImage] = useState<string | undefined>();
 	useOnOpen(visible, () => { setName(category?.name ?? ""); setImage(category?.image); });
+	const { errors, check } = useFormErrors(() => {
+		const n = toTitleCase(name.trim());
+		if (!n) return { name: "Enter a name" };
+		if (categories.some((c) => c.name.toLowerCase() === n.toLowerCase() && c.name !== category?.name)) return { name: "This category already exists, pick it from the list" };
+		return {};
+	}, visible);
 	const save = () => {
 		const n = toTitleCase(name.trim());
-		if (!n) return toast("Enter a name");
-		if (categories.some((c) => c.name.toLowerCase() === n.toLowerCase() && c.name !== category?.name)) return toast("This category already exists, pick it from the list");
+		if (!check()) return;
 		void saleCategorySaveOnServer(n, image, category?.name).then((r) => {
 			if (r === undefined) return;
 			if (!category) onAdded?.(n);
@@ -82,7 +88,7 @@ export function SaleCategorySheet({ visible, onClose, onAdded, category }: Sheet
 	return (
 		<Sheet footer={<Button label="Save" block onPress={save} />} visible={visible} title={category ? "Edit category" : "Add category"} onClose={onClose}>
 			<PhotoField label="Category photo" value={image} onChange={setImage} />
-			<TextField label="Name" req autoCapitalize="words" value={name} onChange={(v) => setName(toTitleCase(v))} onSubmit={save} />
+			<TextField label="Name" req error={errors.name} autoCapitalize="words" value={name} onChange={(v) => setName(toTitleCase(v))} onSubmit={save} />
 		</Sheet>
 	);
 }
@@ -91,18 +97,22 @@ export function SaleCategorySheet({ visible, onClose, onAdded, category }: Sheet
 export function StockSheet({ visible, onClose, product }: SheetProps & { product: Product }) {
 	const [qty, setQty] = useState("");
 	const [note, setNote] = useState("");
-	const [error, setError] = useState("");
-	useOnOpen(visible, () => { setQty(""); setNote(""); setError(""); });
+	useOnOpen(visible, () => { setQty(""); setNote(""); });
+	const { errors, check } = useFormErrors(() => {
+		const n = Number(qty);
+		if (qty === "" || !Number.isInteger(n) || n === 0) return { qty: "Enter the quantity as a whole number, not 0" };
+		if (product.stock + n < 0) return { qty: `Only ${product.stock} in stock, it cannot go below 0` };
+		return {};
+	}, visible);
 	const save = () => {
 		const n = Number(qty);
-		if (qty === "" || !Number.isInteger(n) || n === 0) return setError("Enter the quantity as a whole number, not 0");
-		if (product.stock + n < 0) return setError(`Only ${product.stock} in stock, it cannot go below 0`);
+		if (!check()) return;
 		void productStockOnServer(product.id, n, note.trim()).then((r) => { if (r !== undefined) onClose(); });
 	};
 	return (
 		<Sheet footer={<Button label="Update stock" block onPress={save} />} visible={visible} title={"Update stock: " + product.name} onClose={onClose}>
 			<TextField label="Existing stock" value={String(product.stock)} onChange={() => undefined} disabled />
-			<TextField label="Quantity to add" req keyboard="numbers-and-punctuation" placeholder="Enter quantity (use - to take away)" value={qty} onChange={(v) => { setQty(v.replace(/[^\d-]/g, "")); setError(""); }} error={error} />
+			<TextField label="Quantity to add" req keyboard="numbers-and-punctuation" placeholder="Enter quantity (use - to take away)" value={qty} onChange={(v) => { setQty(v.replace(/[^\d-]/g, "")); }} error={errors.qty} />
 			<TextField label="Note" placeholder="restock, damaged, count correction" value={note} onChange={setNote} />
 			<AppText size="xs" color="muted">Use a minus sign to take stock away, for example -2.</AppText>
 		</Sheet>

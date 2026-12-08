@@ -214,6 +214,7 @@ interface DateFieldProps {
 	max?: string;
 	hint?: string;
 	disabled?: boolean;
+	error?: string;
 }
 
 const toDate = (v: string, mode: "date" | "time") => {
@@ -228,7 +229,7 @@ const toDate = (v: string, mode: "date" | "time") => {
 
 const pad = (n: number) => String(n).padStart(2, "0");
 
-export function DateField({ label, value, onChange, mode = "date", req, min, max, hint, disabled }: DateFieldProps) {
+export function DateField({ label, value, onChange, mode = "date", req, min, max, hint, disabled, error }: DateFieldProps) {
 	const { colors } = useTheme();
 	const [open, setOpen] = useState(false);
 	const style = useInputStyle(disabled);
@@ -239,8 +240,8 @@ export function DateField({ label, value, onChange, mode = "date", req, min, max
 	};
 	const text = value ? (mode === "time" ? tfmt(value) : dfmt(value)) : mode === "time" ? "Select time" : "Select date";
 	return (
-		<FieldShell label={label} req={req} hint={hint}>
-			<Pressable accessibilityRole="button" accessibilityLabel={label} disabled={disabled} onPress={() => setOpen((o) => !o)} style={[style, styles.row]}>
+		<FieldShell label={label} req={req} hint={hint} error={error}>
+			<Pressable accessibilityRole="button" accessibilityLabel={label} disabled={disabled} onPress={() => setOpen((o) => !o)} style={[style, error ? { borderColor: colors.danger } : null, styles.row]}>
 				<AppText color={value ? "text" : "muted"}>{text}</AppText>
 				<Icon name={mode === "time" ? "clock" : "calendar"} size={16} color={colors.muted} />
 			</Pressable>

@@ -114,7 +114,7 @@ export function DiscountList() {
 
 	const open = (d: DiscountRequest) => {
 		const b = bookings.find((x) => x.invoice?.no === d.invoice);
-		if (b) router.push({ pathname: "/invoice/[id]", params: { id: b.id } });
+		if (b) router.push({ pathname: "/invoices", params: { open: b.id } });
 		else toast("The invoice " + d.invoice + " was not found");
 	};
 

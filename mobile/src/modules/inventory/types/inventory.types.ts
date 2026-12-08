@@ -18,6 +18,8 @@ export interface AccessoryItem {
 	/** Pieces not out on a booking right now (the most that can be taken). Missing when the server does not say. */
 	available?: number;
 	active: boolean;
+	/** The accessory's photo (a link from the server, or a file on this phone until it has been uploaded). */
+	image?: string;
 }
 
 export interface Category {
