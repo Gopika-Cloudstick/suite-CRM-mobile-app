@@ -6,9 +6,10 @@ import { LinkText } from "@/common/components/ui/Section";
 import { Sheet } from "@/common/components/ui/Sheet";
 import { TODAY } from "@/common/config/appConfig";
 import { useOnOpen } from "@/common/hooks/useOnOpen";
+import { useFormErrors } from "@/common/hooks/useFormErrors";
 import { useAllBookings, useBranch, useCategoryAccess, useGarments, useScope } from "@/common/hooks/useLookups";
 import { toTitleCase } from "@/common/utils/format";
-import { toast } from "@/common/utils/toast";
+
 import { useAppSelector } from "@/store/hooks";
 import { canBook } from "@/modules/bookings/utils/bookingMath";
 import { CategorySheet } from "@/modules/inventory/components/InventorySheets";
@@ -22,7 +23,8 @@ interface Props {
 	onClose: () => void;
 }
 
-const blank = { name: "", phone: "", type: "garment", subject: "", event: "", source: "walk_in", cat: "", date: "", qty: "", notes: "", branch: "", garment: "" };
+const OTHER = "__other";
+const blank ={ name: "", phone: "", type: "garment", subject: "", event: "", source: "walk_in", cat: "", date: "", qty: "", notes: "", branch: "", garment: "" };
 const fromEnquiry = (e: Enquiry) => ({ name: e.name, phone: e.phone, type: e.type as string, subject: e.subject, event: e.event, source: e.source, cat: e.cat, date: e.date, qty: e.qty ? String(e.qty) : "", notes: e.notes, branch: e.branch, garment: e.garment ?? "" });
 
 export function EnquiryFormSheet({ visible, enquiry, onClose }: Props) {
@@ -38,28 +40,37 @@ export function EnquiryFormSheet({ visible, enquiry, onClose }: Props) {
 	// Someone who works in one branch records enquiries for it; someone working across all branches chooses.
 	const branchId = editing ? (enquiry?.branch ?? branch.id) : scope.all ? f.branch : branch.id;
 	const [newCat, setNewCat] = useState(false);
+	const [customName, setCustomName] = useState(false);
 	const seeCategories = useCategoryAccess();
-	useOnOpen(visible, () => { setF(enquiry ? fromEnquiry(enquiry) : blank); });
+	useOnOpen(visible, () => { setCustomName(false); setF(enquiry ? fromEnquiry(enquiry) : blank); });
 	const p = (k: keyof typeof blank) => (v: string) => setF((x) => ({ ...x, [k]: v }));
 
 	// Picking a garment from stock fills in its name and its category.
 	const pickGarment = (id: string) => {
+		if (id === OTHER) { setCustomName(true); setF((x) => ({ ...x, garment: "" })); return; }
+		setCustomName(false);
 		const g = garments.find((x) => x.id === id);
 		if (g) setF((x) => ({ ...x, subject: g.name, garment: g.id, cat: categories.includes(g.cat) ? g.cat : x.cat }));
 	};
 
+	const { errors, check } = useFormErrors(() => {
+		const qty = f.qty.trim();
+		const e: Record<string, string> = {};
+		if (!f.name.trim()) e.name = "Enter the name";
+		if (!editing && !branchId) e.branch = "Select the branch";
+		if (!/^\d{10}$/.test(f.phone)) e.phone = "Phone number must be 10 digits";
+		if (f.type === "event" && !f.subject.trim()) e.subject = "Enter what the customer enquired about";
+		if (!editing && !f.cat) e.cat = "Select a rental category";
+		if (qty && (!/^\d+$/.test(qty) || Number(qty) < 1)) e.qty = "Quantity must be a whole number, 1 or more";
+		// A new enquiry cannot be dated in the past; an old one keeps whatever date it was saved with.
+		if (!editing && f.date && f.date < TODAY) e.date = "The required date cannot be in the past";
+		if (!editing && f.type === "event" && f.event && f.event < TODAY) e.event = "The event date cannot be in the past";
+		if (!editing && !f.notes.trim()) e.notes = "Enter the reason";
+		return e;
+	}, visible);
 	const save = () => {
 		const qty = f.qty.trim();
-		if (!f.name.trim()) return toast("Enter the name");
-		if (!editing && !branchId) return toast("Select the branch");
-		if (!/^\d{10}$/.test(f.phone)) return toast("Phone number must be 10 digits");
-		if (f.type === "event" && !f.subject.trim()) return toast("Enter what the customer enquired about");
-		if (!editing && !f.cat) return toast("Select a rental category");
-		if (qty && (!/^\d+$/.test(qty) || Number(qty) < 1)) return toast("Quantity must be a whole number, 1 or more");
-		// A new enquiry cannot be dated in the past; an old one keeps whatever date it was saved with.
-		if (!editing && f.date && f.date < TODAY) return toast("The required date cannot be in the past");
-		if (!editing && f.type === "event" && f.event && f.event < TODAY) return toast("The event date cannot be in the past");
-		if (!editing && !f.notes.trim()) return toast("Enter the reason");
+		if (!check()) return;
 		const details = { name: toTitleCase(f.name.trim()), phone: f.phone, type: f.type as "garment" | "event", subject: f.subject.trim(), event: f.type === "event" ? f.event : "", source: f.source, cat: f.cat, garment: f.type === "garment" && f.garment ? f.garment : undefined, date: f.date, qty, notes: f.notes.trim() };
 		// Sent to the server; the list reloads from it, so the enquiry shows with its real number.
 		enquirySaveOnServer(details, branchId, enquiry?.id);
@@ -73,27 +84,27 @@ export function EnquiryFormSheet({ visible, enquiry, onClose }: Props) {
 						<Button label={editing ? "Save changes" : "Save enquiry"} block onPress={save} />
 					</>
 				} visible={visible} title={editing ? "Edit enquiry " + (enquiry?.code ?? "") : "New enquiry"} onClose={onClose}>
-				{!editing && scope.all ? <SelectField label="Branch" req value={f.branch} onChange={(v) => setF((x) => ({ ...x, branch: v, garment: "" }))} options={branches.map((b) => [b.id, b.name])} placeholder="Select branch" /> : null}
-				<TextField label="Name" req autoCapitalize="words" value={f.name} onChange={(v) => p("name")(toTitleCase(v))} />
-				<TextField label="Phone" req keyboard="phone-pad" maxLength={10} value={f.phone} onChange={(v) => p("phone")(v.replace(/\D/g, ""))} />
+				{!editing && scope.all ? <SelectField label="Branch" req error={errors.branch} value={f.branch} onChange={(v) => setF((x) => ({ ...x, branch: v, garment: "" }))} options={branches.map((b) => [b.id, b.name])} placeholder="Select branch" /> : null}
+				<TextField label="Name" req error={errors.name} autoCapitalize="words" value={f.name} onChange={(v) => p("name")(toTitleCase(v))} />
+				<TextField label="Phone" req error={errors.phone} keyboard="phone-pad" maxLength={10} value={f.phone} onChange={(v) => p("phone")(v.replace(/\D/g, ""))} />
 				<SelectField label="Enquiry source" value={f.source} onChange={p("source")} options={[["walk_in", "Walk-in"], ["phone", "Phone"], ["whatsapp", "WhatsApp"], ["other", "Other"]]} />
-				<SelectField label="Rental category" req={!editing} value={f.cat} onChange={p("cat")} options={categories.map((c) => [c, c])} placeholder="Select category" />
+				<SelectField label="Rental category" req={!editing} error={errors.cat} value={f.cat} onChange={p("cat")} options={categories.map((c) => [c, c])} placeholder="Select category" />
 				{seeCategories ? <LinkText label="+ New category" onPress={() => setNewCat(true)} /> : null}
 				{/* New enquiries are always about a garment. An older event enquiry keeps its event fields when edited. */}
 				{f.type === "event" ? (
 					<>
-						<DateField label="Event date" min={editing ? undefined : TODAY} value={f.event} onChange={p("event")} />
-						<TextField label="Event" req placeholder="Wedding, reception, graduation..." value={f.subject} onChange={p("subject")} />
+						<DateField label="Event date" error={errors.event} min={editing ? undefined : TODAY} value={f.event} onChange={p("event")} />
+						<TextField label="Event" req error={errors.subject} placeholder="Wedding, reception, graduation..." value={f.subject} onChange={p("subject")} />
 					</>
 				) : (
 					<>
-						<SelectField label="Pick a garment from stock (optional)" value="" onChange={pickGarment} options={garments.filter((g) => canBook(g, f.date || TODAY, f.date || TODAY, allBookings, buffer) && (!branchId || g.branch === branchId) && (!f.cat || g.cat === f.cat)).map((g) => [g.id, g.name + " · " + g.bc])} placeholder={branchId ? "Pick a garment" : "Select the branch first"} disabled={!branchId} />
-						<TextField label="Product / Garment (optional)" placeholder="Or type a name" value={f.subject} onChange={(v) => setF((x) => ({ ...x, subject: v, garment: "" }))} />
+						<SelectField label="Product / Garment (optional)" value={f.garment || (customName || f.subject ? OTHER : "")} onChange={pickGarment} options={[...garments.filter((g) => canBook(g, f.date || TODAY, f.date || TODAY, allBookings, buffer) && (!branchId || g.branch === branchId) && (!f.cat || g.cat === f.cat)).map((g): [string, string] => [g.id, g.name + " · " + g.bc]), [OTHER, "Other (type a name)"]]} placeholder={branchId ? "Pick a garment" : "Select the branch first"} disabled={!branchId} />
+						{!f.garment && (customName || f.subject) ? <TextField label="Garment name" placeholder="Type a name" value={f.subject} onChange={(v) => setF((x) => ({ ...x, subject: v, garment: "" }))} /> : null}
 					</>
 				)}
-				<DateField label="Required date (optional)" min={editing ? undefined : TODAY} value={f.date} onChange={p("date")} />
-				<TextField label="Quantity (optional)" keyboard="number-pad" value={f.qty} onChange={(v) => p("qty")(v.replace(/\D/g, ""))} />
-				<TextField label="Reason" req={!editing} multiline value={f.notes} onChange={p("notes")} />
+				<DateField label="Required date (optional)" error={errors.date} min={editing ? undefined : TODAY} value={f.date} onChange={p("date")} />
+				<TextField label="Quantity (optional)" error={errors.qty} keyboard="number-pad" value={f.qty} onChange={(v) => p("qty")(v.replace(/\D/g, ""))} />
+				<TextField label="Reason" req={!editing} error={errors.notes} multiline value={f.notes} onChange={p("notes")} />
 			</Sheet>
 			<CategorySheet visible={newCat} onClose={() => setNewCat(false)} onAdded={(name) => setF((x) => ({ ...x, cat: name }))} />
 		</>

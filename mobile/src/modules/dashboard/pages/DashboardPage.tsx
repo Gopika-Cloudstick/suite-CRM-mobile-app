@@ -26,6 +26,7 @@ import { isDueToday, isOverdue as transferOverdue } from "@/modules/transfers/ut
 import { useRentalQueues } from "@/modules/rentals/hooks/useRentalQueues";
 import { useDashboardStats } from "../hooks/useDashboardStats";
 import RoleDashboard from "../components/RoleDashboard";
+import Greeting from "../components/Greeting";
 
 const lakh = (n: number) => (n >= 100000 ? "₹" + (n / 100000).toFixed(2) + "L" : "₹" + Math.round(n).toLocaleString("en-IN"));
 
@@ -113,6 +114,7 @@ function AdminDashboard() {
 
 	const overview = (
 		<>
+			<Greeting />
 			{loansDue.length ? (
 				<View style={{ marginBottom: 12 }}>
 					<AlertList title="Garment Transfers to Return" subtitle="tap to view" items={loansDue.map((t) => ({ title: t.name, code: t.code, onPress: () => router.push({ pathname: "/transfers", params: { open: t.id } }), route: `${t.from} → ${t.to}`, late: !isDueToday(t), tag: isDueToday(t) ? "Due today" : "Overdue " + dshort(t.expected) }))} />

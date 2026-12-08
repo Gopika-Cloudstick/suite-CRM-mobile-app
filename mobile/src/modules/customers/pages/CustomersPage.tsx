@@ -24,7 +24,8 @@ import { CustomerFormSheet } from "../components/CustomerFormSheet";
 import { removeCustomer } from "../store/customerSlice";
 import type { Customer } from "../types/customer.types";
 import { custStats } from "../utils/customerStats";
-import { useCustomerFilters, useCustomerKind, useCustomersQuery, useCustomersTopHeight } from "../utils/customersUi";
+import { useCustomerFilters, useCustomerKind, useCustomersQuery } from "../utils/customersUi";
+import { CustomersTop } from "../components/CustomersTop";
 
 // One of the two Customers pages. The Rental / Sale switch and search are pinned above the pager (CustomersTop),
 // so each page is only its own stats and list, and swiping between them is the pager's own swipe.
@@ -38,7 +39,6 @@ function CustomersKindPage({ kind }: { kind: "rental" | "sale" }) {
 	const bookings = useBookings();
 	const sales = useAppSelector((s) => s.sales.sales);
 	const q = useCustomersQuery().toLowerCase();
-	const topH = useCustomersTopHeight();
 	const filters = useCustomerFilters();
 	const [form, setForm] = useState<"" | "add" | "edit">("");
 	const [picked, setPicked] = useState<Customer | null>(null);
@@ -93,7 +93,7 @@ function CustomersKindPage({ kind }: { kind: "rental" | "sale" }) {
 			<Screen
 				title="Customers"
 				root
-				refreshOffset={topH}
+				top={<CustomersTop />}
 				right={<><ExportAction path="/customer" name={sale ? "sale-customers" : "customers"} title="Download customers" query={exportQuery({ type: kind, search: q, branch_id: filters.branch, from_date: filters.from, to_date: filters.to, pending_only: !sale && !!filters.pending })} /><HeaderAction icon="plus" label={sale ? "Add sale customer" : "Add customer"} onPress={() => { setPicked(null); setForm("add"); }} /></>}
 				list={{
 					data: rows,
@@ -112,7 +112,6 @@ function CustomersKindPage({ kind }: { kind: "rental" | "sale" }) {
 					empty: <Empty text={sale ? "No sale customers yet" : "No customers found"} />
 				}}
 			>
-				<View style={{ height: Math.max(0, topH - 16) }} />
 				<View style={{ marginBottom: 16 }}>
 					{sale ? (
 						<KpiGrid>

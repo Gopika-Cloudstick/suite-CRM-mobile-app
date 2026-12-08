@@ -42,7 +42,8 @@ export function AlertList({ title, subtitle, items }: { title: string; subtitle:
 	const { colors } = useTheme();
 	const [open, setOpen] = useState(false);
 	const lateCount = items.filter((i) => i.late).length;
-	const accent = lateCount ? colors.danger : colors.primary;
+	// A warning is always red, whether the items are due today or already overdue.
+	const accent = colors.danger;
 	return (
 		<View style={{ borderRadius: radius.lg, backgroundColor: accent + "12", borderWidth: 1, borderColor: accent + "55", overflow: "hidden" }}>
 			<Pressable onPress={() => setOpen((v) => !v)} style={{ flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 12, paddingVertical: 10 }}>
@@ -65,7 +66,7 @@ export function AlertList({ title, subtitle, items }: { title: string; subtitle:
 								<AppText size="md" weight="semibold" numberOfLines={1}>{it.title} <AppText size="sm" style={{ color: colors.muted }}>{it.code}</AppText></AppText>
 								<AppText size="xs" numberOfLines={1} style={{ color: colors.muted }}>{it.route}</AppText>
 							</View>
-							<AppText size="xs" weight="bold" style={{ color: it.late ? colors.danger : colors.primary }}>{it.tag}</AppText>
+							<AppText size="xs" weight="bold" style={{ color: colors.danger }}>{it.tag}</AppText>
 						</Pressable>
 					))}
 				</View>

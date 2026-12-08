@@ -8,7 +8,7 @@ import { accessoryAlias, mapYear, alterationIds, getRawSettings, mapRolePermissi
 import { beginWrite, endWrite, refreshLists, syncAll, type ListKey } from "./sync";
 import { toast } from "@/common/utils/toast";
 import { productHistoryLoaded, setProductActive, setSaleCategoryActive } from "@/modules/sales/store/saleSlice";
-import { setCategoryActive, setAccessoryActive, addAccessory, accessoryReplaced, setGarmentAccessories, updateGarment } from "@/modules/inventory/store/inventorySlice";
+import { setCategoryActive, setAccessoryActive, addAccessory, accessoryReplaced, setGarmentAccessories, updateGarment, markDamaged, startRepair, finishRepair, writeOff } from "@/modules/inventory/store/inventorySlice";
 import type { AccessoryItem } from "@/modules/inventory/types/inventory.types";
 import { categoryActiveSet } from "@/modules/expenses/store/expenseSlice";
 import { setStaffActive, setRoleActive, setPerm, setSpecial, setAllPerms, rolePermsRestored, addRole, updateRole, deleteRole } from "@/modules/staff/store/staffSlice";
@@ -340,18 +340,26 @@ export const categoryActiveOnServer = (name: string, active: boolean) =>
 export const categoryDeleteOnServer = (name: string) => runAndSync(() => api.del(`/category/${catId(name)}/delete`), "Category deleted", ["garmentCategories"]);
 
 // Changes an accessory that is already on the server (name, rental price, total quantity).
-export const accessorySaveOnServer = (name: string, price: number, quantity: number, editId: string) =>
-	runAndSync(async () => {
+export async function accessorySaveOnServer(name: string, price: number, quantity: number, editId: string, image?: string) {
+	let photoFailed = false;
+	const saved = await runAndSync(async () => {
 		await accReady();
 		const made = (await api.patch(`/accessory/${aid(editId)}/update`, { name, rental_price: price, quantity })).data;
-		return { id: String(made?.id ?? aid(editId)), name, price, quantity, active: true };
+		const id = String(made?.id ?? aid(editId));
+		// A newly chosen photo is a file on this phone; one already on the server is left as it is.
+		if (isLocalFile(image)) await uploadFile(`/accessory/${id}/image`, image!).catch(() => { photoFailed = true; });
+		return { id, name, price, quantity, active: true, image };
 	}, "Accessory updated", ["accessories"]);
+	// Said after "Accessory updated" so the notice is not replaced by it.
+	if (saved && photoFailed) toast("Accessory saved, but its photo could not be uploaded. Edit it to try again.");
+	return saved;
+}
 
 let tempSeq = 0;
 // Adds an accessory. It is on screen (and returned) in the same moment as the touch under a temporary id; the server is told
 // afterwards. `onResolved` hears the real item when the server accepts it, or nothing when it refuses (the row is then taken off).
-export function accessoryAddOnServer(name: string, price: number, quantity: number, onResolved?: (tempId: string, real?: AccessoryItem) => void): AccessoryItem {
-	const item: AccessoryItem = { id: "tmp-" + ++tempSeq, name, price, quantity, available: quantity, active: true };
+export function accessoryAddOnServer(name: string, price: number, quantity: number, onResolved?: (tempId: string, real?: AccessoryItem) => void, image?: string): AccessoryItem {
+	const item: AccessoryItem = { id: "tmp-" + ++tempSeq, name, price, quantity, available: quantity, active: true, image };
 	store.dispatch(addAccessory(item));
 	beginWrite(); // from now on a refresh cannot overwrite the screen with the server's older list
 	toast("Accessory added"); // the row is already on screen; a refusal (below) reports itself and takes the row off
@@ -378,6 +386,9 @@ export function accessoryAddOnServer(name: string, price: number, quantity: numb
 			store.dispatch(accessoryReplaced({ tempId: item.id }));
 			tell();
 		}
+		// The photo goes after the id is known and handed on (so nothing waits on the upload); the list is read again below, once it
+		// has landed, so the server's photo shows. It is saved already, so a failed upload only says so.
+		if (realId && isLocalFile(image)) await uploadFile(`/accessory/${realId}/image`, image!).catch(() => toast("Accessory saved, but its photo could not be uploaded. Edit it to try again."));
 	})();
 	pendingAcc.add(job);
 	void job.catch(() => {}).then(() => {
@@ -412,16 +423,34 @@ export const garmentCreateOnServer = (p: GarmentPayload, branch: string) =>
 	runAndSync(async () => {
 		await accReady();
 		const made: any[] = (await api.post("/garment", { name: p.name, category_id: catId(p.cat), brand: p.brand, color: p.color, condition_grade: p.grade, purchase_cost: p.cost, rental_price: p.rent, purchase_date: p.bought || undefined, description: p.desc, branch_id: numId(branch), accessory_ids: p.acc.map(numId), is_active: p.active, sizes: p.sizes })).data ?? [];
-		if (isLocalFile(p.image)) await Promise.allSettled(made.map((g) => uploadFile(`/garment/${g.id}/image`, p.image!)));
+		if (isLocalFile(p.image)) await uploadToPieces(made.map((g) => g.id), p.image!);
 		return made.map((g) => String(g.barcode));
 	}, undefined);
+
+// Sends one photo to each new piece, one after another (parallel uploads of the same file made some fail), retrying once,
+// and says so if any piece is left without its photo.
+async function uploadToPieces(ids: (string | number)[], uri: string): Promise<void> {
+	let failed = 0;
+	for (const id of ids) {
+		try { await uploadFile(`/garment/${id}/image`, uri); }
+		catch {
+			try { await uploadFile(`/garment/${id}/image`, uri); } catch { failed++; }
+		}
+	}
+	if (failed) toast(`${failed} piece${failed === 1 ? "" : "s"} saved without a photo. Open the piece and add it again.`);
+}
 
 export const garmentUpdateOnServer = (id: string, size: string, p: GarmentPayload) =>
 	runAndSync(async () => {
 		await accReady();
 		if (isLocalFile(p.image)) await uploadFile(`/garment/${id}/image`, p.image!);
 		const r = (await api.patch(`/garment/${id}/update`, { name: p.name, category_id: catId(p.cat), brand: p.brand, size, color: p.color, condition_grade: p.grade, purchase_cost: p.cost, rental_price: p.rent, purchase_date: p.bought || undefined, description: p.desc, is_active: p.active, accessory_ids: p.acc.map(numId), sizes: p.sizes })).data;
-		return (r?.added?.length ?? 0) as number;
+		const added: any[] = Array.isArray(r?.added) ? r.added : [];
+			if (isLocalFile(p.image)) {
+				const newIds = added.map((g) => (g && typeof g === "object" ? g.id : undefined)).filter((x) => x != null);
+				if (newIds.length) await uploadToPieces(newIds, p.image!);
+			}
+			return added.length as number;
 	}, undefined);
 
 // Links accessories to a garment (the full list it should have), as the website does from a garment's page.
@@ -451,8 +480,18 @@ export function garmentAccessoriesOnServer(id: string, accessoryIds: string[], d
 
 export const garmentRetireOnServer = (id: string, reason: string) => runAndSync(() => api.post(`/garment/${id}/retire`, { reason }), "Garment retired");
 export const garmentRemoveOnServer = (id: string, reason: string) => runAndSync(() => api.del(`/garment/${id}/delete?reason=${encodeURIComponent(reason)}`), "Garment removed from stock");
-export const garmentDamageOnServer = (id: string, action: "mark_damaged" | "repair" | "return_to_stock" | "write_off", body: { note?: string; repairCost?: number; damage?: { description: string; missing: string; repair: number; replace: number } }, done: string) =>
-	runAndSync(() => api.post(`/garment/${id}/damage`, { action, note: body.note || undefined, repair_cost: action === "mark_damaged" ? undefined : body.repairCost, damage: action === "mark_damaged" && body.damage ? { description: body.damage.description, missing_items: body.damage.missing, repair_cost: body.damage.repair, replacement_cost: body.damage.replace } : undefined }), done);
+// The damage workflow lives on the server, but the garment screen reads its damage records and status from the app's own store,
+// so once the server accepts the step the same step is applied here. Without this the screen never moved on (no "Return to stock").
+export async function garmentDamageOnServer(id: string, action: "mark_damaged" | "repair" | "return_to_stock" | "write_off", body: { note?: string; repairCost?: number; damage?: { description: string; missing: string; repair: number; replace: number } }, done: string) {
+	const ok = await runAndSync(() => api.post(`/garment/${id}/damage`, { action, note: body.note || undefined, repair_cost: action === "mark_damaged" ? undefined : body.repairCost, damage: action === "mark_damaged" && body.damage ? { description: body.damage.description, missing_items: body.damage.missing, repair_cost: body.damage.repair, replacement_cost: body.damage.replace } : undefined }), done);
+	if (ok === undefined) return ok;
+	const note = body.note ?? "";
+	if (action === "mark_damaged") store.dispatch(markDamaged({ id, description: body.damage?.description ?? "Damaged", missing: body.damage?.missing ?? "" }));
+	else if (action === "repair") store.dispatch(startRepair({ id, cost: body.repairCost ?? 0, note }));
+	else if (action === "return_to_stock") store.dispatch(finishRepair({ id, note }));
+	else store.dispatch(writeOff({ id, reason: note }));
+	return ok;
+}
 
 // ---- Alterations ----
 type AltFields = { loc: string; req: string; desc: string; tailor: string; due: string };
@@ -614,12 +653,19 @@ export const saleCategoryDeleteOnServer = (name: string) => runAndSync(async () 
 
 export interface ProductPayload { name: string; cat: string; brand: string; color: string; cost: number; price: number; active: boolean; image?: string }
 const productBody = (p: ProductPayload, size: string) => ({ name: p.name, category_id: saleCat(p.cat), brand: p.brand, size, color: p.color, cost_price: p.cost, sale_price: p.price, is_active: p.active });
+// Uploads a product's photo, retrying once, and says so if it still fails (the product itself is already saved).
+async function uploadProductPhoto(id: string | number, uri: string): Promise<void> {
+	try { await uploadFile(`/sale-product/${id}/image`, uri); }
+	catch {
+		try { await uploadFile(`/sale-product/${id}/image`, uri); } catch { toast("The product was saved, but its photo could not be uploaded"); }
+	}
+}
 // New stock: one product (its own SKU) for each size.
 export const productCreateOnServer = (p: ProductPayload, branch: string, rows: { size: string; qty: number }[]) =>
 	runAndSync(async () => {
 		for (const r of rows) {
 			const made = (await api.post("/sale-product", { ...productBody(p, r.size), quantity: r.qty, branch_id: numId(branch) })).data as any;
-			if (made?.id && isLocalFile(p.image)) await uploadFile(`/sale-product/${made.id}/image`, p.image!).catch(() => toast("The product was saved, but its photo could not be uploaded"));
+			if (made?.id && isLocalFile(p.image)) await uploadProductPhoto(made.id, p.image!);
 		}
 		return rows.length;
 	}, rows.length === 1 ? "Product added to stock" : `${rows.length} products added to stock`);
@@ -631,7 +677,7 @@ export const productUpdateOnServer = (id: string, p: ProductPayload, own: { size
 		if (own.delta !== 0) await api.patch(`/sale-product/${id}/stock`, { adjust: own.delta, note: "Stock edited from the product form" });
 		for (const r of more) {
 			const made = (await api.post("/sale-product", { ...productBody(p, r.size), quantity: r.qty, branch_id: numId(branch) })).data as any;
-			if (made?.id && isLocalFile(p.image)) await uploadFile(`/sale-product/${made.id}/image`, p.image!).catch(() => {});
+			if (made?.id && isLocalFile(p.image)) await uploadProductPhoto(made.id, p.image!);
 		}
 		return more.length;
 	}, "Product updated");

@@ -2,7 +2,7 @@ import { useSyncExternalStore } from "react";
 import { Image } from "expo-image";
 
 import { api, ApiError } from "./client";
-import { mapAccessory, mapBooking, mapBranch, mapCategory, mapCustomer, mapDiscount, mapEnquiry, mapExpense, mapExpenseCategory, mapGarment, mapMovement, mapPermissions, mapYear, setRawSettings, mapProduct, mapReminder, mapSale, mapSaleCategory, mapTransfer, mapRole, mapSettings, mapStaff, roleWasRead } from "./mappers";
+import { mapAccessory, bookingsFromAlterations, mapBooking, mapBranch, mapCategory, mapCustomer, mapDiscount, mapEnquiry, mapExpense, mapExpenseCategory, mapGarment, mapMovement, mapPermissions, mapYear, setRawSettings, mapProduct, mapReminder, mapSale, mapSaleCategory, mapTransfer, mapRole, mapSettings, mapStaff, roleWasRead } from "./mappers";
 import { store } from "@/store";
 import { bookingsLoaded } from "@/modules/bookings/store/bookingSlice";
 import { yearsLoaded , branchesLoaded } from "@/modules/branches/store/branchSlice";
@@ -197,7 +197,7 @@ const pick = (r: any): any[] => (Array.isArray(r?.message) ? r.message : r?.mess
 
 async function doSync(me?: LoginUser) {
 	const gen = writeGen;
-	const [byModule, settings, branches, staff, rentalCust, saleCust, categories, accessories, garments, bookingRows, enquiryRows, discountRows, expenseRows, expenseCatRows, productRows, saleRows, saleCatRows, transferRows, productTransferRows, reminderRows, movementRows, yearRows, roleRows] = await Promise.all([
+	const [byModule, settings, branches, staff, rentalCust, saleCust, categories, accessories, garments, bookingRows, enquiryRows, discountRows, expenseRows, expenseCatRows, productRows, saleRows, saleCatRows, transferRows, productTransferRows, reminderRows, movementRows, yearRows, roleRows, alterationRows] = await Promise.all([
 		safe(api.get("/permissions/by-employee").then((r) => r.data ?? {}), {}),
 		safe(api.get("/setting").then((r) => r.data ?? {}), {}),
 		safe(api.list("/branch"), []),
@@ -220,7 +220,9 @@ async function doSync(me?: LoginUser) {
 		safe(api.list("/reminder"), []),
 		safe(api.list("/stock-movement"), []),
 		safe(api.get("/financial-year").then((r) => pick(r)), []),
-		safe(api.get("/role").then((r) => pick(r)), [])
+		safe(api.get("/role").then((r) => pick(r)), []),
+		// The alterations on their own: a role that may view Alterations but not Bookings (Tailoring) is served only by this list.
+		safe(api.list("/alteration"), [])
 	]);
 	setRawSettings(settings as Record<string, string>);
 	// A sale's lines and payments are in its own record.
@@ -252,6 +254,13 @@ async function doSync(me?: LoginUser) {
 		return detail ? mapBooking(detail, inv) : null;
 	});
 
+	// Bookings the booking list did not give (it is closed to some roles) are built from the alteration list, with their garment and customer.
+	const myRole = String(me?.role_id ?? 0);
+	// Only for a role that may not view Bookings: for any other role the booking list is the whole truth, and a booking built from
+	// alteration rows alone (no invoice, no payments) must never turn up among real ones.
+	const mayViewBookings = !!mapPermissions(myRole, byModule as any).perms[myRole]?.Booking?.view;
+	const fromAlt = bookingsFromAlterations(mayViewBookings ? [] : (alterationRows as any[]), { bookings: new Set(bookings.filter((b): b is NonNullable<typeof b> => !!b).map((b) => b.id)), garments: new Set((garments as any[]).map((g) => String(g.id))), customers: new Set([...(rentalCust as any[]), ...(saleCust as any[])].map((c) => String(c.id))) }, me?.branch_id != null ? String(me.branch_id) : "");
+
 	// Who is signed in, their role and what it allows.
 	const roleId = String(me?.role_id ?? 0);
 	const roles: Role[] = (roleRows as any[]).length ? (roleRows as any[]).map(mapRole) : [...new Map([
@@ -276,9 +285,9 @@ async function doSync(me?: LoginUser) {
 	// A role already read on the Roles screen keeps its switches: the refresh must never move them.
 	roles.forEach((r) => { if (roleWasRead(r.id)) { perms[r.id] = {}; special[r.id] = {} as any; } });
 	s(rolesRestored({ roles, perms, special }));
-	const custList = joinCustomers(rentalCust as any[], saleCust as any[]);
+	const custList = [...joinCustomers(rentalCust as any[], saleCust as any[]), ...fromAlt.customers.map((c) => ({ ...c, alsoSale: false }))];
 	s(customersLoaded(custList));
-	const mappedGarments = (garments as any[]).map((g) => mapGarment(g, accOf.get(g.id) ?? []));
+	const mappedGarments = [...(garments as any[]).map((g) => mapGarment(g, accOf.get(g.id) ?? [])), ...fromAlt.garments];
 	s(inventoryLoaded({ movements: (movementRows as any[]).map(mapMovement), garments: mappedGarments, categories: (categories as any[]).map(mapCategory), accessories: (accessories as any[]).map(mapAccessory) }));
 	// Warm the image cache now, so garment photos are already on the device when a list or detail screen opens.
 	const photos = mappedGarments.map((g) => g.image).filter((u): u is string => !!u);
@@ -289,6 +298,6 @@ async function doSync(me?: LoginUser) {
 	s(transfersLoaded([...(transferRows as any[]).map((t) => mapTransfer(t, "garment")), ...(productTransferRows as any[]).map((t) => mapTransfer(t, "product"))].sort((a, b) => b.date.localeCompare(a.date))));
 	s(remindersLoaded((reminderRows as any[]).map(mapReminder)));
 	s(discountsLoaded((discountRows as any[]).map(mapDiscount)));
-	s(bookingsLoaded(bookings.filter((b): b is NonNullable<typeof b> => !!b)));
+	s(bookingsLoaded([...bookings.filter((b): b is NonNullable<typeof b> => !!b), ...fromAlt.bookings]));
 	setHydrated(true);
 }

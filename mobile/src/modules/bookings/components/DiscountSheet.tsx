@@ -12,6 +12,7 @@ import { toast } from "@/common/utils/toast";
 import { useAppSelector } from "@/store/hooks";
 import { yearBlock } from "@/modules/branches/utils/financialYear";
 import { useOnOpen } from "@/common/hooks/useOnOpen";
+import { useFormErrors } from "@/common/hooks/useFormErrors";
 import type { Booking } from "../types/booking.types";
 import { balOf } from "../utils/bookingMath";
 
@@ -34,6 +35,15 @@ export function DiscountSheet({ booking: b, visible, onClose }: Props) {
 	useOnOpen(visible, () => { setMode("percent"); setValue(""); setCat(""); setReason(""); setCare(""); });
 
 	const inv = b.invoice;
+	const { errors, check } = useFormErrors(() => {
+		const v = Number(value);
+		const e: Record<string, string> = {};
+		if (!(v > 0)) e.value = "Enter the discount";
+		else if (mode === "percent" && v > 100) e.value = "The discount cannot be more than 100%";
+		if (!cat) e.cat = "Select a reason category";
+		if (!reason.trim()) e.reason = "Enter the reason for the discount";
+		return e;
+	}, visible);
 	const sub = inv?.sub ?? 0;
 	// What the person may still give: their limit, less what is already on this invoice and what is already waiting for approval.
 	const given = discountPct(sub, inv?.discount ?? 0) + pending.filter((d) => d.invoice === inv?.no && d.status === "pending").reduce((s, d) => s + d.pct, 0);
@@ -47,10 +57,8 @@ export function DiscountSheet({ booking: b, visible, onClose }: Props) {
 		if (blocked) return toast(blocked);
 		if (inv.status !== "active") return toast("A cancelled or closed invoice cannot be discounted");
 		if (balance <= 0) return toast("The invoice is fully paid, so a discount cannot be added");
-		if (!(v > 0)) return toast("Enter the discount");
-		if (mode === "percent" && v > 100) return toast("The discount cannot be more than 100%");
-		if (!cat) return toast("Select a reason category");
-		if (!reason.trim()) return toast("Enter the reason for the discount");
+		// Every missing or invalid field is highlighted together.
+		if (!check()) return;
 		const amount = resolveDiscount(sub - inv.discount, mode, v, cfg.tax);
 		if (amount <= 0) return toast("There is nothing left to discount on this invoice");
 		// The discount lowers what is owed, tax included. It cannot be more than what is still owed.
@@ -70,10 +78,10 @@ export function DiscountSheet({ booking: b, visible, onClose }: Props) {
 				</>
 			} visible={visible} title="Add discount" onClose={onClose}>
 			<SelectField label="Discount type" value={mode} onChange={(v) => { setMode(v as "percent" | "amount"); setValue(""); }} options={[["percent", "Percent (%)"], ["amount", "Fixed amount (₹, tax included)"]]} />
-			<TextField label={mode === "percent" ? "Discount (%)" : "Discount (₹)"} req value={value} onChange={(v) => setValue(v.replace(/[^\d.]/g, ""))} keyboard="decimal-pad" hint={`You can still give ${free}% (your limit is ${limit}%, ${round2(given)}% is already used or waiting). Above it is sent for approval.`} />
+			<TextField label={mode === "percent" ? "Discount (%)" : "Discount (₹)"} req error={errors.value} value={value} onChange={(v) => setValue(v.replace(/[^\d.]/g, ""))} keyboard="decimal-pad" hint={`You can still give ${free}% (your limit is ${limit}%, ${round2(given)}% is already used or waiting). Above it is sent for approval.`} />
 			<TextField label="Care of" value={care} onChange={setCare} hint="Who the discount is given in the name of (optional)" />
-			<SelectField label="Reason category" req value={cat} onChange={setCat} options={DISCOUNT_REASONS} placeholder="Select a category" />
-			<TextField label="Reason" req value={reason} onChange={setReason} />
+			<SelectField label="Reason category" req error={errors.cat} value={cat} onChange={setCat} options={DISCOUNT_REASONS} placeholder="Select a category" />
+			<TextField label="Reason" req error={errors.reason} value={reason} onChange={setReason} />
 		</Sheet>
 	);
 }

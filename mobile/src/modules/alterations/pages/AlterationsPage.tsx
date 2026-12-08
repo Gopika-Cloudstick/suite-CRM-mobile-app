@@ -86,7 +86,7 @@ export default function AlterationsPage() {
 	const picked = pick ? listRows.find((g) => g.key === pick.key) ?? null : null;
 
 	// The sheet and the PDF carry exactly the alterations the tab shows, with each one's own status.
-	const toPrint = (g: AlterationGroup): AlterationPrintRow => ({ booking: g.b.id, customer: cName(g.b.cust), garment: `${gName(g.it.gid)} ${gCode(g.it.gid)}`.trim(), list: g.list });
+	const toPrint = (g: AlterationGroup): AlterationPrintRow => ({ booking: g.b.id, customer: cName(g.b.cust), phone: customers.find((c) => c.id === g.b.cust)?.phone, pickup: g.b.pickup, garment: gName(g.it.gid), code: gCode(g.it.gid), list: g.list });
 	const heading = tab === "all" ? "All alterations" : statusOf(tab)[0] + " alterations";
 	// A row's Print is the website's alteration sheet for its booking: every garment of the booking that has alterations.
 	const printSheet = (g: AlterationGroup) => {

@@ -3,7 +3,7 @@ import * as FileSystem from "expo-file-system/legacy";
 import * as Print from "expo-print";
 
 import { deliverFile } from "@/common/api/exporter";
-import { dfmt, titleCase } from "@/common/utils/format";
+import { dfmt } from "@/common/utils/format";
 import type { Alteration, Booking } from "@/modules/bookings/types/booking.types";
 import { altGroupStatus, itemAlts } from "@/modules/bookings/utils/bookingMath";
 import { SHEET_CSS } from "./sheetCss";
@@ -14,7 +14,7 @@ export interface AlterationSheetSection {
 	barcode: string;
 	tailor: string;
 	expected: string;
-	rows: { location: string; requirement: string; description: string }[];
+	rows: { location: string; requirement: string; description: string; tailor: string; expected: string; status: string }[];
 }
 
 /** The alteration sheet exactly as the website prints it: one page for the whole booking, every garment that has alterations. */
@@ -51,6 +51,10 @@ async function logo(): Promise<string> {
 	return logoUri ?? "";
 }
 
+// The website's dates in the sheet: 08-Dec-2026.
+const dash = (iso?: string | null) => { const t = dfmt(iso); return t.split(" ").length === 3 ? t.split(" ").join("-") : t; };
+const toRow = (a: Alteration) => ({ location: a.loc, requirement: a.req ?? "", description: a.desc ?? "", tailor: a.tailor || "-", expected: a.due ? dash(a.due) : "-", status: a.status });
+
 /** The sheet's data for a booking: every garment with alterations, its tailors, its last due date and each piece of work. */
 export function buildAlterationSheet(b: Booking, o: { company: string; customer: string; phone: string; garmentOf: (gid: string) => { name: string; code: string } }): AlterationSheet {
 	const garments = b.items.filter((it) => it.status !== "removed" && it.alt);
@@ -70,11 +74,31 @@ export function buildAlterationSheet(b: Booking, o: { company: string; customer:
 				garment: g.name,
 				barcode: g.code,
 				tailor: [...new Set(list.map((a) => a.tailor).filter(Boolean))].join(", ") || "-",
-				expected: dues.length ? dfmt(dues[dues.length - 1]) : "-",
-				rows: list.map((a) => ({ location: a.loc, requirement: a.req ?? "", description: a.desc ?? "" }))
+				expected: dues.length ? dash(dues[dues.length - 1]) : "-",
+				rows: list.map(toRow)
 			};
 		})
 	};
+}
+
+const ALT_CSS = `.at{margin:0 0 14px;page-break-inside:auto}
+.at__band{display:flex;justify-content:space-between;align-items:center;gap:12px;background:#f4f2ee;padding:10px 14px;margin-bottom:4px}
+.at__book{font-size:13px;font-weight:700;color:#1b1b1f}
+.at__info{font-size:10.5px;color:#6b7a90}
+.at__info i{font-style:normal;padding:0 6px;color:#9aa6b8}
+.at__table{width:100%;border-collapse:collapse;table-layout:fixed;font-size:11px}
+.at__table th{background:#1f1b18;color:#fff;text-align:left;font-size:9px;font-weight:700;text-transform:uppercase;padding:8px 6px;letter-spacing:.02em}
+.at__table td{padding:9px 6px;border-bottom:1px solid #e4ded6;vertical-align:top;color:#1b1b1f;word-wrap:break-word}
+.at__table .r{text-align:right}
+.at__table tr{page-break-inside:avoid;break-inside:avoid}`;
+
+/** The website's booking block: a grey band (booking, customer, pickup, count), then one row per alteration with every garment of the booking together. */
+function bookingTable(reference: string, all: AlterationSheetSection[], customer = "", pickup = ""): string {
+	const sections = all.filter((c) => c.rows.length > 0);
+	const n = sections.reduce((t, c) => t + c.rows.length, 0);
+	const info = [customer, pickup ? "Pickup " + dash(pickup) : "", `${n} ${n === 1 ? "alteration" : "alterations"}`].filter(Boolean).map(esc).join("<i>|</i>");
+	const body = sections.map((c) => c.rows.map((r, i) => `<tr><td>${i === 0 ? esc(`${c.garment} (${c.barcode})`) : ""}</td><td>${esc(r.location)}</td><td>${esc(r.requirement)}</td><td>${esc(r.tailor)}</td><td>${esc(r.expected)}</td><td>${esc(words(r.status))}</td><td class='r'>0.00</td></tr>`).join("")).join("");
+	return `<section class='at'><div class='at__band'><span class='at__book'>Booking ${esc(reference)}</span><span class='at__info'>${info}</span></div><table class='at__table'><colgroup><col style='width:22%'><col style='width:15%'><col style='width:12%'><col style='width:15%'><col style='width:16%'><col style='width:12%'><col style='width:8%'></colgroup><thead><tr><th>Garment</th><th>Measurement</th><th>CM/Inch</th><th>Assigned To</th><th>Expected Completion</th><th>Status</th><th class='r'>Charge</th></tr></thead><tbody>${body}</tbody></table></section>`;
 }
 
 function sheetBody(s: AlterationSheet, logoSrc: string): string {
@@ -82,21 +106,13 @@ function sheetBody(s: AlterationSheet, logoSrc: string): string {
 	if (s.status) meta.push(["Status", words(s.status)]);
 	if (s.pickup) meta.push(["Pickup", dfmt(s.pickup)]);
 	meta.push(["Date", dfmt(todayIso())]);
-	const sections = s.sections.filter((c) => c.rows.length > 0);
-	const body = sections.map((c) => {
-		const cell = `<td class='po__garment' rowspan='${c.rows.length}'><p class='po__name'>${esc(c.garment)}</p><p class='po__sub'>${esc(c.barcode)}</p><p class='po__line'>Tailor: <b>${esc(c.tailor)}</b></p><p class='po__line'>Due: <b>${esc(c.expected)}</b></p></td>`;
-		return `<tbody style='page-break-inside:avoid;break-inside:avoid'>${c.rows.map((r, i) => `<tr>${i === 0 ? cell : ""}<td class='c'>${i + 1}</td><td>${esc(r.location)}</td><td>${esc(r.requirement)}${r.description ? `<div class='po__sub'>${esc(r.description)}</div>` : ""}</td></tr>`).join("")}</tbody>`;
-	}).join("");
-	const table = `<section class='po__section'><p class='po__name'>Booking ${esc(s.reference)} <span class='po__sub'>${sections.length} ${sections.length === 1 ? "garment" : "garments"}</span></p><table class='po__table po__table--fixed'><thead><tr><th>Garment</th><th class='c'>#</th><th>Measurement</th><th>CM/Inch</th></tr></thead>${body}</table></section>`;
-	const kv = s.phone ? `<dl class='po__kv po__kv--tag'><dt>Phone</dt><dd>${esc(s.phone)}</dd></dl>` : "";
+	const table = bookingTable(s.reference, s.sections, s.customer, s.pickup);
 	return `<header class='po__head'>${logoSrc ? `<img class='po__logo' src='${logoSrc}' alt=''>` : `<span class='po__brand'>${esc(s.company)}</span>`}<div class='po__doc'><h1 class='po__title'>Alteration Sheet</h1><div class='po__meta'>${meta.map(([k, v]) => `<div>${esc(k)} <b>${esc(v)}</b></div>`).join("")}</div></div></header>`
-		+ `<section class='po__parties'><div class='po__from'><p class='po__label'>From</p><p class='po__name'>${esc(s.company)}</p></div><div class='po__panel'><p class='po__label'>Customer</p><p class='po__name'>${esc(s.customer || "-")}</p>${kv}</div></section>`
-		+ `<section class='po__section'><p class='po__label'>Alterations</p>${table}</section>`
-		+ `<section class='po__sign'><p class='po__label'>Tailor signature</p><div class='po__sign-line'><b>For ${esc(s.company)}</b></div></section>`
+		+ `<div style='margin-top:18px'>${table}</div>`
 		+ `<footer class='po__foot'><span>${esc(s.company)} · Alteration ${esc(s.reference)}</span><span>Generated ${generatedOn()}</span></footer>`;
 }
 
-const page = (title: string, inner: string) => `<!doctype html><html><head><meta charset="utf-8"><title>${esc(title)}</title><style>${SHEET_CSS}@page{size:A4 portrait;margin:12mm}body{margin:0}</style></head><body><div class='po'>${inner}</div></body></html>`;
+const page = (title: string, inner: string) => `<!doctype html><html><head><meta charset="utf-8"><title>${esc(title)}</title><style>${SHEET_CSS}${ALT_CSS}@page{size:A4 portrait;margin:12mm}body{margin:0}</style></head><body><div class='po'>${inner}</div></body></html>`;
 
 export async function alterationSheetHtml(s: AlterationSheet): Promise<string> {
 	return page("Alteration " + s.reference, sheetBody(s, await logo()));
@@ -159,17 +175,35 @@ async function renderPdf(html: string, name: string): Promise<string> {
 export interface AlterationPrintRow {
 	booking: string;
 	customer: string;
+	phone?: string;
+	pickup?: string;
 	garment: string;
+	code: string;
 	list: Alteration[];
 }
 
-// The status-tab list uses the same page, header and dark table as the sheet.
+// The list follows the website's sheet: one block per booking, with every garment of that booking (and every alteration of each
+// garment) together under it, instead of one flat row per alteration.
 async function listHtml(rows: AlterationPrintRow[], heading: string): Promise<string> {
 	const logoSrc = await logo();
 	const n = rows.reduce((t, r) => t + r.list.length, 0);
-	const body = rows.flatMap((r) => r.list.map((a) => `<tr><td>${esc(r.booking)}</td><td>${esc(r.customer)}</td><td>${esc(r.garment)}</td><td><b>${esc(a.loc)}</b>${a.req ? `<div>${esc(a.req)}</div>` : ""}${a.desc ? `<div class='po__sub'>${esc(a.desc)}</div>` : ""}</td><td>${esc(a.tailor) || "-"}</td><td>${esc(dfmt(a.due))}</td><td>${esc(titleCase(a.status.replace(/_/g, " ")))}</td></tr>`)).join("");
-	return page(heading, `<header class='po__head'>${logoSrc ? `<img class='po__logo' src='${logoSrc}' alt=''>` : ""}<div class='po__doc'><h1 class='po__title'>${esc(heading)}</h1><div class='po__meta'><div>Alterations <b>${n}</b></div><div>Date <b>${esc(dfmt(todayIso()))}</b></div></div></div></header>`
-		+ `<table class='po__table po__list'><thead><tr><th>Booking</th><th>Customer</th><th>Garment</th><th>Work</th><th>Tailor</th><th>Expected</th><th>Status</th></tr></thead><tbody>${body}</tbody></table>`
+	const byBooking = new Map<string, AlterationPrintRow[]>();
+	for (const r of rows) byBooking.set(r.booking, [...(byBooking.get(r.booking) ?? []), r]);
+	const blocks = [...byBooking.entries()].map(([booking, garments]) => {
+		const sections: AlterationSheetSection[] = garments.map((r) => {
+			const dues = r.list.map((a) => a.due).filter(Boolean).sort();
+			return {
+				garment: r.garment,
+				barcode: r.code,
+				tailor: [...new Set(r.list.map((a) => a.tailor).filter(Boolean))].join(", ") || "-",
+				expected: dues.length ? dash(dues[dues.length - 1]) : "-",
+				rows: r.list.map(toRow)
+			};
+		});
+		return bookingTable(booking, sections, garments[0].customer, garments[0].pickup);
+	}).join("");
+	return page(heading, `<header class='po__head'>${logoSrc ? `<img class='po__logo' src='${logoSrc}' alt=''>` : ""}<div class='po__doc'><h1 class='po__title'>${esc(heading)}</h1><div class='po__meta'><div>Bookings <b>${byBooking.size}</b></div><div>Alterations <b>${n}</b></div><div>Date <b>${esc(dfmt(todayIso()))}</b></div></div></div></header>`
+		+ `<div style='margin-top:18px'>${blocks}</div>`
 		+ `<footer class='po__foot'><span>${esc(heading)}</span><span>Generated ${generatedOn()}</span></footer>`);
 }
 

@@ -14,7 +14,7 @@ import { showTabBar, tabBarHidden } from "@/common/hooks/useTabBarScroll";
 import { useTheme } from "@/common/theme/ThemeProvider";
 import { shadow } from "@/common/theme/shadows";
 import { openTab } from "@/common/utils/openTab";
-import { FOOTER_OF_PAGE, TAB_NAMES, holdTabs, isProgrammaticMove, jumpToPage, pressTab, registerPager, reportPosition, reportSettled, setLanded, useActiveTabBy } from "@/common/utils/tabState";
+import { FOOTER_OF_PAGE, TAB_NAMES, holdTabs, registerResync, syncToPage, isProgrammaticMove, jumpToPage, pressTab, registerPager, reportPosition, reportSettled, setLanded, useActiveTabBy, registerPosition, usePagerPosition } from "@/common/utils/tabState";
 
 // The four swipeable pages. "More" is its own screen outside the pager, opened from the header menu.
 // The footer is a floating pill: two pages, the round scan button in the middle, then two more pages.
@@ -28,6 +28,25 @@ const TAB_ITEMS: { tab: "index" | "bookings" | "rentals" | "customers"; label: s
 const BAR_HEIGHT = 68;
 const SCAN_SIZE = 66;
 
+const FILL = { position: "absolute", top: 0, left: 0, right: 0, bottom: 0, borderRadius: 23, overflow: "hidden" } as const;
+
+// The curved highlight is always drawn and only fades, so its rounded corners are never lost on Android. Two layers share the
+// look: one follows the pager's live position natively (so it moves with the finger, no lag), the other is a quick native
+// fade that answers taps and back at once. Everything runs on the native driver; nothing is read per frame in JavaScript.
+function Highlight({ index, on, position, color, gradient }: { index: number; on: boolean; position: ReturnType<typeof usePagerPosition>; color: string; gradient: string[] }) {
+	const [fade] = useState(() => new Animated.Value(on ? 1 : 0));
+	useEffect(() => {
+		Animated.timing(fade, { toValue: on ? 1 : 0, duration: 110, useNativeDriver: true }).start();
+	}, [on, fade]);
+	const live = position ? (position as Animated.Value).interpolate({ inputRange: [index - 1, index, index + 1], outputRange: [0, 1, 0], extrapolate: "clamp" }) : null;
+	return (
+		<>
+			<Animated.View collapsable={false} pointerEvents="none" style={[FILL, { backgroundColor: color, opacity: fade }]}><GradientFill colors={gradient} radius={23} /></Animated.View>
+			{live ? <Animated.View collapsable={false} pointerEvents="none" style={[FILL, { backgroundColor: color, opacity: live }]}><GradientFill colors={gradient} radius={23} /></Animated.View> : null}
+		</>
+	);
+}
+
 // The one footer, mounted once in the (main) layout so it never re-mounts or swaps while switching.
 export function TabBar() {
 	const { colors, gradients, dark } = useTheme();
@@ -35,6 +54,7 @@ export function TabBar() {
 	const pathname = usePathname();
 	const footer = useActiveTabBy((p) => FOOTER_OF_PAGE[p]);
 	const active = pathname === "/more" ? FOOTER_OF_PAGE[TAB_NAMES.length - 1] : footer;
+	const position = usePagerPosition();
 
 	// Arriving on a section always brings the footer back, even if the last page scrolled it away.
 	useEffect(() => { showTabBar(); }, [pathname]);
@@ -94,7 +114,7 @@ export function TabBar() {
 			>
 				<View collapsable={false} style={{ width: 58, height: 46, alignItems: "center", justifyContent: "center" }}>
 					{/* The curved highlight is always drawn and only fades in/out, so its rounded corners are never lost on Android. */}
-					<View collapsable={false} pointerEvents="none" style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0, borderRadius: 23, overflow: "hidden", backgroundColor: colors.accentSoft, opacity: on ? 1 : 0 }}><GradientFill colors={soft(colors.accentSoft, dark)} radius={23} /></View>
+					<Highlight index={i} on={on} position={position} color={colors.accentSoft} gradient={soft(colors.accentSoft, dark)} />
 					<Icon name={item.icon} size={on ? 24 : 22} color={on ? colors.primary : colors.muted} />
 				</View>
 			</Pressable>
@@ -127,8 +147,9 @@ export function TabBar() {
 
 // Renders nothing; it only feeds the live pager position to the footer and the header, so both
 // switch the moment a page is more than half way across instead of after the swipe settles.
-export function PagerBridge({ state, position, navigateToTab }: MaterialTopTabBarProps) {
+export function PagerBridge({ state, navigateToTab, position }: MaterialTopTabBarProps) {
 	const last = useRef(state.index);
+	useEffect(() => { registerPosition(position); return () => registerPosition(null); }, [position]);
 	const screen = useNavigation();
 	// The back handler below is registered once, so it reads the pager's newest state and navigator through these.
 	const live = useRef({ state, navigateToTab });
@@ -174,8 +195,7 @@ export function PagerBridge({ state, position, navigateToTab }: MaterialTopTabBa
 		return () => registerPager(null);
 	}, [navigateToTab, state.routes]);
 
-	// A hard swipe must never skip pages: from Delivery & Return one swipe goes to the next queue (Pending, Delivered,
-	// Overdue, Returned) and only after the last one on to Customers. If the pager lands more than one page away
+	// A hard swipe must never skip pages. If the pager lands more than one page away
 	// without a tap having asked for it, bring it back to the page right next to where it started.
 	const settled = useRef(state.index);
 	useEffect(() => {
@@ -194,20 +214,20 @@ export function PagerBridge({ state, position, navigateToTab }: MaterialTopTabBa
 		reportSettled(state.index);
 	}, [state.index, state.routes, navigateToTab]);
 
-	useEffect(() => { setLanded(state.index); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+	// No per-frame listener on the pager position: a JS listener on a native-driven value makes the native side send every frame of
+	// a drag to JavaScript, which is what made swiping lag and flicker. The header and footer follow the page the moment the pager
+	// commits to it (on release), which is when the index changes.
 	useEffect(() => {
-		const id = position.addListener(({ value }) => {
-			const whole = Math.round(value);
-			setLanded(Math.abs(value - whole) < 0.02 ? Math.max(0, Math.min(state.routes.length - 1, whole)) : -1);
-			const next = Math.max(0, Math.min(state.routes.length - 1, Math.round(value)));
-			if (next === last.current) return;
-			last.current = next;
-			reportPosition(next);
-		});
-		return () => position.removeListener(id);
-	}, [position, state.routes]);
-
-	// Using `position` in a native-driven style keeps it native, so the listener gets frame updates.
-	const anchor = position.interpolate({ inputRange: [0, 1], outputRange: [0, 0] });
-	return <Animated.View pointerEvents="none" style={{ position: "absolute", width: 0, height: 0, opacity: anchor }} />;
+		last.current = state.index;
+		setLanded(state.index);
+		reportPosition(state.index);
+		// Once the slide is over, make the header and footer match the page that is really in front.
+		const t = setTimeout(() => syncToPage(state.index), 500);
+		return () => clearTimeout(t);
+	}, [state.index]);
+	useEffect(() => {
+		registerResync(() => syncToPage(live.current.state.index));
+		return () => registerResync(null);
+	}, []);
+	return null;
 }

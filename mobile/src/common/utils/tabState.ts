@@ -83,6 +83,20 @@ export function useLanded() {
 	return useSyncExternalStore((cb) => { landedListeners.add(cb); return () => { landedListeners.delete(cb); }; }, () => landed);
 }
 
+// The pager's live scroll position (in pages). The footer interpolates it natively for the highlight, so the highlight
+// follows the finger frame by frame without a single JavaScript call per frame.
+type PagerPosition = import("react-native").Animated.AnimatedInterpolation<number> | import("react-native").Animated.Value;
+let position: PagerPosition | null = null;
+const positionListeners = new Set<() => void>();
+export function registerPosition(next: PagerPosition | null) {
+	if (position === next) return;
+	position = next;
+	positionListeners.forEach((l) => l());
+}
+export function usePagerPosition() {
+	return useSyncExternalStore((cb) => { positionListeners.add(cb); return () => { positionListeners.delete(cb); }; }, () => position);
+}
+
 export function subscribeTab(cb: () => void) {
 	listeners.add(cb);
 	return () => { listeners.delete(cb); };
@@ -179,3 +193,31 @@ export function setPagerAnimated(next: boolean) {
 export function usePagerAnimated() {
 	return useSyncExternalStore((cb) => { animListeners.add(cb); return () => { animListeners.delete(cb); }; }, () => animated);
 }
+
+// A finger on the pager always wins. Any delayed move from an earlier tap (the "make sure it landed" re-drive, the animation
+// switch-back, a far jump waiting for the pager) is dropped, so it can never pull the pager back, or freeze it mid-slide, while you swipe.
+export function cancelPendingJumps() {
+	jumpToken++;
+	pendingMove = null;
+	if (jumpTimer) { clearTimeout(jumpTimer); jumpTimer = null; }
+	if (verifyTimer) { clearTimeout(verifyTimer); verifyTimer = null; }
+	if (animTimer) { clearTimeout(animTimer); animTimer = null; }
+	clearLock();
+	setPagerAnimated(true);
+}
+
+// Called once the pager is at rest: the header and footer are made to name the page that is really on screen, whatever the
+// tap lock, an earlier report or a missed update said before. (Not while More is open: that hold lifts by itself.)
+export function syncToPage(index: number) {
+	settled = index;
+	clearLock();
+	if (held) return;
+	set(index);
+	setLanded(index);
+}
+
+// The layout calls this when a swipe ends, which is the moment the pager is at rest.
+let resync: (() => void) | null = null;
+export function registerResync(fn: (() => void) | null) { resync = fn; }
+export function resyncPager() { resync?.(); }
+

@@ -5,10 +5,11 @@ const listeners = new Set<() => void>();
 
 const emit = () => listeners.forEach((l) => l());
 
-export function toast(message: string) {
+// Pass a list to show every problem at once (one per line), e.g. all the invalid fields of a form.
+export function toast(message: string | string[]) {
 	current = "";
 	emit();
-	current = message;
+	current = Array.isArray(message) ? message.join("\n") : message;
 	emit();
 }
 

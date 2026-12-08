@@ -7,6 +7,7 @@ import { Avatar } from "@/common/components/ui/Avatar";
 import { Button } from "@/common/components/ui/Button";
 import { Card } from "@/common/components/ui/Card";
 import { BankField } from "@/common/components/ui/BankField";
+import { useFormErrors } from "@/common/hooks/useFormErrors";
 import { SelectField, TextField } from "@/common/components/ui/Fields";
 import { Icon } from "@/common/components/ui/Icon";
 import { IconTile } from "@/common/components/ui/IconTile";
@@ -68,13 +69,19 @@ export function DeliverSheet({ booking: b, visible, onClose }: Props) {
 		toast(gOf(it.gid).name + " scanned");
 	};
 
+	// The full security deposit is collected before handover; a part payment is not accepted.
+	const depositNow = depNeed ? +dep || b.deposit!.required : null;
+	const { errors, check } = useFormErrors(() => {
+		const e: Record<string, string> = {};
+		if (depositNow !== null && depositNow < b.deposit!.required) e.dep = "Collect the full security deposit of " + money(b.deposit!.required);
+		if (depositNow !== null && dmode !== "cash" && !dbank) e.bank = "Select the bank";
+		return e;
+	}, visible);
 	const confirm = () => {
 		if (left) return toast("Check every garment before verifying");
 		if (accPending.length) return toast("Verify all accessories of " + gOf(accPending[0].gid).name + " before handing it over");
-		// The full security deposit is collected before handover; a part payment is not accepted.
-		const deposit = depNeed ? +dep || b.deposit!.required : null;
-		if (deposit !== null && deposit < b.deposit!.required) return toast("Collect the full security deposit of " + money(b.deposit!.required));
-		if (deposit !== null && dmode !== "cash" && !dbank) return toast("Select the bank");
+		if (!check()) return;
+		const deposit = depositNow;
 		// Only verifies: the booking becomes Delivered when the pickup handover is confirmed.
 		dispatch(verifyDelivery(b.id, deposit, deposit !== null ? { mode: dmode, bank: dmode === "cash" ? "" : dbank, ref: dref.trim() } : undefined));
 		onClose();
@@ -157,9 +164,9 @@ export function DeliverSheet({ booking: b, visible, onClose }: Props) {
 				{depNeed ? (
 					<Card title="Security deposit">
 						<Stack>
-							<TextField label="Amount" keyboard="decimal-pad" placeholder={String(b.deposit!.required)} hint={"Required " + money(b.deposit!.required)} value={dep} onChange={setDep} />
+							<TextField label="Amount" keyboard="decimal-pad" placeholder={String(b.deposit!.required)} hint={"Required " + money(b.deposit!.required)} error={errors.dep} value={dep} onChange={setDep} />
 							<SelectField label="Mode" value={dmode} onChange={setDmode} options={PAY_MODES} />
-							{dmode !== "cash" ? <BankField value={dbank} onChange={setDbank} /> : null}
+							{dmode !== "cash" ? <BankField req error={errors.bank} value={dbank} onChange={setDbank} /> : null}
 							<TextField label="Reference" value={dref} onChange={setDref} />
 							<AppText size="sm" color="muted">Entered {money(entered)} of {money(b.deposit!.required)}</AppText>
 						</Stack>

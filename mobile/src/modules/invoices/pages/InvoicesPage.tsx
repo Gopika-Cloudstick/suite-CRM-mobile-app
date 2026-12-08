@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { View } from "react-native";
-import { router } from "expo-router";
+import { router, useLocalSearchParams } from "expo-router";
 
 import { Screen } from "@/common/components/layout/Screen";
 import { AppText } from "@/common/components/ui/AppText";
@@ -10,7 +10,11 @@ import { Empty } from "@/common/components/ui/Empty";
 import { ListItem } from "@/common/components/ui/Rows";
 import { SearchFilter } from "@/common/components/ui/FindList";
 import { StatTiles } from "@/common/components/ui/Pipeline";
-import { useBookings, useCan, useCustomers, useGarments } from "@/common/hooks/useLookups";
+import { useBookings, useCan, useCustomers, useGarments, useSpecial } from "@/common/hooks/useLookups";
+import { ConfirmSheet } from "@/common/components/ui/ReasonSheet";
+import { invoiceDeleteOnServer } from "@/common/api/writes";
+import { DiscountSheet } from "@/modules/bookings/components/DiscountSheet";
+import { PaymentSheet } from "@/modules/bookings/components/PaymentSheet";
 import { dfmt, money, plural } from "@/common/utils/format";
 import { balOf, invTotal, rentalOf } from "@/modules/bookings/utils/bookingMath";
 import { InvoiceViewer } from "@/modules/bookings/components/InvoiceViewer";
@@ -51,25 +55,30 @@ export default function InvoicesPage() {
 
 
 
-	// Tapping an invoice opens its PDF straight away; the invoice page (payments, discount, edit, cancel) is the "Details" link on the row.
-	// Looked up by id so the PDF, the edit sheet and the cancel sheet always see the latest booking after a change.
+	// Tapping an invoice opens its PDF, as on the website. Everything else (WhatsApp, payment, discount, edit, cancel, delete) is a button
+	// under the PDF. Looked up by id so the PDF and every sheet always see the latest booking after a change.
+	// Other screens open an invoice here with ?open=<booking id>.
 	const can = useCan();
-	const [viewingId, setViewingId] = useState("");
-	const [sheet, setSheet] = useState<"" | "edit" | "status">("");
+	const special = useSpecial();
+	const { open } = useLocalSearchParams<{ open?: string }>();
+	const [viewingId, setViewingId] = useState(open ?? "");
+	const [sheet, setSheet] = useState<"" | "pay" | "discount" | "edit" | "status" | "delete">("");
 	const [sheetId, setSheetId] = useState("");
 	const viewing = bookings.find((x) => x.id === viewingId && x.invoice) ?? null;
 	const sheetBooking = bookings.find((x) => x.id === sheetId && x.invoice) ?? null;
 	const setViewing = (b: { id: string } | null) => setViewingId(b?.id ?? "");
 	// The PDF closes first, then the sheet opens, so two modals are never on screen together.
-	const openSheet = (kind: "edit" | "status") => {
+	const openSheet = (kind: "pay" | "discount" | "edit" | "status" | "delete") => {
 		setSheetId(viewingId);
 		setViewingId("");
 		setTimeout(() => setSheet(kind), 350);
 	};
-	const actions = viewing && viewing.invoice!.status === "active" && can("Invoice", "change")
-		? [{ label: "Edit invoice", onPress: () => openSheet("edit") }, { label: "Cancel invoice", variant: "danger" as const, onPress: () => openSheet("status") }]
-		: undefined;
-	const details = (id: string) => router.push({ pathname: "/invoice/[id]", params: { id } });
+	const mayChange = can("Invoice", "change");
+	const live = viewing?.invoice!.status === "active";
+	const actions = viewing ? [
+		...(live && mayChange ? [{ label: "Edit invoice", onPress: () => openSheet("edit") }, { label: "Cancel invoice", variant: "danger" as const, onPress: () => openSheet("status") }] : []),
+		...(!live && mayChange && special("delete_invoice") ? [{ label: "Delete permanently", variant: "danger" as const, onPress: () => openSheet("delete") }] : [])
+	] : undefined;
 
 	return (
 		<>
@@ -85,7 +94,7 @@ export default function InvoicesPage() {
 							<ListItem
 								title={inv.no}
 								subtitle={`${custOf(b.cust)?.name ?? "-"} · ${dfmt(inv.date)}`}
-								right={<><Badge status={inv.status} label={inv.status === "changed" ? "Changed" : undefined} /><AppText size="sm" weight="bold">{money(invTotal(b))}</AppText>{balOf(b) ? <AppText size="sm" color="danger">Bal {money(balOf(b))}</AppText> : null}<AppText size="sm" weight="semibold" color="primary" onPress={() => details(b.id)}>Details</AppText></>}
+								right={<><Badge status={inv.status} label={inv.status === "changed" ? "Changed" : undefined} /><AppText size="sm" weight="bold">{money(invTotal(b))}</AppText>{balOf(b) ? <AppText size="sm" color="danger">Bal {money(balOf(b))}</AppText> : null}</>}
 								onPress={() => setViewing(b)}
 							/>
 						);
@@ -128,6 +137,16 @@ export default function InvoicesPage() {
 			{viewing ? <InvoiceViewer booking={viewing} visible onClose={() => setViewing(null)} actions={actions} /> : null}
 			{sheetBooking ? (
 				<>
+					<PaymentSheet booking={sheetBooking} visible={sheet === "pay"} onClose={() => setSheet("")} />
+					<DiscountSheet booking={sheetBooking} visible={sheet === "discount"} onClose={() => setSheet("")} />
+					<ConfirmSheet
+						visible={sheet === "delete"}
+						title="Delete invoice permanently?"
+						text={`This permanently deletes the invoice ${sheetBooking.invoice!.no}, its items, discounts and payments.`}
+						label="Delete"
+						onClose={() => setSheet("")}
+						onConfirm={() => { setSheet(""); void invoiceDeleteOnServer(sheetBooking.invoice!.no); }}
+					/>
 					<InvoiceEditSheet booking={sheetBooking} visible={sheet === "edit"} onClose={() => setSheet("")} />
 					<InvoiceStatusSheet booking={sheetBooking} visible={sheet === "status"} onClose={() => setSheet("")} />
 				</>

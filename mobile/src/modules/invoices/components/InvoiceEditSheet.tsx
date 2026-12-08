@@ -8,6 +8,7 @@ import { TextField } from "@/common/components/ui/Fields";
 import { Sheet } from "@/common/components/ui/Sheet";
 import { useGarments } from "@/common/hooks/useLookups";
 import { useOnOpen } from "@/common/hooks/useOnOpen";
+import { useFormErrors } from "@/common/hooks/useFormErrors";
 import { money } from "@/common/utils/format";
 import { toast } from "@/common/utils/toast";
 import { setItemPrice } from "@/modules/bookings/store/bookingThunks";
@@ -34,16 +35,20 @@ export function InvoiceEditSheet({ booking: b, visible, onClose }: Props) {
 		setRents(Object.fromEntries(activeItems(b).map((i) => [i.gid, String(baseRent(i, garments.find((g) => g.id === i.gid)!))])));
 		setReason(""); setNotes(b.invoice?.notes ?? ""); setErr("");
 	});
-	if (!b.invoice) return null;
-
 	const changed = editable ? activeItems(b).filter((i) => Number(rents[i.gid]) !== baseRent(i, garments.find((g) => g.id === i.gid)!)) : [];
-
-	const save = () => {
+	const { errors, check } = useFormErrors(() => {
+		const e: Record<string, string> = {};
 		for (const i of changed) {
 			const g = garments.find((x) => x.id === i.gid)!;
-			if (!(Number(rents[i.gid]) >= baseRent(i, g))) return setErr(`${g.name} cannot be lower than ${money(baseRent(i, g))}`);
+			if (!(Number(rents[i.gid]) >= baseRent(i, g))) e["rent" + i.gid] = `Cannot be lower than ${money(baseRent(i, g))}`;
 		}
-		if (changed.length && !reason.trim()) return setErr("Enter the reason for changing the amount");
+		if (changed.length && !reason.trim()) e.reason = "Enter the reason for changing the amount";
+		return e;
+	}, visible);
+	if (!b.invoice) return null;
+
+	const save = () => {
+		if (!check()) return;
 		for (const i of changed) {
 			const why = dispatch(setItemPrice(b.id, i.gid, Number(rents[i.gid]), reason));
 			if (why) return setErr(why);
@@ -59,10 +64,10 @@ export function InvoiceEditSheet({ booking: b, visible, onClose }: Props) {
 			{editable ? activeItems(b).map((i) => {
 				const g = garments.find((x) => x.id === i.gid)!;
 				const v = rents[i.gid] ?? "";
-				const low = v !== "" && Number(v) < baseRent(i, g);
-				return <TextField key={i.gid} label={g.name} keyboard="decimal-pad" value={v} onChange={(t) => { setRents((p) => ({ ...p, [i.gid]: t.replace(/[^\d.]/g, "") })); setErr(""); }} hint={"Booked price " + money(baseRent(i, g))} error={low ? "Cannot be lower than " + money(baseRent(i, g)) : undefined} />;
+				
+				return <TextField key={i.gid} label={g.name} error={errors["rent" + i.gid]} keyboard="decimal-pad" value={v} onChange={(t) => { setRents((p) => ({ ...p, [i.gid]: t.replace(/[^\d.]/g, "") })); setErr(""); }} hint={"Booked price " + money(baseRent(i, g))} />;
 			}) : <AppText size="sm" color="muted">The garments are already with the customer, so their rent can no longer be changed.</AppText>}
-			{changed.length ? <TextField label="Reason for the change" req multiline value={reason} onChange={(t) => { setReason(t); setErr(""); }} /> : null}
+			{changed.length ? <TextField label="Reason for the change" req error={errors.reason} multiline value={reason} onChange={(t) => { setReason(t); setErr(""); }} /> : null}
 			<TextField label="Notes" multiline value={notes} onChange={setNotes} />
 			{err ? <AppText size="sm" color="danger" accessibilityRole="alert">{err}</AppText> : null}
 		</Sheet>

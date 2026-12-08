@@ -1,1 +1,4 @@
-export { default } from "@/modules/customers/pages/CustomersPage";
+import { stablePage } from "@/common/utils/stablePage";
+import Page from "@/modules/customers/pages/CustomersPage";
+
+export default stablePage(Page);

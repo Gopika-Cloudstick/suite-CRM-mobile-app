@@ -17,6 +17,7 @@ import { toast } from "@/common/utils/toast";
 import { takePhoto } from "@/common/utils/photoPicker";
 import { useAppDispatch, useAppSelector } from "@/store/hooks";
 import { yearBlock } from "@/modules/branches/utils/financialYear";
+import { useFormErrors } from "@/common/hooks/useFormErrors";
 import { PaymentLinesEditor, blankPayLine, type PayLine } from "@/modules/bookings/components/PaymentLinesEditor";
 import { returnGarment } from "@/modules/bookings/store/bookingThunks";
 import type { Booking } from "@/modules/bookings/types/booking.types";
@@ -47,15 +48,34 @@ export function InspectSheet({ booking: b, gid, date, visible, onClose, onOwing 
 	const [repair, setRepair] = useState("");
 	const [repl, setRepl] = useState("");
 	const [photos, setPhotos] = useState<string[]>([]);
-	const [err, setErr] = useState("");
+	
 	const years = useAppSelector((st) => st.branches.years);
 	// After the inspection the server may ask for what is owing (late fee, damage, replacement cost, balance) before it accepts the garment.
 	// The sheet then turns into the payment step and stays open until it is paid or the person goes back; nothing is returned before that.
 	const [due, setDue] = useState<number | null>(null);
 	const [lines, setLines] = useState<PayLine[]>([blankPayLine()]);
 	const [busy, setBusy] = useState(false);
-	useOnOpen(visible, () => { setMiss({}); setDmg(false); setDesc(""); setRepair(""); setRepl(""); setPhotos([]); setErr(""); setDue(null); setLines([blankPayLine()]); setBusy(false); });
+	useOnOpen(visible, () => { setMiss({}); setDmg(false); setDesc(""); setRepair(""); setRepl(""); setPhotos([]); setDue(null); setLines([blankPayLine()]); setBusy(false); });
 	const it = b.items.find((i) => i.gid === gid);
+	const damageForm = useFormErrors(() => (dmg && !desc.trim() ? { desc: "Describe the damage" } : {}), visible);
+	const confirm = () => {
+		if (!damageForm.check()) return;
+		void send();
+	};
+
+	const entered = Math.round(lines.reduce((x, l) => x + (+l.amt || 0), 0) * 100) / 100;
+	const owing = due ?? 0;
+	const payForm = useFormErrors(() => {
+		const e: Record<string, string> = {};
+		const allAmounts = lines.every((l) => +l.amt > 0);
+		lines.forEach((l, i) => {
+			if (!(+l.amt > 0)) e["amt" + i] = "Enter an amount";
+			else if (allAmounts && entered > owing + 0.01) e["amt" + i] = "Payments add up to more than the " + money(owing) + " due";
+			else if (allAmounts && entered < owing - 0.01) e["amt" + i] = "The full " + money(owing) + " must be paid to complete the return";
+			if (l.mode !== "cash" && !l.bank) e["bank" + i] = "Select the bank";
+		});
+		return e;
+	}, visible);
 	if (!g || !it) return null;
 	const groups = accGroups(g, it.acc).filter((a) => a.name);
 	const missing = groups.filter((a) => (miss[a.id] ?? 0) > 0);
@@ -108,21 +128,10 @@ export function InspectSheet({ booking: b, gid, date, visible, onClose, onOwing 
 		} else toast(r.error);
 	};
 
-	const confirm = () => {
-		if (dmg && !desc.trim()) return setErr("Describe the damage");
-		setErr("");
-		void send();
-	};
-
-	const entered = Math.round(lines.reduce((x, l) => x + (+l.amt || 0), 0) * 100) / 100;
-	const owing = due ?? 0;
 	const collect = () => {
 		const blocked = yearBlock(years);
 		if (blocked) return toast(blocked);
-		if (lines.some((l) => !(+l.amt > 0))) return toast("Enter an amount for every payment line");
-		if (lines.some((l) => l.mode !== "cash" && !l.bank)) return toast("Select the bank for each non-cash payment");
-		if (entered > owing + 0.01) return toast("Payments add up to more than the " + money(owing) + " due");
-		if (entered < owing - 0.01) return toast("The full " + money(owing) + " must be paid to complete the return");
+		if (!payForm.check()) return;
 		void send(lines.map((l) => ({ amount: +l.amt, mode: l.mode, bank: l.mode === "cash" ? "" : l.bank, reference: l.ref.trim() || (l.mode === "cash" ? "" : l.bank) })));
 	};
 
@@ -134,7 +143,7 @@ export function InspectSheet({ booking: b, gid, date, visible, onClose, onOwing 
 				<AppText size="sm" color="muted">{g.name} is marked returned only after the late fee, damage or replacement cost and any balance are paid.</AppText>
 				<Kv label="Amount due" value={money(owing)} />
 				<Kv label="Entered" value={money(entered)} last />
-				<PaymentLinesEditor lines={lines} onChange={setLines} remaining={Math.round((owing - entered) * 100) / 100} />
+				<PaymentLinesEditor lines={lines} onChange={setLines} remaining={Math.round((owing - entered) * 100) / 100} errors={payForm.errors} />
 			</Sheet>
 		);
 	}
@@ -145,14 +154,14 @@ export function InspectSheet({ booking: b, gid, date, visible, onClose, onOwing 
 			{groups.length ? <AppText weight="bold">Accessories issued with this garment</AppText> : null}
 			<SwitchGroup>
 				{groups.map((a) => <SwitchRow key={a.id} label={a.name + (a.qty > 1 ? " × " + a.qty : "") + " - missing"} value={(miss[a.id] ?? 0) > 0} onChange={(v) => toggle(a.id, v)} />)}
-				<SwitchRow label="Garment is damaged" value={dmg} onChange={(v) => { setDmg(v); setErr(""); }} />
+				<SwitchRow label="Garment is damaged" value={dmg} onChange={setDmg} />
 			</SwitchGroup>
 			{groups.filter((a) => a.qty > 1 && (miss[a.id] ?? 0) > 0).map((a) => (
 				<SelectField key={a.id} label={`How many ${a.name} are missing`} value={String(miss[a.id])} onChange={(v) => setMiss((p) => ({ ...p, [a.id]: Math.min(a.qty, Math.max(1, Number(v) || 1)) }))} options={Array.from({ length: a.qty }, (_, i) => [String(i + 1), `${i + 1} of ${a.qty}`] as [string, string])} />
 			))}
 			{dmg ? (
 				<>
-					<TextField label="Damage description" multiline req value={desc} onChange={(v) => { setDesc(v); setErr(""); }} error={err} />
+					<TextField label="Damage description" multiline req value={desc} onChange={setDesc} error={damageForm.errors.desc} />
 					<TextField label="Repair cost" keyboard="decimal-pad" value={repair} onChange={setRepair} hint="Charged to the customer for repairing this garment" />
 				</>
 			) : null}

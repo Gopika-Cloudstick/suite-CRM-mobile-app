@@ -152,8 +152,10 @@ export default function AlterationDetailPage() {
 					</Card>
 				) : null}
 
-				<Button label="Print alteration" icon="receipt" variant="ghost" block onPress={print} />
-				<Button label="Download PDF" icon="download" variant="ghost" block loading={saving} disabled={saving} onPress={download} />
+				<View style={{ gap: 12, marginTop: 16, marginBottom: 16 }}>
+					<Button label="Print alteration" icon="receipt" variant="ghost" block onPress={print} />
+					<Button label="Download PDF" icon="download" variant="ghost" block loading={saving} disabled={saving} onPress={download} />
+				</View>
 
 				<Card collapsible title="History">
 					{history.length ? (

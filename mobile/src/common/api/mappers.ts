@@ -120,7 +120,7 @@ export const mapEnquiry = (e: any, detail?: any): Enquiry => {
 		booking: e.booking_number ?? undefined
 	};
 };
-export const mapAccessory = (a: any): AccessoryItem => ({ id: String(a.id), name: a.name, price: Number(a.rental_price) || 0, quantity: Number(a.quantity ?? a.total_quantity) || 0, available: a.available != null ? Number(a.available) : a.quantity != null ? Number(a.quantity) : undefined, active: a.is_active !== false });
+export const mapAccessory = (a: any): AccessoryItem => ({ id: String(a.id), name: a.name, price: Number(a.rental_price) || 0, quantity: Number(a.quantity ?? a.total_quantity) || 0, available: a.available != null ? Number(a.available) : a.quantity != null ? Number(a.quantity) : undefined, active: a.is_active !== false, image: file(a.image_url) });
 
 const MOVE_TYPES: MovementType[] = ["stock_in", "stock_out", "retired", "transfer_out", "transfer_in", "inspection_result", "status_change", "damaged", "repair_started", "repaired", "written_off"];
 // One row of the server stock-movement history (what the website shows under Inventory > Movements).
@@ -273,6 +273,54 @@ export function mapInvoice(inv: any, detail?: any): Invoice | null {
 		damage: dmg || undefined,
 		notes: detail?.notes ?? undefined
 	};
+}
+
+/**
+ * Alterations as the server lists them on their own (the list the website's Alterations page reads). A role such as Tailoring may
+ * view Alterations without being allowed to view Bookings, Garments or Customers, so the booking list comes back empty for it and
+ * the alterations would never show. For every booking number the booking list did not give, this builds that booking (with only
+ * what the alteration rows say), plus a garment and a customer to show beside it. Nothing here replaces a record the app already
+ * has from its own list, so a role that can see everything gets exactly what it got before.
+ */
+export function bookingsFromAlterations(rows: any[], known: { bookings: Set<string>; garments: Set<string>; customers: Set<string> }, fallbackBranch: string) {
+	const bookings: Booking[] = [];
+	const garments: Garment[] = [];
+	const customers: Customer[] = [];
+	const byBooking = new Map<string, any[]>();
+	for (const r of [...rows].sort((a, b) => Number(a.id) - Number(b.id))) {
+		if (!r?.booking_number || known.bookings.has(r.booking_number)) continue;
+		byBooking.set(r.booking_number, [...(byBooking.get(r.booking_number) ?? []), r]);
+	}
+	for (const [no, list] of byBooking) {
+		const first = list[0];
+		const branch = first.branch_id != null ? String(first.branch_id) : fallbackBranch;
+		const cust = first.customer_id != null ? String(first.customer_id) : "c-" + no;
+		if (first.booking_id != null) bookingIds.set(no, Number(first.booking_id));
+		if (!known.customers.has(cust) && !customers.some((c) => c.id === cust)) {
+			customers.push({ id: cust, code: "", name: first.customer_name ?? "", phone: first.customer_phone ?? "", email: "", city: "", address: "", pincode: "", idType: "", idNo: "", type: "rental", branch, since: "", notes: [] });
+		}
+		const byItem = new Map<string, any[]>();
+		for (const r of list) byItem.set(String(r.booking_item_id), [...(byItem.get(String(r.booking_item_id)) ?? []), r]);
+		const items: BookingItem[] = [...byItem.entries()].map(([itemId, alts]) => {
+			const a0 = alts[0];
+			const gid = a0.garment_id != null ? String(a0.garment_id) : "i-" + itemId;
+			itemIds.set(`${no}|${gid}`, Number(itemId));
+			alts.forEach((a, n) => alterationIds.set(`${no}|${gid}|${n}`, a.id));
+			if (!known.garments.has(gid) && !garments.some((g) => g.id === gid)) {
+				// Not stock the role can see: it only gives the alteration a name, so it stays out of every stock list (inactive).
+				garments.push({ id: gid, bc: a0.garment_barcode ?? "", name: a0.garment_name ?? "Garment", cat: "", brand: "", size: "", color: "", branch, status: "booked", rents: 0, rent: 0, cost: 0, grade: "A", bought: "", hex: colorHex(""), acc: [], desc: "", active: false, shown: undefined, home: undefined } as Garment);
+			}
+			const mine = alts.map(mapAlteration);
+			return { gid, acc: [], alt: mine[0] ?? null, more: mine.length > 1 ? mine.slice(1) : undefined, deliveredAt: null, returnedAt: null, status: "active" } as BookingItem;
+		});
+		bookings.push({
+			id: no, cust, branch, items,
+			booked: day(first.booking_date), pickup: day(first.pickup_date), ptime: "", ret: day(first.expected_return_date), actual: null,
+			status: (first.booking_status ?? "booked") as Booking["status"], bulk: false, staff: "", handledBy: "", notes: "",
+			handovers: [], damages: [], history: [], deposit: null, invoice: null
+		});
+	}
+	return { bookings, garments, customers };
 }
 
 export function mapBooking(b: any, invoiceDetail?: any): Booking {

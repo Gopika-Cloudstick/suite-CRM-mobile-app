@@ -6,7 +6,7 @@ import { refreshLists } from "@/common/api/sync";
 import { saleCatIds } from "@/common/api/mappers";
 import { exportQuery } from "@/common/api/exporter";
 import { ExportAction } from "@/common/components/ui/ExportAction";
-import { Pressable, Share, View } from "react-native";
+import { Pressable, View } from "react-native";
 
 import { Screen } from "@/common/components/layout/Screen";
 import { AppText } from "@/common/components/ui/AppText";
@@ -24,7 +24,6 @@ import { useInScope, useScope } from "@/common/hooks/useLookups";
 import { useTheme } from "@/common/theme/ThemeProvider";
 import { radius, sizes, spacing } from "@/common/theme/tokens";
 import { dfmt, titleCase } from "@/common/utils/format";
-import { toast } from "@/common/utils/toast";
 import { useAppSelector } from "@/store/hooks";
 import type { Cell, Col, ReportData, ReportType } from "../types/report.types";
 import { GROUP_PERIODS, REPORT_TYPES, SALE_STATUS, TRANSFER_TYPES, USAGE, defaultFilters, reportConfig } from "../utils/reportEngine";
@@ -75,10 +74,8 @@ const showTotal = (c: Col, v: Cell | undefined, title: string) => {
 	const text = show(typeof v === "string" ? { ...c, type: "text" } : c, v);
 	return title === "Billing Register" && typeof v === "string" ? text + " (excl. cancelled & replaced)" : text;
 };
-// The website's column widths: first text column 190, other text 150, money 130, number 100, date 150.
-const widthOf = (c: Col, first: boolean) => (first && c.type === "text" ? 190 : c.type === "money" ? 130 : c.type === "number" ? 100 : c.type === "date" ? 150 : 150);
 
-// Pick a report, set the filters it offers, then read it, share it or page through it.
+// Pick a report, set the filters it offers, then read it or page through it.
 export default function ReportsPage() {
 	const { colors } = useTheme();
 	const scope = useScope();
@@ -169,34 +166,27 @@ export default function ReportsPage() {
 	const categoryOptions = [...new Set([...saleCategories.map((c) => c.name), ...products.map((p) => p.cat)].filter(Boolean))].sort().map((c) => [c, c] as [string, string]);
 	const staffOptions = staff.filter((s) => s.active && inBranch(s.branch || undefined) && (!f.branch || s.branch === f.branch)).map((s) => [s.name, s.name] as [string, string]);
 
-	const [sharing, setSharing] = useState(false);
-	const share = async () => {
-		if (sharing) return;
-		setSharing(true);
-		const q = (v: Cell | undefined) => { const t = v === undefined ? "" : String(v); return /[",\n]/.test(t) ? '"' + t.replace(/"/g, '""') + '"' : t; };
-		try {
-			// The screen holds one page, so every row of the report is read from the server for sharing.
-			const r = await api.get("/report/" + typeKey, { ...reportQuery, limit: 0 });
-			const all = toServed(r?.data ?? r?.message?.data ?? r, meta.label);
-			const lines = [all.columns.map((c) => q(titleCase(c.label))).join(","), ...all.rows.map((row) => all.columns.map((c) => q(row[c.key])).join(",")), ...(all.totals ? [all.columns.map((c) => q(all.totals![c.key])).join(",")] : [])];
-			await Share.share({ title: all.title, message: [all.title + " (" + period + ")", ...lines].join("\n") });
-		} catch (e) {
-			toast(e instanceof Error && e.message ? e.message : "Sharing is not available");
-		} finally {
-			setSharing(false);
-		}
-	};
-
 	// Columns take the website's widths and grow to fill the card when the table is narrower than it; wider tables scroll sideways.
-	const widths = data.columns.map((c, i) => widthOf(c, i === 0));
+	// Each column is only as wide as its longest value (or longest header word), so short values such as "active" or "₹0.00" don't sit in
+	// a wide empty column. Money and numbers never wrap, so they get their full text width; text columns wrap past MAX_COL.
+	const CHAR_W = 8, MIN_COL = 72, MAX_COL = 220;
+	const widths = data.columns.map((c) => {
+		const numeric = c.type === "money" || c.type === "number";
+		const longest = (s: string) => (numeric ? s.length : Math.min(s.length, Math.floor((MAX_COL - 20) / CHAR_W)));
+		let chars = Math.max(...titleCase(c.label).split(/\s+/).map((w) => w.length), 1);
+		for (const r of rows) chars = Math.max(chars, longest(show(c, r[c.key])));
+		const t = data.totals?.[c.key];
+		if (typeof t === "number") chars = Math.max(chars, longest(show(c, t)));
+		return Math.min(MAX_COL, Math.max(MIN_COL, Math.ceil(chars * CHAR_W) + 20));
+	});
 	const natural = widths.reduce((n, w) => n + w, 0);
 	const grow = boxW > natural ? boxW / natural : 1;
 	// The table is given its full width outright (every column, whatever the screen), so nothing depends on how the rows size themselves
 	// and every column can be reached by swiping sideways.
 	const tableW = widths.reduce((n, w) => n + Math.floor(w * grow), 0);
 	const cell = (c: Col, v: Cell | undefined, i: number, head?: boolean, bold?: boolean, totalRow?: boolean) => (
-		<View key={c.key} style={{ width: Math.floor(widths[i] * grow), paddingVertical: 10, paddingHorizontal: 10, justifyContent: head ? "flex-end" : "flex-start" }}>
-			<AppText size="sm" weight={head || bold ? "bold" : "regular"} color={head ? "muted" : "text"} align={c.type === "money" || c.type === "number" ? "right" : "left"}>{head ? titleCase(c.label) : totalRow ? showTotal(c, v as Cell | undefined, data.title) : show(c, v)}</AppText>
+		<View key={c.key} style={{ width: Math.floor(widths[i] * grow), paddingVertical: 10, paddingHorizontal: 10, justifyContent: head ? "flex-end" : "center" }}>
+			<AppText size="sm" weight={head || bold ? "bold" : "regular"} color={head ? "muted" : "text"} align={c.type === "money" || c.type === "number" ? "right" : "left"} numberOfLines={!head && (c.type === "money" || c.type === "number") ? 1 : undefined}>{head ? titleCase(c.label) : totalRow ? showTotal(c, v as Cell | undefined, data.title) : show(c, v)}</AppText>
 		</View>
 	);
 	const line = (key: string, children: React.ReactNode, tint?: boolean) => (
@@ -276,7 +266,6 @@ export default function ReportsPage() {
 				</Card>
 
 				<View style={{ marginTop: 12, flexDirection: "row", gap: 8 }}>
-					<Button label="Share as CSV" icon="download" variant="ghost" size="sm" flex={1} loading={sharing} disabled={!data.rows.length || sharing} onPress={share} />
 					<Button label={table ? "Show as cards" : "Show as table"} variant="ghost" size="sm" flex={1} onPress={() => setTable((v) => !v)} />
 				</View>
 

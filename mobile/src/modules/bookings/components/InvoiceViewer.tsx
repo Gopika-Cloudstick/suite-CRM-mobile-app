@@ -112,8 +112,13 @@ export function InvoiceViewer({ booking: b, visible, onClose, actions }: Props) 
 					)}
 				</View>
 				{actions?.length ? (
-					<View style={{ flexDirection: "row", gap: 10, padding: 12, paddingBottom: 12 + insets.bottom, borderTopWidth: 1, borderTopColor: colors.border }}>
-						{actions.map((a) => <Button key={a.label} label={a.label} variant={a.variant ?? "ghost"} flex={1} onPress={a.onPress} />)}
+					<View style={{ gap: 10, padding: 12, paddingBottom: 12 + insets.bottom, borderTopWidth: 1, borderTopColor: colors.border }}>
+						{Array.from({ length: Math.ceil(actions.length / 2) }, (_, i) => actions.slice(i * 2, i * 2 + 2)).map((pair) => (
+							<View key={pair[0].label} style={{ flexDirection: "row", gap: 10 }}>
+								{pair.map((a) => <Button key={a.label} label={a.label} variant={a.variant ?? "ghost"} flex={1} onPress={a.onPress} />)}
+								{pair.length === 1 ? <View style={{ flex: 1 }} /> : null}
+							</View>
+						))}
 					</View>
 				) : <View style={{ height: insets.bottom }} />}
 				<Toast placement="top" />

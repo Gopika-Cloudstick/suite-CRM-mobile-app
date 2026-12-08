@@ -59,6 +59,8 @@ interface Props<T> {
 	// Height of anything drawn over the top of the scroller (a pinned header above the pager). The spinner is drawn
 	// at the top of the scroller, so without this it would appear underneath that header and never be seen.
 	refreshOffset?: number;
+	// Opt-in: the list always has a little room to scroll and pull, even when its rows fit on the screen (for pages whose fixed top block leaves a short viewport).
+	alwaysScroll?: boolean;
 	bar?: ReactNode;
 	fab?: Fab;
 	list?: ListSpec<T>;
@@ -67,7 +69,7 @@ interface Props<T> {
 
 const MIN_REFRESH_MS = 700;
 
-export function Screen<T = never>({ title, root, right, pinned, top, swipe, onRefresh, refresh, refreshOffset, bar, fab, list, children }: Props<T>) {
+export function Screen<T = never>({ title, root, right, pinned, top, swipe, onRefresh, refresh, refreshOffset, alwaysScroll, bar, fab, list, children }: Props<T>) {
 	const { colors } = useTheme();
 	const insets = useSafeAreaInsets();
 	// The header curve is drawn over the top of the page; ordinary pages start below it, so the first card never sits under a corner.
@@ -84,6 +86,7 @@ export function Screen<T = never>({ title, root, right, pinned, top, swipe, onRe
 	const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
 	const offsetY = useRef(0);
 	const keyboardOpen = useKeyboardOpen();
+	const [viewH, setViewH] = useState(0);
 	useKeyboardReveal(box, (dy) => {
 		const y = Math.max(0, offsetY.current + dy);
 		listRef.current?.scrollToOffset({ offset: y, animated: true });
@@ -124,7 +127,7 @@ export function Screen<T = never>({ title, root, right, pinned, top, swipe, onRe
 			<SwipeBody swipe={swipe} top={top ? <View style={{ backgroundColor: colors.bg, paddingHorizontal: spacing.screenX, paddingTop: topGap }}>{top}</View> : null}>
 			{/* The pinned block (search, filters) sits above the scroller, never inside it, so rows can not slide over it. */}
 			{pinned ? <View style={{ backgroundColor: colors.bg, paddingHorizontal: spacing.screenX, paddingTop: topGap, paddingBottom: spacing.s3, zIndex: 5 }}>{pinned}</View> : null}
-			<View ref={box} style={{ flex: 1 }}>
+			<View ref={box} style={{ flex: 1 }} onLayout={alwaysScroll ? (e) => setViewH(Math.round(e.nativeEvent.layout.height)) : undefined}>
 			{list ? (
 				<FlatList
 						ref={listRef}
@@ -146,7 +149,9 @@ export function Screen<T = never>({ title, root, right, pinned, top, swipe, onRe
 					initialNumToRender={8}
 					maxToRenderPerBatch={4}
 					windowSize={5}
-					contentContainerStyle={{ paddingHorizontal: spacing.screenX, paddingBottom: barSpace, paddingTop: pinned ? 4 : topPad }}
+					alwaysBounceVertical={!!alwaysScroll}
+					overScrollMode={alwaysScroll ? "always" : undefined}
+					contentContainerStyle={{ paddingHorizontal: spacing.screenX, paddingBottom: barSpace, paddingTop: pinned ? 4 : topPad, ...(alwaysScroll && viewH ? { minHeight: viewH + 1 } : {}) }}
 					ListHeaderComponent={<View>{children}</View>}
 					ListEmptyComponent={list.empty as React.ReactElement}
 				/>

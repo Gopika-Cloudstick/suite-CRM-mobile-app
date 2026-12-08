@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { View } from "react-native";
-import { router, useLocalSearchParams } from "expo-router";
+import { router } from "expo-router";
 
 import { Screen } from "@/common/components/layout/Screen";
 import { GroupHead, SearchFilter } from "@/common/components/ui/FindList";
@@ -17,6 +17,7 @@ import { useAppDispatch, useAppSelector } from "@/store/hooks";
 import { BookingRow } from "../components/BookingRow";
 import { statusOf } from "@/common/utils/status";
 import { useActiveTabBy } from "@/common/utils/tabState";
+import { useTabParams } from "@/common/utils/tabParams";
 import { BookingFiltersSheet } from "../components/BookingFiltersSheet";
 import { defaultFilters, setFilters } from "../store/bookingSlice";
 import type { Booking } from "../types/booking.types";
@@ -43,7 +44,7 @@ export default function BookingsPage() {
 	const can = useCan();
 	const filters = useAppSelector((s) => s.bookings.filters);
 	// The dashboard opens this page with ?status=booked; k changes on every tap so the same card re-applies its filter.
-	const params = useLocalSearchParams<{ status?: string; k?: string }>();
+	const params = useTabParams("bookings");
 	const [status, setStatus] = useState(params.status && BOOKING_STATUSES.includes(params.status) ? params.status : "all");
 	const [query, setQuery] = useState("");
 	const [applied, setApplied] = useState(params.k);
@@ -60,12 +61,16 @@ export default function BookingsPage() {
 	const here = useActiveTabBy((p) => p === 1);
 	const wasHere = useRef(here);
 	useEffect(() => {
-		if (wasHere.current && !here) {
+		const leaving = wasHere.current && !here;
+		wasHere.current = here;
+		if (!leaving) return;
+		// Wait for the swipe to finish: rebuilding this whole list while the pager is still sliding is what made the slide stall.
+		const t = setTimeout(() => {
 			setStatus("all");
 			setQuery("");
 			dispatch(setFilters(defaultFilters));
-		}
-		wasHere.current = here;
+		}, 450);
+		return () => clearTimeout(t);
 	}, [here, dispatch]);
 
 	const filterCount = [filters.pay, filters.staff, filters.branch, filters.from, filters.to, filters.bulk, filters.overdue, filters.pending, filters.sort !== "day"].filter(Boolean).length;

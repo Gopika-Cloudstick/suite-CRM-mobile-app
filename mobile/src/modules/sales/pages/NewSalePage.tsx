@@ -1,4 +1,5 @@
 import { saleCreateOnServer } from "@/common/api/writes";
+import { useFormErrors } from "@/common/hooks/useFormErrors";
 import { useState } from "react";
 import { View } from "react-native";
 import { router } from "expo-router";
@@ -94,20 +95,26 @@ export default function NewSalePage() {
 		setCart(next);
 	};
 
+	const { errors, check } = useFormErrors(() => {
+		// Every problem is collected and shown together, so nothing is found one submit at a time.
+		const e: Record<string, string> = {};
+		if (!branchId) e.branch = "Select a branch";
+		if (!cart.length) e.cart = "Add a product to the cart";
+		if (staff.length && !who) e.who = "Select a sales person";
+		if (!phone) e.phone = "Phone number is required";
+		else if (!/^\d{10}$/.test(phone)) e.phone = "Enter a valid 10-digit phone number";
+		if (discMode === "percent" && Number(disc) > 100) e.disc = "The discount cannot be more than 100%";
+		if (discMode === "amount" && Number(disc) > t.sub) e.disc = "The discount cannot be more than the subtotal";
+		if (pays.some((p) => Number(lineAmt(p)) < 0)) e.pay = "A payment amount cannot be negative";
+		if (pays.some((p) => p.mode !== "cash" && !p.bank)) e.bank = "Select the bank for each non-cash payment";
+		// The payment lines must add up to the sale exactly: nothing is left owing and nothing is over-collected.
+		if (Math.abs(paid - t.total) > 0.005) e.pay = `Payments add up to ${money(paid)}, the sale is ${money(t.total)}`;
+		return e;
+	});
 	const save = () => {
-		if (!branchId) return toast("Select a branch");
 		const blocked = yearBlock(years);
 		if (blocked) return toast(blocked);
-		if (!cart.length) return toast("Add a product to the cart");
-		if (staff.length && !who) return toast("Select a sales person");
-		if (!phone) return toast("Phone number is required");
-		if (!/^\d{10}$/.test(phone)) return toast("Enter a valid 10-digit phone number");
-		if (discMode === "percent" && Number(disc) > 100) return toast("The discount cannot be more than 100%");
-		if (discMode === "amount" && Number(disc) > t.sub) return toast("The discount cannot be more than the subtotal");
-		if (pays.some((p) => Number(lineAmt(p)) < 0)) return toast("A payment amount cannot be negative");
-		if (pays.some((p) => p.mode !== "cash" && !p.bank)) return toast("Select the bank for each non-cash payment");
-		// The payment lines must add up to the sale exactly: nothing is left owing and nothing is over-collected.
-		if (Math.abs(paid - t.total) > 0.005) return toast(`Payments add up to ${money(paid)}, the sale is ${money(t.total)}`);
+		if (!check()) return;
 		void saleCreateOnServer({
 			branch: branch.id,
 			staff: who,
@@ -125,8 +132,8 @@ export default function NewSalePage() {
 		<Screen title="New sale" bar={<Button label={`Complete sale · ${money(t.total)}`} flex={1} onPress={save} />}>
 			<Card collapsible title="Find product">
 				<Stack>
-					{scope.all ? <SelectField label="Branch" req value={branchId} onChange={chooseBranch} options={branches.map((b) => [b.id, b.name])} placeholder="Select branch" /> : null}
-					<SelectField label="Sales person" req={staff.length > 0} value={who} onChange={setWho} options={staff.map((s) => [s.name, s.name])} placeholder={branchId ? "Select sales person" : "Select a branch first"} disabled={!branchId} />
+					{scope.all ? <SelectField label="Branch" req error={errors.branch} value={branchId} onChange={chooseBranch} options={branches.map((b) => [b.id, b.name])} placeholder="Select branch" /> : null}
+					<SelectField label="Sales person" req={staff.length > 0} error={errors.who} value={who} onChange={setWho} options={staff.map((s) => [s.name, s.name])} placeholder={branchId ? "Select sales person" : "Select a branch first"} disabled={!branchId} />
 					{branchId ? (
 						<>
 							<View style={{ flexDirection: "row", gap: 8 }}>
@@ -162,17 +169,17 @@ export default function NewSalePage() {
 						<Kv label={`Tax (${cfg.tax}%)`} value={money(t.tax)} />
 						<Kv label="Total" value={money(t.total)} total last />
 					</>
-				) : <AppText color="muted">Cart is empty.</AppText>}
+				) : errors.cart ? <AppText size="xs" color="danger" accessibilityRole="alert">{errors.cart}</AppText> : <AppText color="muted">Cart is empty.</AppText>}
 			</Card>
 			<Card collapsible title="Discount">
 				<Stack>
 					<SelectField label="Discount type" value={discMode} onChange={(v) => { setDiscMode(v as "percent" | "amount"); setDisc(""); }} options={[["percent", "Percent (%)"], ["amount", "Amount (₹)"]]} />
-					<TextField label={`Discount ${discMode === "percent" ? "(%)" : "(₹)"}`} keyboard="decimal-pad" placeholder="0" value={disc} onChange={(v) => setDisc(v.replace(/[^\d.]/g, ""))} hint="Taken off the subtotal before tax." />
+					<TextField label={`Discount ${discMode === "percent" ? "(%)" : "(₹)"}`} error={errors.disc} keyboard="decimal-pad" placeholder="0" value={disc} onChange={(v) => setDisc(v.replace(/[^\d.]/g, ""))} hint="Taken off the subtotal before tax." />
 				</Stack>
 			</Card>
 			<Card collapsible title="Customer">
 				<Stack>
-					<TextField label="Phone number" req keyboard="phone-pad" maxLength={10} placeholder="10-digit phone number" value={phone} onChange={(v) => { setPhone(v.replace(/\D/g, "")); setPicked(false); }} />
+					<TextField label="Phone number" req error={errors.phone} keyboard="phone-pad" maxLength={10} placeholder="10-digit phone number" value={phone} onChange={(v) => { setPhone(v.replace(/\D/g, "")); setPicked(false); }} />
 					{matches.map((c) => <PickRow key={c.id} title={c.phone} subtitle={c.name + (c.code ? " · " + c.code : "")} onPress={() => { setPhone(c.phone); setName(c.name); setPicked(true); }} />)}
 					<TextField label="Name" placeholder="Optional" autoCapitalize="words" value={name} onChange={setName} />
 				</Stack>
@@ -182,12 +189,12 @@ export default function NewSalePage() {
 					{pays.map((p, i) => (
 						<Stack key={i}>
 							<Row>
-								<Flex><TextField label="Amount" keyboard="decimal-pad" value={lineAmt(p)} onChange={(v) => patch(i, { amt: v.replace(/[^\d.]/g, "") })} disabled={pays.length === 1} /></Flex>
+								<Flex><TextField label="Amount" error={i === 0 ? errors.pay : undefined} keyboard="decimal-pad" value={lineAmt(p)} onChange={(v) => patch(i, { amt: v.replace(/[^\d.]/g, "") })} disabled={pays.length === 1} /></Flex>
 								<Flex><SelectField label="Mode" value={p.mode} onChange={(v) => patch(i, { mode: v })} options={PAY_MODES} /></Flex>
 							</Row>
 							{p.mode !== "cash" ? (
 								<Row>
-									<Flex><BankField req value={p.bank} onChange={(v) => patch(i, { bank: v })} /></Flex>
+									<Flex><BankField req error={p.mode !== "cash" && !p.bank ? errors.bank : undefined} value={p.bank} onChange={(v) => patch(i, { bank: v })} /></Flex>
 									<Flex><TextField label="Reference" value={p.ref} onChange={(v) => patch(i, { ref: v })} /></Flex>
 								</Row>
 							) : null}

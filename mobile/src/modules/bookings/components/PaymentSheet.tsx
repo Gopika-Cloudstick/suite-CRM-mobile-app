@@ -8,6 +8,7 @@ import { toast } from "@/common/utils/toast";
 import { useAppDispatch, useAppSelector } from "@/store/hooks";
 import { yearBlock } from "@/modules/branches/utils/financialYear";
 import { useOnOpen } from "@/common/hooks/useOnOpen";
+import { useFormErrors } from "@/common/hooks/useFormErrors";
 import { PaymentLinesEditor, blankPayLine, type PayLine } from "./PaymentLinesEditor";
 import { recordPayment } from "../store/bookingThunks";
 import type { Booking } from "../types/booking.types";
@@ -30,12 +31,20 @@ export function PaymentSheet({ booking, visible, onClose }: Props) {
 	const entered = Math.round(lines.reduce((s, l) => s + (+l.amt || 0), 0) * 100) / 100;
 	const remaining = Math.round((bal - entered) * 100) / 100;
 
+	const { errors, check } = useFormErrors(() => {
+		const e: Record<string, string> = {};
+		const over = lines.every((l) => +l.amt > 0) && entered > bal;
+		lines.forEach((l, i) => {
+			if (!(+l.amt > 0)) e["amt" + i] = "Enter an amount";
+			else if (over) e["amt" + i] = "Payments add up to more than the balance";
+			if (l.mode !== "cash" && !l.bank) e["bank" + i] = "Select the bank";
+		});
+		return e;
+	}, visible);
 	const save = () => {
 		const blocked = yearBlock(years);
 		if (blocked) return toast(blocked);
-		if (lines.some((l) => !(+l.amt > 0))) return toast("Enter an amount for every payment line");
-		if (entered > bal) return toast("Payments add up to more than the balance");
-		if (lines.some((l) => l.mode !== "cash" && !l.bank)) return toast("Select the bank for each non-cash payment");
+		if (!check()) return;
 		lines.forEach((l) => dispatch(recordPayment(booking.id, +l.amt, l.mode, l.ref || l.bank, l.mode === "cash" ? "" : l.bank, l.ref)));
 		onClose();
 		toast(lines.length > 1 ? lines.length + " payments recorded" : "Payment recorded");
@@ -50,7 +59,7 @@ export function PaymentSheet({ booking, visible, onClose }: Props) {
 			<Kv label="Balance" value={money(bal)} />
 			<Kv label="Entered" value={money(entered)} />
 			<Kv label="Remaining after this" value={money(Math.max(0, remaining))} last />
-			<PaymentLinesEditor lines={lines} onChange={setLines} remaining={remaining} />
+			<PaymentLinesEditor lines={lines} onChange={setLines} remaining={remaining} errors={errors} />
 		</Sheet>
 	);
 }

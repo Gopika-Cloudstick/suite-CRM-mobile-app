@@ -12,22 +12,24 @@ interface Props {
 	onChange: (lines: PayLine[]) => void;
 	/** What is still unpaid after the lines entered, used to pre-fill a new line. */
 	remaining: number;
+	/** Problems to highlight, keyed amt0, bank0, amt1, ... by line. */
+	errors?: Record<string, string | undefined>;
 }
 
 // The payment lines of a collection: each with its own amount and mode, plus the bank and reference for a non-cash mode.
-export function PaymentLinesEditor({ lines, onChange, remaining }: Props) {
+export function PaymentLinesEditor({ lines, onChange, remaining, errors = {} }: Props) {
 	const patch = (i: number, p: Partial<PayLine>) => onChange(lines.map((x, k) => (k === i ? { ...x, ...p } : x)));
 	return (
 		<>
 			{lines.map((l, i) => (
 				<Stack key={i}>
 					<Row>
-						<Flex><TextField label="Amount" value={l.amt} onChange={(v) => patch(i, { amt: v.replace(/[^\d.]/g, "") })} keyboard="decimal-pad" /></Flex>
+						<Flex><TextField label="Amount" req error={errors["amt" + i]} value={l.amt} onChange={(v) => patch(i, { amt: v.replace(/[^\d.]/g, "") })} keyboard="decimal-pad" /></Flex>
 						<Flex><SelectField label="Mode" value={l.mode} onChange={(v) => patch(i, { mode: v })} options={PAY_MODES} /></Flex>
 					</Row>
 					{l.mode !== "cash" ? (
 						<Row>
-							<Flex><BankField value={l.bank} onChange={(v) => patch(i, { bank: v })} /></Flex>
+							<Flex><BankField req error={errors["bank" + i]} value={l.bank} onChange={(v) => patch(i, { bank: v })} /></Flex>
 							<Flex><TextField label="Reference" value={l.ref} onChange={(v) => patch(i, { ref: v })} /></Flex>
 						</Row>
 					) : null}

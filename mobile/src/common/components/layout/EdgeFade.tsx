@@ -20,8 +20,8 @@ export const EdgeFade = memo(function EdgeFade({ edge, size, offset = 0, opacity
 	const id = "edge-fade-" + edge + useId().replace(/[^A-Za-z0-9]/g, "");
 	const solid = edge === "top" ? 1 : 0; // the stop nearest the edge is solid, the far one clear
 	return (
-		// Rasterised once on the GPU, so fading it never redraws the SVG gradient while the list scrolls under it.
-		<Animated.View pointerEvents="none" renderToHardwareTextureAndroid shouldRasterizeIOS style={[{ position: "absolute", left: 0, right: 0, height: size, zIndex: 4, opacity }, edge === "top" ? { top: offset } : { bottom: offset }]}>
+		// Not rasterised to a GPU layer: a layer inside a pager page can stay painted at its old spot (a ghost over the next page) after a swipe.
+		<Animated.View pointerEvents="none" style={[{ position: "absolute", left: 0, right: 0, height: size, zIndex: 4, opacity }, edge === "top" ? { top: offset } : { bottom: offset }]}>
 			<Svg width="100%" height="100%">
 				<Defs>
 					<LinearGradient id={id} x1="0" y1="0" x2="0" y2="1">

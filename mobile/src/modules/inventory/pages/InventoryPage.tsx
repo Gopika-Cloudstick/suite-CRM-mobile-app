@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { Image } from "expo-image";
 import { categoryIds } from "@/common/api/mappers";
 import { exportQuery } from "@/common/api/exporter";
 import { ExportAction } from "@/common/components/ui/ExportAction";
@@ -288,6 +289,7 @@ export default function InventoryPage() {
 								{accessories.length ? accessories.map((a, i) => (
 									<View key={a.id} style={{ paddingVertical: 10, borderBottomWidth: i === accessories.length - 1 ? 0 : 1, borderBottomColor: colors.border, gap: 8 }}>
 										<View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
+											{a.image ? <Image source={{ uri: a.image }} style={{ width: 44, height: 44, borderRadius: 8 }} contentFit="cover" /> : null}
 											<View style={{ flex: 1 }}>
 												<AppText weight="bold">{a.name}</AppText>
 												<AppText size="sm" color="muted">Rental price {money(a.price)}{a.quantity != null ? ` · Qty ${a.quantity}${a.available != null && a.available !== a.quantity ? ` (${a.available} available)` : ""}` : ""}</AppText>

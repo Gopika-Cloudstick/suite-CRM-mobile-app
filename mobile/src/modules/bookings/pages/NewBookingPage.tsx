@@ -59,17 +59,17 @@ export default function NewBookingPage() {
 	const check = (s: number) => checkStep(s, draft, garments, cfg, branch, limit, allBookings, can("skip_advance"), accStock);
 
 	const goTo = (i: number) => {
-		for (let s = step; s < i; s++) { const m = check(s); if (m) { if (s === 1) setCustTried(true); return toast(m); } }
+		for (let s = step; s < i; s++) { const m = check(s); if (m.length) { if (s === 1) setCustTried(true); return toast(m); } }
 		setStep(i);
 		setReached((r) => Math.max(r, i));
 	};
 
-	const next = () => { const m = check(step); if (m) { if (step === 1) setCustTried(true); return toast(m); } goTo(step + 1); };
+	const next = () => { const m = check(step); if (m.length) { if (step === 1) setCustTried(true); return toast(m); } goTo(step + 1); };
 
 	const [saving, setSaving] = useState(false);
 	const save = async () => {
 		if (saving) return;
-		for (let s = 0; s < 4; s++) { const m = check(s); if (m) { setStep(s); if (s === 1) setCustTried(true); return toast(m); } }
+		for (let s = 0; s < 4; s++) { const m = check(s); if (m.length) { setStep(s); if (s === 1) setCustTried(true); return toast(m); } }
 		const blocked = yearBlock(years);
 		if (blocked) return toast(blocked);
 		const t = nbTotals(draft, garments, cfg, branch, limit);
