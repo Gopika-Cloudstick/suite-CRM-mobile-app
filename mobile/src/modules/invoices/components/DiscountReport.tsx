@@ -62,7 +62,7 @@ export function DiscountReport() {
 		<>
 			<Segmented value={kind} onChange={setKind} options={[["staff", "Staff-wise"], ["date", "Date-wise"]]} />
 			<Stack>
-				<Row>
+				<Row top>
 					<Flex><DateField label="From" max={to || undefined} value={from} onChange={setFrom} /></Flex>
 					<Flex><DateField label="To" min={from || undefined} value={to} onChange={setTo} /></Flex>
 				</Row>

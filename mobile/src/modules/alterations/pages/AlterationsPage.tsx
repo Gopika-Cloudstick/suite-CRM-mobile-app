@@ -3,6 +3,8 @@ import { exportQuery } from "@/common/api/exporter";
 import { ExportAction } from "@/common/components/ui/ExportAction";
 import { alterationFilters } from "@/common/utils/exportFilters";
 import { useMemo, useState } from "react";
+import { alterationTotal, useServerAlterations } from "../hooks/useServerAlterations";
+import { alterationIds } from "@/common/api/mappers";
 import { Pressable, View } from "react-native";
 import { router, useLocalSearchParams } from "expo-router";
 
@@ -28,7 +30,7 @@ import { altOverdue } from "@/modules/bookings/utils/bookingMath";
 import { AlterationFilterSheet, alterationFilterCount, noAlterationFilters, type AlterationFilters } from "../components/AlterationFilterSheet";
 import { AlterationFormSheet, type AlterationTarget } from "../components/AlterationFormSheet";
 import { AlterationPickSheet } from "../components/AlterationPickSheet";
-import { altLabel, alterationCount, groupsForStatus, narrowGroups, useAlterationGroups, type AlterationGroup } from "../utils/alterationGroups";
+import { altLabel, groupsForStatus, narrowGroups, useAlterationGroups, type AlterationGroup } from "../utils/alterationGroups";
 import { buildAlterationSheet, printAlteration } from "../utils/printAlteration";
 
 export { useAlterationGroups } from "../utils/alterationGroups";
@@ -58,13 +60,20 @@ export default function AlterationsPage() {
 	const branchName = (id: string) => branches.find((x) => x.id === id)?.name ?? "";
 	const cName = (id: string) => customers.find((c) => c.id === id)?.name ?? "";
 
-	// The search and the filter sheet, as one test. The list and the tab counts both use it, so a count is always the number of
-	// alterations that tab would list under the same search and filters.
-	// Applied alteration by alteration (as the website does) BEFORE the tabs split the work, so every tab and count is built from the
-	// same alterations and "All" is always pending + in progress + completed.
+	// The website's own alteration list under the same search and filters. Its rows decide which alterations exist and what each tab
+	// counts, so the phone can never show a different total from the website. Until it loads (or if it fails) the local test is used.
+	const tailorId = filters.tailor ? staffList.find((m) => m.name === filters.tailor)?.id : "";
+	const server = useServerAlterations({ search: q.trim(), assigned_staff_id: tailorId, branch_id: filters.branch, from_date: filters.from, to_date: filters.to });
+	const srv = server.rows ? { status: server.rows } : null;
+
 	const filtered = useMemo(() => {
 		const text = q.trim().toLowerCase();
 		return narrowGroups(groups, (g, a) => {
+			if (srv) {
+				const i = g.list.indexOf(a);
+				const id = alterationIds.get(`${g.b.id}|${g.it.gid}|${g.at[i]}`);
+				return id !== undefined && srv.status.has(Number(id));
+			}
 			if (filters.tailor && a.tailor !== filters.tailor) return false;
 			if (filters.branch && g.b.branch !== filters.branch) return false;
 			if (filters.from && (!a.due || a.due < filters.from)) return false;
@@ -74,18 +83,18 @@ export default function AlterationsPage() {
 			return text.split(/\s+/).every((w) => hay.includes(w));
 		});
 		// eslint-disable-next-line react-hooks/exhaustive-deps
-	}, [groups, q, filters, garments, customers]);
+	}, [groups, q, filters, garments, customers, srv]);
 
 	const rows = useMemo(() => groupsForStatus(filtered, tab), [filtered, tab]);
-	// Each alteration is counted one by one, the same unit the website counts.
-	const count = (s: string) => alterationCount(filtered, s);
-	const all = { length: count("all") };
+	// Tab numbers are the website's own (the server's counts); blank until the server answers, never a number worked out on the phone.
+	const count = (s: string) => alterationTotal(server, s);
 
 	// One plain list, no status sections: "All" shows every alteration, and each row carries its own status. The status tabs narrow it.
 	// Work still to do comes first (soonest due date first), finished work after it.
+	// One row per garment of a booking, like the website: its alterations in the tab's status are listed together, e.g. "HMM, OKK".
 	const listRows = useMemo(() => {
 		const rank = { pending: 0, in_progress: 0, completed: 1 } as const;
-		return rows.slice().sort((a, b) => rank[a.status] - rank[b.status] || (a.expected || "9999").localeCompare(b.expected || "9999") || a.key.localeCompare(b.key));
+		return [...rows].sort((a, b) => rank[a.status] - rank[b.status] || (a.expected || "9999").localeCompare(b.expected || "9999") || a.key.localeCompare(b.key));
 	}, [rows]);
 
 	const run = (g: AlterationGroup, index: number, to: "in_progress" | "completed") => toast(dispatch(setAlterationStatus(g.b.id, g.it.gid, index, to)));
@@ -100,7 +109,7 @@ export default function AlterationsPage() {
 		printAlteration(sheet).catch(() => toast("Could not open the print dialog"));
 	};
 
-	const openDetail = (g: AlterationGroup) => router.push({ pathname: "/alteration/[id]", params: { id: g.key } });
+	const openDetail = (g: AlterationGroup) => router.push({ pathname: "/alteration/[id]", params: { id: `${g.b.id}:${g.it.gid}` } });
 	const confirmDelete = () => {
 		if (!del) return;
 		void alterationDeleteOnServer(del.bid, del.gid, del.index);
@@ -125,7 +134,7 @@ export default function AlterationsPage() {
 						return (
 							<FindRow
 								icon="scissors"
-								title={altLabel(g.list[0]) + (g.list.length > 1 ? ` +${g.list.length - 1}` : "")}
+								title={g.list.length > 1 ? [...new Set(g.list.map((a) => a.loc || altLabel(a)))].join(", ") : altLabel(g.list[0])}
 								sub={
 									<View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
 										<Pill label={statusOf(g.status)[0]} color={statusOf(g.status)[1]} />
@@ -146,7 +155,7 @@ export default function AlterationsPage() {
 					empty: <Empty text="No alterations found" />
 				}}
 			>
-				<Segmented value={tab} onChange={setTab} options={[["all", "All", all.length], ["pending", "Pending", count("pending")], ["in_progress", "In progress", count("in_progress")], ["completed", "Completed", count("completed")]]} />
+				<Segmented value={tab} onChange={setTab} options={[["all", "All", count("all")], ["pending", "Pending", count("pending")], ["in_progress", "In progress", count("in_progress")], ["completed", "Completed", count("completed")]]} />
 				<SearchFilter value={q} onChange={setQ} placeholder="Work, garment or tailor" onFilter={() => setFilterSheet(true)} active={nFilters > 0} />
 			</Screen>
 

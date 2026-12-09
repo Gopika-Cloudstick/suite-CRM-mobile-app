@@ -16,7 +16,7 @@ import { garmentCreateOnServer, garmentUpdateOnServer, type GarmentPayload } fro
 import type { Garment, Grade, SizeRow } from "../types/inventory.types";
 import { GRADES } from "../utils/inventoryStats";
 import { AccessorySheet, CategorySheet } from "./InventorySheets";
-import { PhotoField } from "./GarmentVisuals";
+import { BarcodeView, PhotoField } from "./GarmentVisuals";
 
 const MAX_PIECES = 100;
 
@@ -142,7 +142,7 @@ export function GarmentFormSheet({ visible, garment, onClose }: Props) {
 		return (
 			<Sheet visible={visible} title="Stock added" onClose={onClose} footer={<Button label="Done" block onPress={onClose} />}>
 				<AppText>{created.length === 1 ? "This barcode was created:" : `These ${created.length} barcodes were created:`}</AppText>
-				<View style={{ gap: 4 }}>{created.map((c) => <AppText key={c} weight="bold" mono>{c}</AppText>)}</View>
+				<View style={{ gap: 16 }}>{created.map((c) => <BarcodeView key={c} value={c} />)}</View>
 			</Sheet>
 		);
 	}
@@ -155,10 +155,10 @@ export function GarmentFormSheet({ visible, garment, onClose }: Props) {
 				<TextField label="Name" req value={f.name} onChange={set("name")} error={err.name} />
 				<SelectField label="Category" req value={f.cat} onChange={set("cat")} options={categories.filter((c) => c.active || c.name === f.cat).map((c) => [c.name, c.name])} placeholder="Choose a category" error={err.cat} />
 				{seeCategories ? <Button label="New category" icon="plus" variant="ghost" size="sm" onPress={() => setNewCat(true)} /> : null}
-				<Row><Flex><TextField label="Brand" req value={f.brand} onChange={set("brand")} error={err.brand} /></Flex><Flex><TextField label="Colour" req value={f.color} onChange={set("color")} error={err.color} /></Flex></Row>
+				<Row top><Flex><TextField label="Brand" req value={f.brand} onChange={set("brand")} error={err.brand} /></Flex><Flex><TextField label="Colour" req value={f.color} onChange={set("color")} error={err.color} /></Flex></Row>
 				{editing ? <TextField label="Size" req value={f.size} onChange={set("size")} error={err.size} hint="Changes only this piece." /> : null}
 				<SelectField label="Condition" value={f.grade} onChange={(v) => set("grade")(v as Grade)} options={GRADES} />
-				<Row><Flex><TextField label="Purchase cost" req keyboard="decimal-pad" value={f.cost} onChange={set("cost")} error={err.cost} /></Flex><Flex><TextField label="Rental price" req keyboard="decimal-pad" value={f.rent} onChange={set("rent")} error={err.rent} /></Flex></Row>
+				<Row top><Flex><TextField label="Purchase cost" req keyboard="decimal-pad" value={f.cost} onChange={set("cost")} error={err.cost} /></Flex><Flex><TextField label="Rental price" req keyboard="decimal-pad" value={f.rent} onChange={set("rent")} error={err.rent} /></Flex></Row>
 				<DateField label="Purchase date" req max={TODAY} value={f.bought} onChange={set("bought")} hint={err.bought} />
 				{!editing && scope.all ? <SelectField label="Branch" req value={f.branch} onChange={set("branch")} options={branches.map((b) => [b.id, b.name])} placeholder="Choose branch" error={err.branch} /> : null}
 				<SelectField label="Status" value={f.active} onChange={set("active")} options={[["true", "Active"], ["false", "Inactive"]]} disabled={garment?.status === "retired"} />

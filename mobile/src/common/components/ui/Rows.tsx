@@ -83,8 +83,8 @@ export function Half({ children }: { children: ReactNode }) {
 	return <View style={{ width: "48%", flexGrow: 1 }}>{children}</View>;
 }
 
-export function Row({ children, gap = spacing.s3, between, wrap }: { children: ReactNode; gap?: number; between?: boolean; wrap?: boolean }) {
-	return <View style={{ flexDirection: "row", alignItems: "center", gap, justifyContent: between ? "space-between" : undefined, flexWrap: wrap ? "wrap" : undefined }}>{children}</View>;
+export function Row({ children, gap = spacing.s3, between, wrap, top }: { children: ReactNode; gap?: number; between?: boolean; wrap?: boolean; top?: boolean }) {
+	return <View style={{ flexDirection: "row", alignItems: top ? "flex-start" : "center", gap, justifyContent: between ? "space-between" : undefined, flexWrap: wrap ? "wrap" : undefined }}>{children}</View>;
 }
 
 export function Stack({ children, gap = spacing.s3 }: { children: ReactNode; gap?: number }) {

@@ -17,9 +17,10 @@ const blank: AlterationInput = { on: false, loc: "", req: "", desc: "", tailor: 
 interface Props {
 	draft: BookingDraft;
 	set: <K extends keyof BookingDraft>(k: K, v: BookingDraft[K]) => void;
+	errors?: Record<string, string>;
 }
 
-export function AlterationsStep({ draft, set }: Props) {
+export function AlterationsStep({ draft, set, errors = {} }: Props) {
 	const garments = useGarments();
 	const tailors = useSalesStaff("Tailor", draft.branch);
 	if (!draft.items.length) return <Empty text="Add garments first" />;
@@ -42,9 +43,9 @@ export function AlterationsStep({ draft, set }: Props) {
 			extra: it.extra?.map((a) => ({ ...a, ...p })),
 			accAlt: it.accAlt ? Object.fromEntries(Object.entries(it.accAlt).map(([k, a]) => [k, { ...a, ...p }])) : it.accAlt
 		})));
-	const fields = (a: AlterationInput, on: (p: Partial<AlterationInput>) => void) => (
+	const fields = (a: AlterationInput, key: string, on: (p: Partial<AlterationInput>) => void) => (
 		<Stack>
-			<TextField label="Location" req placeholder="Waist, sleeve..." value={a.loc} onChange={(v) => on({ loc: v })} />
+			<TextField label="Location" req error={errors["loc:" + key]} placeholder="Waist, sleeve..." value={a.loc} onChange={(v) => on({ loc: v })} />
 			<TextField label="Requirement" placeholder="Take in 2 inch" value={a.req} onChange={(v) => on({ req: v })} />
 			<TextField label="Description" placeholder="Note for the tailor" value={a.desc} onChange={(v) => on({ desc: v })} />
 		</Stack>
@@ -57,11 +58,11 @@ export function AlterationsStep({ draft, set }: Props) {
 				return (
 					<Card key={it.gid} title={`${g.name} (${g.bc})`}>
 						<SwitchRow label="Needs alteration" value={it.alt.on} onChange={(v) => set("items", draft.items.map((x, k) => (k === i ? { ...x, alt: { ...x.alt, ...toggle({ on: v }) }, ...(v ? {} : { extra: [] }) } : x)))} />
-						{it.alt.on ? fields(it.alt, (p) => patch(i, p)) : null}
+						{it.alt.on ? fields(it.alt, "alt:" + i, (p) => patch(i, p)) : null}
 						{(it.extra ?? []).map((a, n) => (
 							<View key={n} style={{ marginTop: 12, gap: 8 }}>
 								<AppText size="sm" weight="bold" color="muted">Alteration {n + 2}</AppText>
-								{fields(a, (p) => patchExtra(i, n, p))}
+								{fields(a, "extra:" + i + ":" + n, (p) => patchExtra(i, n, p))}
 								<Button label={`Remove alteration ${n + 2}`} size="sm" variant="ghost" onPress={() => removeExtra(i, n)} />
 							</View>
 						))}
@@ -72,7 +73,7 @@ export function AlterationsStep({ draft, set }: Props) {
 							return (
 								<View key={aid} style={{ marginTop: 8 }}>
 									<SwitchRow label={`${acc.name} needs alteration`} value={a.on} onChange={(v) => patchAcc(i, aid, toggle({ on: v }))} />
-									{a.on ? fields(a, (p) => patchAcc(i, aid, p)) : null}
+									{a.on ? fields(a, "acc:" + i + ":" + aid, (p) => patchAcc(i, aid, p)) : null}
 								</View>
 							);
 						})}
@@ -84,8 +85,8 @@ export function AlterationsStep({ draft, set }: Props) {
 			{enabled.length ? (
 				<Card title={enabled.length > 1 ? `Tailor and date (all ${enabled.length} alterations)` : "Tailor and date"}>
 					<Stack>
-						<SelectField label="Tailor" req placeholder="Select tailor" value={shared.tailor} options={tailors.map((s) => [s.name, s.name])} onChange={(v) => setShared({ tailor: v })} />
-						<DateField label="Expected completion" req min={TODAY} max={draft.pickup} value={shared.due} hint={`On or before the pickup date (${dfmt(draft.pickup)})`} onChange={(v) => setShared({ due: v })} />
+						<SelectField label="Tailor" req error={errors.tailor} placeholder="Select tailor" value={shared.tailor} options={tailors.map((s) => [s.name, s.name])} onChange={(v) => setShared({ tailor: v })} />
+						<DateField label="Expected completion" req error={errors.due} min={TODAY} max={draft.pickup} value={shared.due} hint={`On or before the pickup date (${dfmt(draft.pickup)})`} onChange={(v) => setShared({ due: v })} />
 					</Stack>
 				</Card>
 			) : null}

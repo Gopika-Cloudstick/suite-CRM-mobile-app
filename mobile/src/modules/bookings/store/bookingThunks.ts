@@ -163,15 +163,14 @@ export const setItemAccessories = (id: string, gid: string, acc: string[], reaso
 	if (!b || !it || !g) return "Garment not found";
 	if (!OPEN.includes(b.status)) return "Accessories can be changed only before the booking is handed over";
 	if (acc.length === it.acc.length && [...acc].sort().join() === [...it.acc].sort().join()) return "Nothing changed";
-	const why = reasonError(reason);
-	if (why) return why;
-	apply(dispatch, getState, id, b.items.map((x) => (x === it ? { ...x, acc } : x)), `Accessories of ${g.name} changed: ${reason.trim()}`);
+	// The reason is optional here, as on the website.
+	apply(dispatch, getState, id, b.items.map((x) => (x === it ? { ...x, acc } : x)), `Accessories of ${g.name} changed${reason.trim() ? ": " + reason.trim() : ""}`);
 	itemAccessoriesOnServer(id, gid, acc, reason);
 	return "";
 };
 
 /** Swaps a garment for another available one of the same branch. The new garment is billed at the higher of the two rents. */
-export const exchangeItem = (id: string, oldGid: string, newGid: string, reason: string): Thunk<string> => (dispatch, getState) => {
+export const exchangeItem = (id: string, oldGid: string, newGid: string, reason: string, acc: string[] = []): Thunk<string> => (dispatch, getState) => {
 	const { s, b, gOf } = context(getState, id);
 	const it = b?.items.find((i) => i.gid === oldGid && i.status !== "removed");
 	const oldG = gOf(oldGid);
@@ -182,26 +181,24 @@ export const exchangeItem = (id: string, oldGid: string, newGid: string, reason:
 	const why = reasonError(reason);
 	if (why) return why;
 	const rent = Math.max(baseRent(it, oldG), newG.rent);
-	const swapped: BookingItem = { gid: newGid, acc: [], alt: null, deliveredAt: null, returnedAt: null, status: "active", ...(rent !== newG.rent ? { price: rent } : {}) };
+	const swapped: BookingItem = { gid: newGid, acc, alt: null, deliveredAt: null, returnedAt: null, status: "active", ...(rent !== newG.rent ? { price: rent } : {}) };
 	apply(dispatch, getState, id, b.items.map((x) => (x === it ? swapped : x)), `${oldG.name} exchanged for ${newG.name} (billed ${money(rent)}): ${reason.trim()}`);
 	release(dispatch, getState, oldGid);
 	claim(dispatch, getState, newGid, b.status === "ready_to_deliver" ? "ready_to_deliver" : "booked");
-	itemExchangeOnServer(id, oldGid, newGid, reason);
+	itemExchangeOnServer(id, oldGid, newGid, reason, acc);
 	return "";
 };
 
-export const addBookingItems = (id: string, gids: string[], reason: string): Thunk<string> => (dispatch, getState) => {
+export const addBookingItems = (id: string, gids: string[], reason: string, acc: Record<string, string[]> = {}): Thunk<string> => (dispatch, getState) => {
 	const { s, b, gOf } = context(getState, id);
 	if (!b) return "Booking not found";
 	if (!OPEN.includes(b.status)) return "Garments can be added only before the booking is handed over";
 	if (!gids.length) return "Pick at least one garment";
 	if (gids.some((gid) => { const g = gOf(gid); return !g || g.branch !== b.branch || !canBook(g, b.pickup, b.ret, s.bookings.bookings, s.settings.bufferDays, b.id); })) return "A chosen garment is no longer available for these dates";
-	const why = reasonError(reason);
-	if (why) return why;
-	const added: BookingItem[] = gids.map((gid) => ({ gid, acc: [], alt: null, deliveredAt: null, returnedAt: null, status: "active" }));
-	apply(dispatch, getState, id, [...b.items, ...added], `Added ${gids.map((g) => gOf(g)!.name).join(", ")}: ${reason.trim()}`);
+	const added: BookingItem[] = gids.map((gid) => ({ gid, acc: acc[gid] ?? [], alt: null, deliveredAt: null, returnedAt: null, status: "active" }));
+	apply(dispatch, getState, id, [...b.items, ...added], `Added ${gids.map((g) => gOf(g)!.name).join(", ")}${reason.trim() ? ": " + reason.trim() : ""}`);
 	gids.forEach((gid) => claim(dispatch, getState, gid, b.status === "ready_to_deliver" ? "ready_to_deliver" : "booked"));
-	itemsAddOnServer(id, gids);
+	itemsAddOnServer(id, gids, acc);
 	return "";
 };
 

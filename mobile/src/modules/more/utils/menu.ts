@@ -39,6 +39,7 @@ export const MENU: MenuGroup[] = [
 		{ href: "/discounts", icon: "wallet", label: "Discount Approvals", module: "Discount" },
 		{ href: "/staff", icon: "user", label: "Staff", module: "Staff" },
 		{ href: "/roles", icon: "shield", label: "Roles & Permissions", module: "Role" },
+		{ href: "/activity-log", icon: "clock", label: "Activity Log", module: "Setting" },
 		{ href: "/settings", icon: "gear", label: "Settings", module: "Setting" }
 	] }
 ];

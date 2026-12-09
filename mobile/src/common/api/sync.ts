@@ -301,3 +301,10 @@ async function doSync(me?: LoginUser) {
 	s(bookingsLoaded([...bookings.filter((b): b is NonNullable<typeof b> => !!b), ...fromAlt.bookings]));
 	setHydrated(true);
 }
+
+/** Resolves once every write the phone has sent to the server has finished (or after `limit` ms), so what is read next is up to date. */
+export async function writesSettled(limit = 10000): Promise<void> {
+	const end = Date.now() + limit;
+	await new Promise((r) => setTimeout(r, 50)); // lets a write that was just started register
+	while (pendingWrites > 0 && Date.now() < end) await new Promise((r) => setTimeout(r, 100));
+}

@@ -1,9 +1,9 @@
-import { Stack } from "expo-router";
+import { Stack, type ErrorBoundaryProps } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
 import { StatusBar } from "expo-status-bar";
 import * as SystemUI from "expo-system-ui";
 import { useEffect, useState } from "react";
-import { View } from "react-native";
+import { Pressable, Text, View } from "react-native";
 import { Provider } from "react-redux";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { SafeAreaProvider } from "react-native-safe-area-context";
@@ -16,6 +16,19 @@ import { restoreTheme } from "@/common/theme/themePref";
 
 // Keep the native splash up (same navy) until the saved session is read, so no blank screen shows.
 SplashScreen.preventAutoHideAsync().catch(() => {});
+
+// Shown instead of closing the app when a screen throws, so the person can retry without losing the session.
+export function ErrorBoundary({ error, retry }: ErrorBoundaryProps) {
+	return (
+		<View style={{ flex: 1, backgroundColor: "#0a0a45", alignItems: "center", justifyContent: "center", padding: 32, gap: 14 }}>
+			<Text style={{ color: "#ffffff", fontSize: 20, fontWeight: "700", textAlign: "center" }}>Something went wrong</Text>
+			<Text style={{ color: "#c7c9e6", fontSize: 14, textAlign: "center" }}>{error.message}</Text>
+			<Pressable onPress={retry} accessibilityRole="button" style={{ backgroundColor: "#ffffff", paddingHorizontal: 24, paddingVertical: 12, borderRadius: 12 }}>
+				<Text style={{ color: "#0a0a45", fontWeight: "700" }}>Try again</Text>
+			</Pressable>
+		</View>
+	);
+}
 
 function Navigator() {
 	const { colors, dark } = useTheme();

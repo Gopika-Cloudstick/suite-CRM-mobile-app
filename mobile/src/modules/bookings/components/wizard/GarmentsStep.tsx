@@ -29,9 +29,10 @@ import { CameraScanner } from "./CameraScanner";
 interface Props {
 	draft: BookingDraft;
 	set: <K extends keyof BookingDraft>(k: K, v: BookingDraft[K]) => void;
+	errors?: Record<string, string>;
 }
 
-export function GarmentsStep({ draft, set }: Props) {
+export function GarmentsStep({ draft, set, errors = {} }: Props) {
 	const scope = useScope();
 	const cfg = useCfg();
 	const { colors } = useTheme();
@@ -91,10 +92,10 @@ export function GarmentsStep({ draft, set }: Props) {
 		<>
 			<Card collapsible title="Find garment">
 				<Stack>
-					<SelectField label="Branch" req value={draft.branch} onChange={(v) => { set("branch", v); set("staff", ""); }} options={branches.map((b) => [b.id, b.name])} disabled={draft.items.length > 0 || !scope.all} />
-					<SelectField label="Sales person" req={!(cfg.bulkThreshold > 0 && draft.items.length >= cfg.bulkThreshold)} value={draft.staff} onChange={(v) => set("staff", v)} options={staff.map((s) => [s.name, s.name])} placeholder="Select sales person" />
-					<DateField label="Pickup date" req min={TODAY} value={draft.pickup} onChange={(v) => { set("pickup", v); if (!draft.ret || draft.ret <= draft.pickup || draft.ret < v) set("ret", v); }} />
-					<DateField label="Return date" req min={draft.pickup} value={draft.ret} onChange={(v) => set("ret", v)} />
+					<SelectField label="Branch" req error={errors.branch} value={draft.branch} onChange={(v) => { set("branch", v); set("staff", ""); }} options={branches.map((b) => [b.id, b.name])} disabled={draft.items.length > 0 || !scope.all} />
+					<SelectField label="Sales person" error={errors.staff} req={!(cfg.bulkThreshold > 0 && draft.items.length >= cfg.bulkThreshold)} value={draft.staff} onChange={(v) => set("staff", v)} options={staff.map((s) => [s.name, s.name])} placeholder="Select sales person" />
+					<DateField label="Pickup date" req error={errors.pickup} min={TODAY} value={draft.pickup} onChange={(v) => { set("pickup", v); if (!draft.ret || draft.ret <= draft.pickup || draft.ret < v) set("ret", v); }} />
+					<DateField label="Return date" req error={errors.ret} min={draft.pickup} value={draft.ret} onChange={(v) => set("ret", v)} />
 					<Row>
 						<SearchBox flat value={q} onChangeText={setQ} placeholder="Type barcode or name" />
 						<Button icon="scan" variant="ghost" square accessibilityLabel="Scan barcode" onPress={() => setScan(true)} />
@@ -137,7 +138,8 @@ export function GarmentsStep({ draft, set }: Props) {
 							</Row></View>
 						</View>
 					);
-				}) : <AppText color="muted">No garments added yet.</AppText>}
+				}) : <AppText color={errors.items ? "danger" : "muted"}>{errors.items ?? "No garments added yet."}</AppText>}
+					{draft.items.length && errors.items ? <AppText size="xs" color="danger" accessibilityRole="alert" style={{ marginTop: 8 }}>{errors.items}</AppText> : null}
 			</Card>
 			<Sheet
 					visible={pickFor !== null && !confirming}
