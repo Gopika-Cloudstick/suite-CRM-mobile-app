@@ -10,6 +10,7 @@ import { api } from "@/common/api/client";
 import { refreshLists } from "@/common/api/sync";
 import { exportQuery } from "@/common/api/exporter";
 import { ExportAction } from "@/common/components/ui/ExportAction";
+import { customerFilters } from "@/common/utils/exportFilters";
 import { HeaderAction } from "@/common/components/ui/HeaderAction";
 import { Icon } from "@/common/components/ui/Icon";
 import { ConfirmSheet } from "@/common/components/ui/ReasonSheet";
@@ -23,7 +24,7 @@ import { useAppDispatch, useAppSelector } from "@/store/hooks";
 import { CustomerFormSheet } from "../components/CustomerFormSheet";
 import { removeCustomer } from "../store/customerSlice";
 import type { Customer } from "../types/customer.types";
-import { custStats } from "../utils/customerStats";
+import { custStats, registeredThisMonth, saleStats } from "../utils/customerStats";
 import { useCustomerFilters, useCustomerKind, useCustomersQuery } from "../utils/customersUi";
 import { CustomersTop } from "../components/CustomersTop";
 
@@ -38,6 +39,7 @@ function CustomersKindPage({ kind }: { kind: "rental" | "sale" }) {
 	const customers = useScopedCustomers();
 	const bookings = useBookings();
 	const sales = useAppSelector((s) => s.sales.sales);
+	const branches = useAppSelector((s) => s.branches.branches);
 	const q = useCustomersQuery().toLowerCase();
 	const filters = useCustomerFilters();
 	const [form, setForm] = useState<"" | "add" | "edit">("");
@@ -77,6 +79,24 @@ function CustomersKindPage({ kind }: { kind: "rental" | "sale" }) {
 		return r;
 	}, [ofKind, bookings, q, filters, sale]);
 
+	// The server's figures know the branch and dates only. A search or the pending-only filter narrows the list further, so then the
+	// cards are worked out from exactly the rows the list shows, and never claim more customers than the list has.
+	const narrowed = !!q || (!sale && !!filters.pending);
+	const local = useMemo<CustomerStats>(() => {
+		const per = rows.map((c) => ({ c, s: custStats(c, bookings) }));
+		const live = (cid: string) => bookings.filter((b) => b.cust === cid && ["booked", "ready_to_deliver", "delivered"].includes(b.status)).length;
+		return {
+			total: rows.length,
+			new_this_month: rows.filter(registeredThisMonth).length,
+			sales_amount: rows.reduce((t, c) => t + saleStats(c, sales).amount, 0),
+			active_rentals: rows.reduce((t, c) => t + live(c.id), 0),
+			repeat_customers: per.filter((x) => x.s.live > 1).length,
+			with_pending: per.filter((x) => x.s.pending > 0).length,
+			pending_amount: per.reduce((t, x) => t + Math.max(0, x.s.pending), 0)
+		};
+	}, [rows, bookings, sales]);
+	const shown = narrowed ? local : st;
+
 	const pendingOf = (c: Customer) => custStats(c, bookings).pending;
 	const del = () => {
 		if (!picked) return;
@@ -94,7 +114,7 @@ function CustomersKindPage({ kind }: { kind: "rental" | "sale" }) {
 				title="Customers"
 				root
 				top={<CustomersTop />}
-				right={<><ExportAction path="/customer" name={sale ? "sale-customers" : "customers"} title="Download customers" query={exportQuery({ type: kind, search: q, branch_id: filters.branch, from_date: filters.from, to_date: filters.to, pending_only: !sale && !!filters.pending })} /><HeaderAction icon="plus" label={sale ? "Add sale customer" : "Add customer"} onPress={() => { setPicked(null); setForm("add"); }} /></>}
+				right={<><ExportAction path="/customer" name={sale ? "sale-customers" : "customers"} title="Download customers" query={exportQuery({ type: kind, search: q, branch_id: filters.branch, from_date: filters.from, to_date: filters.to, pending_only: !sale && !!filters.pending, filters: customerFilters({ sale, search: q, branch: filters.branch ? branches.find((b) => b.id === filters.branch)?.name : "", from: filters.from, to: filters.to, pendingOnly: !sale && !!filters.pending }) })} /><HeaderAction icon="plus" label={sale ? "Add sale customer" : "Add customer"} onPress={() => { setPicked(null); setForm("add"); }} /></>}
 				list={{
 					data: rows,
 					joined: true,
@@ -115,17 +135,17 @@ function CustomersKindPage({ kind }: { kind: "rental" | "sale" }) {
 				<View style={{ marginBottom: 16 }}>
 					{sale ? (
 						<KpiGrid>
-							<Half><Kpi label="Sale customers" value={num(st?.total)} /></Half>
-							<Half><Kpi label="New this month" value={num(st?.new_this_month)} color="success" /></Half>
-							<Half><Kpi label="Total sales amount" value={st ? money(st.sales_amount ?? 0) : "-"} /></Half>
+							<Half><Kpi label="Sale customers" value={num(shown?.total)} /></Half>
+							<Half><Kpi label="New this month" value={num(shown?.new_this_month)} color="success" /></Half>
+							<Half><Kpi label="Total sales amount" value={shown ? money(shown.sales_amount ?? 0) : "-"} /></Half>
 						</KpiGrid>
 					) : (
 						<KpiGrid>
-							<Half><Kpi label="Total customers" value={num(st?.total)} /></Half>
-							<Half><Kpi label="New this month" value={num(st?.new_this_month)} color="success" /></Half>
-							<Half><Kpi label="Active rentals" value={num(st?.active_rentals)} /></Half>
-							<Half><Kpi label="Repeat customers" value={num(st?.repeat_customers)} /></Half>
-							<Half><Kpi label="Pending payments" value={num(st?.with_pending)} hint={st ? money(st.pending_amount ?? 0) + " to collect" : undefined} color={st && st.with_pending > 0 ? "warning" : undefined} /></Half>
+							<Half><Kpi label="Total customers" value={num(shown?.total)} /></Half>
+							<Half><Kpi label="New this month" value={num(shown?.new_this_month)} color="success" /></Half>
+							<Half><Kpi label="Active rentals" value={num(shown?.active_rentals)} /></Half>
+							<Half><Kpi label="Repeat customers" value={num(shown?.repeat_customers)} /></Half>
+							<Half><Kpi label="Pending payments" value={num(shown?.with_pending)} hint={shown ? money(shown.pending_amount ?? 0) + " to collect" : undefined} color={shown && shown.with_pending > 0 ? "warning" : undefined} /></Half>
 						</KpiGrid>
 					)}
 				</View>

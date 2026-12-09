@@ -4,7 +4,7 @@ import { Platform } from "react-native";
 
 import { API_URL } from "./config";
 import { ApiError, getApiSession } from "./client";
-import { invoiceIds } from "./mappers";
+import { invoiceIds, voucherIds } from "./mappers";
 import { base64ToBytes, bytesToBase64, wrapXlsxText } from "@/common/utils/xlsxWrap";
 
 export type ExportFormat = "xlsx" | "pdf";
@@ -121,6 +121,14 @@ export async function fetchInvoicePdf(invoiceNo: string): Promise<{ uri: string;
 	if (!id) throw new ApiError("This invoice is not on the server yet. Pull down to refresh and try again.");
 	const name = "invoice-" + invoiceNo.replace(/[/ ]/g, "-");
 	return { uri: await fetchExport("/invoice/" + id + "/pdf", {}, "pdf", name, false), name };
+}
+
+/** The payment voucher PDF from the server (the same file the website's Download PDF button saves), as a file on the phone. */
+export async function fetchVoucherPdf(expenseId: string, voucherNo: string): Promise<{ uri: string; name: string }> {
+	const id = voucherIds.get(expenseId);
+	if (!id) throw new ApiError("This voucher is not on the server yet. Pull down to refresh and try again.");
+	const name = voucherNo.replace(/[/ ]/g, "-");
+	return { uri: await fetchExport("/voucher/" + id + "/pdf", {}, "pdf", name, false), name };
 }
 
 /** The filters of a list as the query string the export takes (empty ones left out). */

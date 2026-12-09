@@ -23,8 +23,8 @@ interface Props {
 export function BookingFiltersSheet({ visible, value, status = "all", onStatus, onClose, onApply }: Props) {
 	const scope = useScope();
 	const branches = useAppSelector((s) => s.branches.branches);
-	const staff = useSalesStaff();
 	const [f, setF] = useState(value);
+	const staff = useSalesStaff(undefined, f.branch || undefined);
 	const [st, setSt] = useState(status);
 	useOnOpen(visible, () => { setF(value); setSt(status); });
 	const set = <K extends keyof BookingFilters>(k: K, v: BookingFilters[K]) => setF((p) => ({ ...p, [k]: v }));
@@ -41,7 +41,7 @@ export function BookingFiltersSheet({ visible, value, status = "all", onStatus, 
 			{onStatus ? <SelectField label="Status" value={st === "all" ? "" : st} onChange={(v) => setSt(v || "all")} options={[["active", "Active (booked, ready, delivered)"], ["booked", "Booked"], ["ready_to_deliver", "Ready to deliver"], ["delivered", "Delivered"], ["returned", "Returned"], ["cancelled", "Cancelled"], ["overdue", "Overdue"]]} placeholder="All bookings" /> : null}
 			{scope.all ? <SelectField label="Branch" value={f.branch} onChange={(v) => setF((p) => ({ ...p, branch: v, staff: "" }))} options={branches.map((b) => [b.id, b.name])} placeholder="All branches" /> : null}
 			<SelectField label="Payment status" value={f.pay} onChange={(v) => set("pay", v)} options={[["paid", "Paid"], ["partial", "Partial"], ["pending", "Pending"]]} placeholder="All payments" />
-			<SelectField label="Staff" value={f.staff} onChange={(v) => set("staff", v)} options={staff.filter((s) => !f.branch || s.branch === f.branch).map((s) => [s.name, s.name])} placeholder="All staff" />
+			<SelectField label="Staff" value={f.staff} onChange={(v) => set("staff", v)} options={staff.map((s) => [s.name, s.name])} placeholder="All staff" />
 			<SelectField label="Date by" value={f.dateBy} onChange={(v) => set("dateBy", v as BookingFilters["dateBy"])} options={[["booking", "Booking date"], ["pickup", "Pickup date"], ["return", "Return date"], ["billing", "Billing date"]]} />
 			{/* A range can never run backwards: From stops at To, and To starts at From. */}
 			<View style={{ flexDirection: "row", gap: 12 }}>

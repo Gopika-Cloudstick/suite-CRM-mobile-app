@@ -15,7 +15,7 @@ import { Flex, Row, Stack } from "@/common/components/ui/Rows";
 import { SearchFilter } from "@/common/components/ui/FindList";
 import { Sheet } from "@/common/components/ui/Sheet";
 import { DISCOUNT_REASONS } from "@/common/config/appConfig";
-import { useDiscountRights, useInScope } from "@/common/hooks/useLookups";
+import { useBranchStaffOptions, useDiscountRights, useInScope } from "@/common/hooks/useLookups";
 import { useOnOpen } from "@/common/hooks/useOnOpen";
 import { useTheme } from "@/common/theme/ThemeProvider";
 import { discountPct, round2 } from "@/common/utils/discount";
@@ -40,11 +40,9 @@ interface Filters {
 const blank: Filters = { status: "pending", staff: "", from: "", to: "" };
 
 function FiltersSheet({ visible, onClose, value, onApply, counts }: { visible: boolean; onClose: () => void; value: Filters; onApply: (f: Filters) => void; counts: Record<string, number> }) {
-	const staff = useAppSelector((s) => s.staff.staff);
-	const requests = useAppSelector((s) => s.discounts.requests);
 	const [f, setF] = useState(value);
 	useOnOpen(visible, () => { setF(value); });
-	const names = [...new Set([...staff.map((x) => x.name), ...requests.map((d) => d.by)])].sort((a, b) => a.localeCompare(b));
+	const staffOptions = useBranchStaffOptions();
 	return (
 		<Sheet
 			visible={visible}
@@ -58,7 +56,7 @@ function FiltersSheet({ visible, onClose, value, onApply, counts }: { visible: b
 			}
 		>
 			<SelectField label="Status" value={f.status} onChange={(v) => setF({ ...f, status: v || "all" })} options={(["all", "pending", "approved", "rejected"] as const).map((s) => [s, s[0].toUpperCase() + s.slice(1) + " (" + (counts[s] ?? 0) + ")"] as [string, string])} />
-				<SelectField label="Staff" value={f.staff} onChange={(v) => setF({ ...f, staff: v })} options={names.map((n) => [n, n])} placeholder="All staff" />
+				<SelectField label="Staff" value={f.staff} onChange={(v) => setF({ ...f, staff: v })} options={staffOptions} placeholder="All staff" />
 			<DateField label="From" max={f.to || undefined} value={f.from} onChange={(v) => setF({ ...f, from: v })} />
 			<DateField label="To" min={f.from || undefined} value={f.to} onChange={(v) => setF({ ...f, to: v })} />
 		</Sheet>

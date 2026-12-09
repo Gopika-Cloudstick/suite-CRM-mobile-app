@@ -15,6 +15,7 @@ import { KvList } from "@/common/components/ui/Kv";
 import { ConfirmSheet } from "@/common/components/ui/ReasonSheet";
 import { PickRow } from "@/common/components/ui/Rows";
 import { Sheet } from "@/common/components/ui/Sheet";
+import { useAppSelector } from "@/store/hooks";
 import { useBooking, useCfg, useCustomers, useGarments } from "@/common/hooks/useLookups";
 import { useTheme } from "@/common/theme/ThemeProvider";
 import { dfmt, titleCase } from "@/common/utils/format";
@@ -43,6 +44,7 @@ export default function AlterationDetailPage() {
 	const garments = useGarments();
 	const customers = useCustomers();
 	const cfg = useCfg();
+	const branches = useAppSelector((s) => s.branches.branches);
 	const [form, setForm] = useState<AlterationTarget | null>(null);
 	const [del, setDel] = useState<number | null>(null);
 	const [menu, setMenu] = useState(false);
@@ -62,7 +64,8 @@ export default function AlterationDetailPage() {
 	const dues = (open.length ? open : list).map((a) => a.due).filter(Boolean).sort();
 	const expected = dues[dues.length - 1] ?? "";
 	const overdue = list.some(altOverdue);
-	const done = list.map((a) => a.completedAt).filter(Boolean).sort().pop();
+	// Shown only once every alteration on the garment is done (the latest finish), never while some are still open.
+	const done = status === "completed" ? list.map((a) => a.completedAt).filter(Boolean).sort().pop() : undefined;
 	const history = list
 		.flatMap((a, i) => (a.history ?? []).map((h) => ({ h, who: several ? `Alteration ${i + 1}` : "" })))
 		.sort((x, y) => (x.h[2] < y.h[2] ? 1 : -1));
@@ -76,7 +79,7 @@ export default function AlterationDetailPage() {
 		void alterationDeleteOnServer(b.id, gid, index).then((r) => { if (r !== undefined && last) router.back(); });
 	};
 	// The same page the website prints: the whole booking, every garment that has alterations.
-	const sheet = () => buildAlterationSheet(b, { company: cfg.company, customer: c?.name ?? "", phone: c?.phone ?? "", garmentOf: (id) => { const x = garments.find((y) => y.id === id); return { name: x?.name ?? "", code: x?.bc ?? "" }; } });
+	const sheet = () => buildAlterationSheet(b, { company: cfg.company, branch: branches.find((x) => x.id === b.branch), customer: c?.name ?? "", phone: c?.phone ?? "", garmentOf: (id) => { const x = garments.find((y) => y.id === id); return { name: x?.name ?? "", code: x?.bc ?? "" }; } });
 	const print = () => {
 		printAlteration(sheet()).catch(() => toast("Could not open the print dialog"));
 	};

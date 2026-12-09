@@ -1,7 +1,6 @@
 import { useEffect, useState } from "react";
 import { Modal, Pressable, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import * as Print from "expo-print";
 
 import { ApiError } from "@/common/api/client";
 import { deliverFile, fetchInvoicePdf } from "@/common/api/exporter";
@@ -13,6 +12,7 @@ import { PdfView } from "@/common/components/ui/PdfView";
 import { Toast } from "@/common/components/ui/Toast";
 import { useTheme } from "@/common/theme/ThemeProvider";
 import { sizes } from "@/common/theme/tokens";
+import { openPrintDialog } from "@/common/utils/printDialog";
 import { toast } from "@/common/utils/toast";
 import type { Booking } from "../types/booking.types";
 
@@ -68,7 +68,7 @@ export function InvoiceViewer({ booking: b, visible, onClose, actions }: Props) 
 		if (!file || busy) return;
 		setBusy(mode);
 		try {
-			if (mode === "print") await Print.printAsync({ uri: file.uri });
+			if (mode === "print") await openPrintDialog({ uri: file.uri });
 			else if ((await deliverFile(file.uri, file.name, "pdf", mode)) === "saved") toast("Invoice PDF saved");
 		} catch (e) {
 			toast(e instanceof Error && e.message ? e.message : "Could not complete that");

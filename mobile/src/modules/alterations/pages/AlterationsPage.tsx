@@ -1,6 +1,7 @@
 import { useAppDispatch, useAppSelector } from "@/store/hooks";
 import { exportQuery } from "@/common/api/exporter";
 import { ExportAction } from "@/common/components/ui/ExportAction";
+import { alterationFilters } from "@/common/utils/exportFilters";
 import { useMemo, useState } from "react";
 import { Pressable, View } from "react-native";
 import { router, useLocalSearchParams } from "expo-router";
@@ -27,8 +28,8 @@ import { altOverdue } from "@/modules/bookings/utils/bookingMath";
 import { AlterationFilterSheet, alterationFilterCount, noAlterationFilters, type AlterationFilters } from "../components/AlterationFilterSheet";
 import { AlterationFormSheet, type AlterationTarget } from "../components/AlterationFormSheet";
 import { AlterationPickSheet } from "../components/AlterationPickSheet";
-import { altLabel, groupsForStatus, useAlterationGroups, type AlterationGroup } from "../utils/alterationGroups";
-import { alterationListPdf, buildAlterationSheet, printAlteration, type AlterationPrintRow } from "../utils/printAlteration";
+import { altLabel, alterationCount, groupsForStatus, narrowGroups, useAlterationGroups, type AlterationGroup } from "../utils/alterationGroups";
+import { buildAlterationSheet, printAlteration } from "../utils/printAlteration";
 
 export { useAlterationGroups } from "../utils/alterationGroups";
 
@@ -53,26 +54,32 @@ export default function AlterationsPage() {
 	const gName = (id: string) => garments.find((g) => g.id === id)?.name ?? "";
 	const gCode = (id: string) => garments.find((g) => g.id === id)?.bc ?? "";
 	const branches = useAppSelector((s) => s.branches.branches);
+	const staffList = useAppSelector((s) => s.staff.staff);
 	const branchName = (id: string) => branches.find((x) => x.id === id)?.name ?? "";
 	const cName = (id: string) => customers.find((c) => c.id === id)?.name ?? "";
 
-	const all = groups; // counted per garment, the same unit the list shows
-	// A garment is counted on every status it has work in, the same rows that tab lists.
-	const count = (s: string) => groupsForStatus(groups, s).length;
-
-	const rows = useMemo(() => {
+	// The search and the filter sheet, as one test. The list and the tab counts both use it, so a count is always the number of
+	// alterations that tab would list under the same search and filters.
+	// Applied alteration by alteration (as the website does) BEFORE the tabs split the work, so every tab and count is built from the
+	// same alterations and "All" is always pending + in progress + completed.
+	const filtered = useMemo(() => {
 		const text = q.trim().toLowerCase();
-		return groupsForStatus(groups, tab).filter((g) => {
-			if (filters.tailor && !g.list.some((a) => a.tailor === filters.tailor)) return false;
+		return narrowGroups(groups, (g, a) => {
+			if (filters.tailor && a.tailor !== filters.tailor) return false;
 			if (filters.branch && g.b.branch !== filters.branch) return false;
-			if (filters.from && (!g.expected || g.expected < filters.from)) return false;
-			if (filters.to && (!g.expected || g.expected > filters.to)) return false;
+			if (filters.from && (!a.due || a.due < filters.from)) return false;
+			if (filters.to && (!a.due || a.due > filters.to)) return false;
 			if (!text) return true;
-			const hay = [g.b.id, cName(g.b.cust), gName(g.it.gid), gCode(g.it.gid), ...g.list.flatMap((a) => [a.loc, a.req, a.desc, a.tailor])].join(" ").toLowerCase();
+			const hay = [g.b.id, cName(g.b.cust), gName(g.it.gid), gCode(g.it.gid), a.loc, a.req, a.desc, a.tailor].join(" ").toLowerCase();
 			return text.split(/\s+/).every((w) => hay.includes(w));
 		});
 		// eslint-disable-next-line react-hooks/exhaustive-deps
-	}, [groups, tab, q, filters, garments, customers]);
+	}, [groups, q, filters, garments, customers]);
+
+	const rows = useMemo(() => groupsForStatus(filtered, tab), [filtered, tab]);
+	// Each alteration is counted one by one, the same unit the website counts.
+	const count = (s: string) => alterationCount(filtered, s);
+	const all = { length: count("all") };
 
 	// One plain list, no status sections: "All" shows every alteration, and each row carries its own status. The status tabs narrow it.
 	// Work still to do comes first (soonest due date first), finished work after it.
@@ -86,12 +93,10 @@ export default function AlterationsPage() {
 	const picked = pick ? listRows.find((g) => g.key === pick.key) ?? null : null;
 
 	// The sheet and the PDF carry exactly the alterations the tab shows, with each one's own status.
-	const toPrint = (g: AlterationGroup): AlterationPrintRow => ({ booking: g.b.id, customer: cName(g.b.cust), phone: customers.find((c) => c.id === g.b.cust)?.phone, pickup: g.b.pickup, garment: gName(g.it.gid), code: gCode(g.it.gid), list: g.list });
-	const heading = tab === "all" ? "All alterations" : statusOf(tab)[0] + " alterations";
 	// A row's Print is the website's alteration sheet for its booking: every garment of the booking that has alterations.
 	const printSheet = (g: AlterationGroup) => {
 		const c = customers.find((x) => x.id === g.b.cust);
-		const sheet = buildAlterationSheet(g.b, { company: cfg.company, customer: c?.name ?? "", phone: c?.phone ?? "", garmentOf: (id) => ({ name: gName(id), code: gCode(id) }) });
+		const sheet = buildAlterationSheet(g.b, { company: cfg.company, branch: branches.find((x) => x.id === g.b.branch), customer: c?.name ?? "", phone: c?.phone ?? "", garmentOf: (id) => ({ name: gName(id), code: gCode(id) }) });
 		printAlteration(sheet).catch(() => toast("Could not open the print dialog"));
 	};
 
@@ -108,7 +113,7 @@ export default function AlterationsPage() {
 		<>
 			<Screen swipe={swipe}
 				title="Alterations"
-				right={<ExportAction path="/alteration" name="alterations" title="Download alterations" onPdf={() => alterationListPdf(listRows.map(toPrint), heading, "alterations-" + tab)} query={exportQuery({ search: q.trim(), status: tab === "all" ? "" : tab, branch_id: filters.branch, from_date: filters.from, to_date: filters.to })} />}
+				right={<ExportAction path="/alteration" name="alterations" title="Download alterations" query={exportQuery({ search: q.trim(), status: tab === "all" ? "" : tab, assigned_staff_id: filters.tailor ? staffList.find((m) => m.name === filters.tailor)?.id : "", branch_id: filters.branch, from_date: filters.from, to_date: filters.to, filters: alterationFilters({ tab, search: q.trim(), tailor: filters.tailor, branch: filters.branch ? branchName(filters.branch) : "", from: filters.from, to: filters.to }) })} />}
 				fab={{ label: "New alteration", onPress: () => setForm({}) }}
 				list={{
 					data: listRows,

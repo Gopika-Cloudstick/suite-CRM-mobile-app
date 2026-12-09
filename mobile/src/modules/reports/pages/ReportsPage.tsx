@@ -20,7 +20,7 @@ import { Half, KpiGrid, Kpi, PickRow, Row } from "@/common/components/ui/Rows";
 import { SearchBox } from "@/common/components/ui/SearchBox";
 import { Sheet } from "@/common/components/ui/Sheet";
 import { PAY_MODES, TODAY } from "@/common/config/appConfig";
-import { useInScope, useScope } from "@/common/hooks/useLookups";
+import { useBranchStaffOptions, useInScope, useScope } from "@/common/hooks/useLookups";
 import { useTheme } from "@/common/theme/ThemeProvider";
 import { radius, sizes, spacing } from "@/common/theme/tokens";
 import { dfmt, titleCase } from "@/common/utils/format";
@@ -164,7 +164,7 @@ export default function ReportsPage() {
 
 	const productOptions = products.filter((p) => inBranch(p.branch) && (!f.branch || p.branch === f.branch)).map((p) => [p.id, `${p.name} (${p.sku})`] as [string, string]);
 	const categoryOptions = [...new Set([...saleCategories.map((c) => c.name), ...products.map((p) => p.cat)].filter(Boolean))].sort().map((c) => [c, c] as [string, string]);
-	const staffOptions = staff.filter((s) => s.active && inBranch(s.branch || undefined) && (!f.branch || s.branch === f.branch)).map((s) => [s.name, s.name] as [string, string]);
+	const staffOptions = useBranchStaffOptions(f.branch || undefined);
 
 	// Columns take the website's widths and grow to fill the card when the table is narrower than it; wider tables scroll sideways.
 	// Each column is only as wide as its longest value (or longest header word), so short values such as "active" or "₹0.00" don't sit in

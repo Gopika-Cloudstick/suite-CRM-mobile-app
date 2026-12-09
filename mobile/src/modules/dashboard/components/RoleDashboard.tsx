@@ -17,7 +17,7 @@ import { useTheme } from "@/common/theme/ThemeProvider";
 import { addDays, dshort, money } from "@/common/utils/format";
 import { openTab } from "@/common/utils/openTab";
 import { useAppSelector } from "@/store/hooks";
-import { groupsForStatus, useAlterationGroups } from "@/modules/alterations/utils/alterationGroups";
+import { alterationCount, useAlterationGroups } from "@/modules/alterations/utils/alterationGroups";
 import { MENU } from "@/modules/more/utils/menu";
 import { setRentalQueue, setRentalsQuery } from "@/modules/rentals/utils/rentalsUi";
 import { useRentalQueues } from "@/modules/rentals/hooks/useRentalQueues";
@@ -71,7 +71,7 @@ export default function RoleDashboard() {
 	const nameOf = (id: string) => customers.find((c) => c.id === id)?.name ?? id;
 	const openQueue = (tab: "deliver" | "return" | "overdue", search = "") => { setRentalsQuery(search); setRentalQueue(tab); openTab("rentals"); };
 	const openBookings = () => openTab("bookings", { status: "booked", k: String(Date.now()) });
-	const altCount = (s: string) => groupsForStatus(groups, s).length;
+	const altCount = (s: string) => alterationCount(groups, s);
 	const pendingReminders = reminders.filter((r) => r.status === "pending").length;
 	const fresh = bookings.filter((b) => b.status === "booked");
 

@@ -3,6 +3,7 @@ import { Image } from "expo-image";
 import { categoryIds } from "@/common/api/mappers";
 import { exportQuery } from "@/common/api/exporter";
 import { ExportAction } from "@/common/components/ui/ExportAction";
+import { inventoryFilters } from "@/common/utils/exportFilters";
 import { Pressable, View } from "react-native";
 import { TableScroll } from "@/common/components/ui/TableScroll";
 import { router } from "expo-router";
@@ -160,7 +161,7 @@ export default function InventoryPage() {
 			{tab === "garments" ? (
 				<Screen swipe={swipe}
 					title="Inventory"
-					right={<ExportAction path="/garment" name="inventory" title="Download inventory" query={exportQuery({ search: q.trim(), status: status === "all" ? "" : status, branch_id: filters.branch, category_id: filters.cat ? categoryIds.get(filters.cat) : "", size: filters.size, color: filters.color })} />}
+					right={<ExportAction path="/garment" name="inventory" title="Download inventory" query={exportQuery({ search: q.trim(), status: status === "all" ? "" : status, branch_id: filters.branch, category_id: filters.cat ? categoryIds.get(filters.cat) : "", size: filters.size, color: filters.color, filters: inventoryFilters({ search: q.trim(), branch: branches.find((b) => b.id === filters.branch)?.name, category: filters.cat, status, size: filters.size, color: filters.color }) })} />}
 					fab={mayChange ? { label: "Add stock", onPress: () => setSheet("stock") } : undefined}
 					list={{ data: listRows, keyOf: (g) => g.id, joined: true, render: rowOf, empty: <Empty text="No garments found" /> }}
 				>

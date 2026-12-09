@@ -104,5 +104,19 @@ export async function uploadFile(path: string, uri: string, field = "files"): Pr
 	}
 }
 
+// Copies a picked photo once into the app's own cache, so every upload of it (one per new piece) reads the same stable file and not
+// the picker's temporary one (which the system may clear while several uploads run). Falls back to the original when it can't copy.
+export async function snapshotFile(uri: string): Promise<{ uri: string; done: () => void }> {
+	const ext = (uri.split("?")[0].split(".").pop() || "jpg").toLowerCase().replace(/[^a-z0-9]/g, "") || "jpg";
+	const dest = (FileSystem.cacheDirectory ?? "") + "upload-" + Date.now() + "-" + Math.random().toString(36).slice(2, 8) + "." + ext;
+	try {
+		if (!FileSystem.cacheDirectory) throw new Error("no cache");
+		await FileSystem.copyAsync({ from: uri, to: dest });
+		return { uri: dest, done: () => { void FileSystem.deleteAsync(dest, { idempotent: true }).catch(() => undefined); } };
+	} catch {
+		return { uri, done: () => undefined };
+	}
+}
+
 // A picture the phone just chose (not one that is already on the server).
 export const isLocalFile = (uri?: string) => !!uri && !/^https?:/i.test(uri);

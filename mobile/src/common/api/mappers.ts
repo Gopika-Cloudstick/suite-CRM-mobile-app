@@ -465,7 +465,7 @@ export const mapSale = (s: any, d?: any): Sale => {
 		cust: x.customer_name || "Walk-in",
 		phone: x.customer_phone || undefined,
 		staff: x.staff_name ?? x.created_by_name ?? "",
-		items: (x.items ?? []).map((i: any) => [i.name ?? i.product_name ?? "", Number(i.quantity) || 0, Number(i.unit_price) || 0, i.sale_product_id != null ? String(i.sale_product_id) : undefined] as [string, number, number, string?]),
+		items: (x.items ?? []).map((i: any) => [i.name ?? i.product_name ?? "", Number(i.quantity) || 0, Number(i.unit_price) || 0, i.sale_product_id != null ? String(i.sale_product_id) : undefined, file(i.image_url)] as [string, number, number, string?, string?]),
 		mode: pays.filter((p) => p.direction !== "out").length > 1 ? "Split" : modeName(x.payment_mode),
 		status: x.status === "cancelled" ? "cancelled" : "completed",
 		notes: x.notes ?? "",

@@ -2,6 +2,8 @@ import { refreshLists } from "@/common/api/sync";
 import { saleCatIds } from "@/common/api/mappers";
 import { exportQuery } from "@/common/api/exporter";
 import { ExportAction } from "@/common/components/ui/ExportAction";
+import { saleFilters, saleProductFilters } from "@/common/utils/exportFilters";
+import { modeLabel } from "@/modules/expenses/utils/expenseMath";
 import { useCallback, useMemo, useState } from "react";
 import { View } from "react-native";
 import { router, useFocusEffect } from "expo-router";
@@ -34,6 +36,7 @@ export default function SalesPage() {
 	const allProducts = useAppSelector((s) => s.sales.products);
 	const categories = useAppSelector((s) => s.sales.categories);
 	const branches = useAppSelector((s) => s.branches.branches);
+	const staffList = useAppSelector((s) => s.staff.staff);
 	// Like the website, the Sales page has two tabs only: Sales and Products. There is no Categories page here for anyone (sale categories
 	// are added from the product form, for roles that may manage categories), so it can never be reached by the sales team.
 	const [tab, setTab] = useState("sales");
@@ -94,7 +97,7 @@ export default function SalesPage() {
 			{tab === "sales" ? (
 				<Screen swipe={swipe}
 					title="Sales"
-					right={<ExportAction path="/sale" name="sales" title="Download sales" query={exportQuery({ search: q.trim(), status: sf.status, payment_mode: sf.mode, branch_id: sf.branch, category_id: sf.cat ? saleCatIds.get(sf.cat) : "", from: sf.from, to: sf.to })} />}
+					right={<ExportAction path="/sale" name="sales" title="Download sales" query={exportQuery({ search: q.trim(), status: sf.status, payment_mode: sf.mode, branch_id: sf.branch, category_id: sf.cat ? saleCatIds.get(sf.cat) : "", from: sf.from, to: sf.to, staff_id: sf.staff ? staffList.find((m) => m.name === sf.staff)?.id : "", filters: saleFilters({ search: q.trim(), branch: branches.find((b) => b.id === sf.branch)?.name, category: sf.cat, staff: sf.staff, mode: sf.mode ? modeLabel(sf.mode) : "", status: sf.status, from: sf.from, to: sf.to }) })} />}
 					fab={mayChange ? { label: "New sale", onPress: () => router.push("/sale/new") } : undefined}
 					list={{
 						data: saleRows,
@@ -122,7 +125,7 @@ export default function SalesPage() {
 			) : tab === "products" ? (
 				<Screen swipe={swipe}
 					title="Sales"
-					right={<ExportAction path="/sale-product" name="sale-products" title="Download products" query={exportQuery({ search: q.trim(), in_stock: inStock, branch_id: branchSel, category_id: cat ? saleCatIds.get(cat) : "" })} />}
+					right={<ExportAction path="/sale-product" name="sale-products" title="Download products" query={exportQuery({ search: q.trim(), in_stock: inStock, branch_id: branchSel, category_id: cat ? saleCatIds.get(cat) : "", filters: saleProductFilters({ search: q.trim(), branch: branches.find((b) => b.id === branchSel)?.name, category: cat, inStock }) })} />}
 					fab={mayChange ? { label: "Add product", onPress: () => setSheet("product") } : undefined}
 					list={{
 						data: productRows,

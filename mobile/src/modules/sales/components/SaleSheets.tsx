@@ -7,7 +7,7 @@ import { DateField, SelectField, TextField } from "@/common/components/ui/Fields
 import { Flex, Row } from "@/common/components/ui/Rows";
 import { Sheet } from "@/common/components/ui/Sheet";
 import { PAY_MODES } from "@/common/config/appConfig";
-import { useScope } from "@/common/hooks/useLookups";
+import { useBranchStaffOptions, useScope } from "@/common/hooks/useLookups";
 import { useOnOpen } from "@/common/hooks/useOnOpen";
 import { toTitleCase } from "@/common/utils/format";
 
@@ -37,10 +37,9 @@ export function SaleFiltersSheet({ visible, onClose, value, onApply }: SheetProp
 	const scope = useScope();
 	const branches = useAppSelector((s) => s.branches.branches);
 	const categories = useAppSelector((s) => s.sales.categories);
-	const staff = useAppSelector((s) => s.staff.staff);
 	const [f, setF] = useState(value);
 	useOnOpen(visible, () => { setF(value); });
-	const names = [...new Set(staff.map((x) => x.name))].sort((a, b) => a.localeCompare(b));
+	const staffOptions = useBranchStaffOptions(f.branch || undefined);
 	return (
 		<Sheet
 			visible={visible}
@@ -53,9 +52,9 @@ export function SaleFiltersSheet({ visible, onClose, value, onApply }: SheetProp
 				</Row>
 			}
 		>
-			{scope.all ? <SelectField label="Branch" value={f.branch} onChange={(v) => setF({ ...f, branch: v })} options={branches.map((b) => [b.id, b.name])} placeholder="All branches" /> : null}
+			{scope.all ? <SelectField label="Branch" value={f.branch} onChange={(v) => setF({ ...f, branch: v, staff: "" })} options={branches.map((b) => [b.id, b.name])} placeholder="All branches" /> : null}
 			<SelectField label="Category" value={f.cat} onChange={(v) => setF({ ...f, cat: v })} options={categories.map((c) => [c.name, c.name])} placeholder="All categories" />
-			<SelectField label="Staff" value={f.staff} onChange={(v) => setF({ ...f, staff: v })} options={names.map((n) => [n, n])} placeholder="All staff" />
+			<SelectField label="Staff" value={f.staff} onChange={(v) => setF({ ...f, staff: v })} options={staffOptions} placeholder="All staff" />
 			<SelectField label="Payment mode" value={f.mode} onChange={(v) => setF({ ...f, mode: v })} options={PAY_MODES} placeholder="All payment modes" />
 			<SelectField label="Status" value={f.status} onChange={(v) => setF({ ...f, status: v })} options={[["completed", "Completed"], ["cancelled", "Cancelled"]]} placeholder="All statuses" />
 			<DateField label="From" max={f.to || undefined} value={f.from} onChange={(v) => setF({ ...f, from: v })} />

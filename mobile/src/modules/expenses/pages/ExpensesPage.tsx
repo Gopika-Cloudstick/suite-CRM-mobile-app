@@ -2,6 +2,7 @@ import { expenseCategoryActiveOnServer, expenseCategoryDeleteOnServer, expenseDe
 import { expenseCatIds } from "@/common/api/mappers";
 import { exportQuery } from "@/common/api/exporter";
 import { ExportAction } from "@/common/components/ui/ExportAction";
+import { expenseFilters } from "@/common/utils/exportFilters";
 import { useMemo, useState } from "react";
 import { View } from "react-native";
 import { router } from "expo-router";
@@ -70,10 +71,10 @@ export default function ExpensesPage() {
 	const branchName = (id: string) => branches.find((b) => b.id === id)?.name ?? "-";
 	const f = tab === "categories" ? none : filters[tab];
 
-	const filtered = useMemo(() => {
+	// Every filter except the date range. "This month" is a fixed period, so it counts within this; the other cards also apply the range.
+	const matched = useMemo(() => {
 		const text = q.trim().toLowerCase();
 		return expenses.filter((e) => {
-			if (!inRange(e.date, f.from, f.to)) return false;
 			if (f.branch && e.branch !== f.branch) return false;
 			if (f.cat && e.cat !== f.cat) return false;
 			if (f.mode && e.mode !== f.mode) return false;
@@ -82,7 +83,8 @@ export default function ExpensesPage() {
 			const hay = [e.code, e.cat, e.notes, e.voucher?.no, e.voucher?.by, e.voucher?.details, e.bank, modeLabel(e.mode)].join(" ").toLowerCase();
 			return text.split(/\s+/).every((w) => hay.includes(w));
 		});
-	}, [expenses, f, q, tab]);
+	}, [expenses, f.branch, f.cat, f.mode, q, tab]);
+	const filtered = useMemo(() => matched.filter((e) => inRange(e.date, f.from, f.to)), [matched, f.from, f.to]);
 
 	const total = filtered.reduce((s, e) => s + e.amount, 0);
 	const nFilters = tab === "categories" ? 0 : [f.from, f.to, f.branch, f.cat, f.mode].filter(Boolean).length - (tab === "expenses" && f.from === monthStart() && f.to === monthEnd() ? 2 : 0);
@@ -91,7 +93,7 @@ export default function ExpensesPage() {
 	const used = (name: string) => expenses.some((e) => e.cat === name);
 
 	const today = filtered.filter((e) => e.date === TODAY).reduce((s, e) => s + e.amount, 0);
-	const monthTotal = expenses.filter((e) => e.date.slice(0, 7) === TODAY.slice(0, 7) && (!f.branch || e.branch === f.branch)).reduce((s, e) => s + e.amount, 0);
+	const monthTotal = matched.filter((e) => e.date.slice(0, 7) === TODAY.slice(0, 7)).reduce((s, e) => s + e.amount, 0);
 	const weeks = byWeek(filtered);
 
 	const openVoucher = (e: Expense) => router.push({ pathname: "/voucher/[id]", params: { id: e.id } });
@@ -174,7 +176,7 @@ export default function ExpensesPage() {
 		<>
 			<Screen swipe={swipe}
 				title="Expenses"
-				right={tab === "categories" ? undefined : <ExportAction path="/expense" name="expenses" title="Download expenses" query={exportQuery({ search: q.trim(), from: f.from, to: f.to, branch_id: f.branch, category_id: f.cat ? expenseCatIds.get(f.cat) : "", payment_mode: f.mode })} />}
+				right={tab === "categories" ? undefined : <ExportAction path="/expense" name="expenses" title="Download expenses" query={exportQuery({ search: q.trim(), from: f.from, to: f.to, branch_id: f.branch, category_id: f.cat ? expenseCatIds.get(f.cat) : "", payment_mode: f.mode, filters: expenseFilters({ search: q.trim(), from: f.from, to: f.to, branch: f.branch ? branchName(f.branch) : "", category: f.cat, mode: f.mode }) })} />}
 				fab={change && tab === "expenses" ? { label: "Add expense", onPress: () => setForm("new") } : change && tab === "categories" ? { label: "Add category", onPress: () => setCat("new") } : undefined}
 				list={listProps as never}
 			>
