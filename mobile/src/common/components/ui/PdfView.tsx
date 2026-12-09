@@ -11,6 +11,9 @@ interface Props {
 	uri: string;
 }
 
+// Larger files are not drawn inside the page (the embedded copy alone would exhaust the WebView and close the app): Share/Download still work.
+const MAX_INLINE_BYTES = 6 * 1024 * 1024;
+
 const PDFJS = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/";
 
 // Android's WebView cannot open a PDF by itself, so the page is drawn with pdf.js, one canvas per page, fitted to the screen width.
@@ -28,13 +31,14 @@ const androidPage = (b64: string) => `<!DOCTYPE html><html><head><meta charset="
 	var bin = atob("${b64}"), data = new Uint8Array(bin.length);
 	for (var i = 0; i < bin.length; i++) data[i] = bin.charCodeAt(i);
 	pdfjsLib.getDocument({ data: data }).promise.then(async function (pdf) {
-		var host = document.getElementById("pages"), width = Math.min(window.innerWidth, 900) - 16, ratio = window.devicePixelRatio || 1;
-		for (var n = 1; n <= pdf.numPages; n++) {
+		var host = document.getElementById("pages"), width = Math.min(window.innerWidth, 900) - 16, ratio = Math.min(window.devicePixelRatio || 1, 2);
+		for (var n = 1; n <= Math.min(pdf.numPages, 20); n++) {
 			var page = await pdf.getPage(n), base = page.getViewport({ scale: 1 }), vp = page.getViewport({ scale: (width / base.width) * ratio });
 			var c = document.createElement("canvas");
 			c.width = vp.width; c.height = vp.height; c.style.width = width + "px"; c.style.height = vp.height / ratio + "px";
 			host.appendChild(c);
 			await page.render({ canvasContext: c.getContext("2d"), viewport: vp }).promise;
+			page.cleanup();
 			if (n === 1) post("ready");
 		}
 	}).catch(function () { post("error"); });
@@ -52,7 +56,7 @@ export function PdfView({ uri }: Props) {
 		if (!android) return;
 		let live = true;
 		FileSystem.readAsStringAsync(uri, { encoding: FileSystem.EncodingType.Base64 })
-			.then((d) => live && setB64(d))
+			.then((d) => { if (!live) return; if (d.length > MAX_INLINE_BYTES * 1.37) setState("failed"); else setB64(d); })
 			.catch(() => live && setState("failed"));
 		return () => { live = false; };
 	}, [uri, android]);
@@ -73,6 +77,9 @@ export function PdfView({ uri }: Props) {
 					bounces={false}
 					onLoadEnd={() => !android && setState((x) => (x === "failed" ? x : "ready"))}
 					onError={() => setState("failed")}
+					onHttpError={() => setState("failed")}
+					onRenderProcessGone={() => setState("failed")}
+					onContentProcessDidTerminate={() => setState("failed")}
 					onMessage={(e) => setState(e.nativeEvent.data === "ready" ? "ready" : "failed")}
 					style={{ flex: 1, backgroundColor: "transparent" }}
 				/>

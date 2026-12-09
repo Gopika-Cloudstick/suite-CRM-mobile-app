@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState } from "react";
-import { Alert, Linking, Platform, View } from "react-native";
+import { Alert, Linking, Modal, Platform, Pressable, View } from "react-native";
 import { Image } from "expo-image";
 import { Directory, File, Paths } from "expo-file-system";
 import * as MediaLibrary from "expo-media-library/legacy";
@@ -32,6 +32,19 @@ export function GarmentThumb({ image, hex, size = 44 }: { image?: string; hex: s
 				accessibilityIgnoresInvertColors
 			/>
 		</View>
+	);
+}
+
+/** A photo shown full screen over a dark backdrop; a tap anywhere closes it. */
+export function PhotoViewer({ image, visible, onClose }: { image: string; visible: boolean; onClose: () => void }) {
+	// Not mounted while closed, so a large photo is only decoded when opened and is released when closed.
+	if (!visible) return null;
+	return (
+		<Modal visible transparent animationType="fade" onRequestClose={onClose} statusBarTranslucent>
+			<Pressable onPress={onClose} accessibilityRole="button" accessibilityLabel="Close photo" style={{ flex: 1, backgroundColor: "rgba(0,0,0,0.92)", justifyContent: "center" }}>
+				<Image source={{ uri: image }} style={{ width: "100%", height: "80%" }} contentFit="contain" cachePolicy="memory-disk" onError={onClose} accessibilityIgnoresInvertColors />
+			</Pressable>
+		</Modal>
 	);
 }
 

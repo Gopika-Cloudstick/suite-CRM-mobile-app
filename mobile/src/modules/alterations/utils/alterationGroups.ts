@@ -77,7 +77,8 @@ export const altLabel = (a: Alteration) => [a.loc, a.req].filter(Boolean).join("
 
 /**
  * How many alterations are in a status, counted one by one the way the website counts them (a garment with three alterations is three),
- * not one per garment row. "all" is every alteration, so it always equals pending + in progress + completed.
+ * not one per garment row. "all" is every alteration, so it always equals pending + in progress + completed (the website's "All" tab
+ * is exactly that sum).
  */
 export const alterationCount = (groups: AlterationGroup[], status: string) =>
 	groupsForStatus(groups, status).reduce((s, g) => s + g.list.length, 0);

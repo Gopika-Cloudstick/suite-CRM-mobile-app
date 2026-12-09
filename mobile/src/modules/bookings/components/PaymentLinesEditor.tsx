@@ -23,12 +23,12 @@ export function PaymentLinesEditor({ lines, onChange, remaining, errors = {} }: 
 		<>
 			{lines.map((l, i) => (
 				<Stack key={i}>
-					<Row>
+					<Row top>
 						<Flex><TextField label="Amount" req error={errors["amt" + i]} value={l.amt} onChange={(v) => patch(i, { amt: v.replace(/[^\d.]/g, "") })} keyboard="decimal-pad" /></Flex>
 						<Flex><SelectField label="Mode" value={l.mode} onChange={(v) => patch(i, { mode: v })} options={PAY_MODES} /></Flex>
 					</Row>
 					{l.mode !== "cash" ? (
-						<Row>
+						<Row top>
 							<Flex><BankField req error={errors["bank" + i]} value={l.bank} onChange={(v) => patch(i, { bank: v })} /></Flex>
 							<Flex><TextField label="Reference" value={l.ref} onChange={(v) => patch(i, { ref: v })} /></Flex>
 						</Row>

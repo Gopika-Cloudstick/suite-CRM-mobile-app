@@ -1,5 +1,5 @@
 import { useState, type ReactElement } from "react";
-import { View } from "react-native";
+import { Pressable, View } from "react-native";
 import { router, useLocalSearchParams } from "expo-router";
 
 import { Screen } from "@/common/components/layout/Screen";
@@ -22,7 +22,7 @@ import { itemAlts, rentable } from "@/modules/bookings/utils/bookingMath";
 import { garmentDamageOnServer, garmentRemoveOnServer, garmentRetireOnServer } from "@/common/api/writes";
 import { DamageSheet, GarmentTransferSheet, RepairSheet } from "../components/InventorySheets";
 import { GarmentFormSheet } from "../components/GarmentFormSheet";
-import { BarcodeView, GarmentThumb } from "../components/GarmentVisuals";
+import { BarcodeView, GarmentThumb, PhotoViewer } from "../components/GarmentVisuals";
 import { DAMAGE_LABEL, gradeLabel, lastRented, movementLabel } from "../utils/inventoryStats";
 import type { ColorName } from "@/common/theme/tokens";
 
@@ -41,6 +41,7 @@ export default function GarmentDetailPage() {
 	const transfers = useAppSelector((s) => s.transfers.transfers);
 	const [dialog, setDialog] = useState<Dialog>("");
 	const close = () => setDialog("");
+	const [zoom, setZoom] = useState(false);
 	if (!g) return <Screen title="Garment"><Empty text="Garment not found" /></Screen>;
 
 	const nameOf = (bid?: string) => branches.find((b) => b.id === bid)?.name ?? "-";
@@ -72,7 +73,11 @@ export default function GarmentDetailPage() {
 			<Screen title={g.name}>
 				<Card>
 					<Row>
-						<GarmentThumb image={g.shown} hex={g.hex} size={72} />
+						{g.shown ? (
+							<Pressable onPress={() => setZoom(true)} accessibilityRole="imagebutton" accessibilityLabel={`Photo of ${g.name}. Tap to enlarge`}>
+								<GarmentThumb image={g.shown} hex={g.hex} size={72} />
+							</Pressable>
+						) : <GarmentThumb image={g.shown} hex={g.hex} size={72} />}
 						<View style={{ flex: 1, gap: 6 }}>
 							<AppText size="lg" weight="bold">{g.name}</AppText>
 							<AppText size="sm" color="muted" mono>{g.bc}</AppText>
@@ -197,6 +202,7 @@ export default function GarmentDetailPage() {
 					</Stack>
 				) : <AppText color="muted">No movements</AppText>}
 			</Screen>
+			{g.shown ? <PhotoViewer image={g.shown} visible={zoom} onClose={() => setZoom(false)} /> : null}
 
 			<GarmentFormSheet visible={dialog === "edit"} garment={g} onClose={close} />
 			<GarmentTransferSheet visible={dialog === "transfer"} garment={g} onClose={close} />

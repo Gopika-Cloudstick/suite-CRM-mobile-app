@@ -93,7 +93,7 @@ export async function deliverFile(uri: string, name: string, format: ExportForma
 	if (Platform.OS === "android" && mode === "save") {
 		try {
 			await saveToFolder(uri, name.replace(/[^\w.-]+/g, "-"), format);
-			await FileSystem.deleteAsync(uri, { idempotent: true }).catch(() => {});
+			// The source file is kept: callers (the invoice viewer) still use it for Share/Print after a save. It is in the OS-managed cache.
 			return "saved";
 		} catch {
 			/* folder cancelled or unusable: fall through to the share sheet so the file is never lost */

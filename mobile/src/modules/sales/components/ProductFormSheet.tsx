@@ -102,8 +102,8 @@ export function ProductFormSheet({ visible, product, onClose }: Props) {
 				<TextField label="Name" req value={f.name} onChange={set("name")} error={err.name} />
 				<SelectField label="Category" req value={f.cat} onChange={set("cat")} options={categories.filter((c) => c.active || c.name === f.cat).map((c) => [c.name, c.name])} placeholder="Choose a category" error={err.cat} />
 				{seeCategories ? <Button label="New category" icon="plus" variant="ghost" size="sm" onPress={() => setNewCat(true)} /> : null}
-				<Row><Flex><TextField label="Brand" req value={f.brand} onChange={set("brand")} error={err.brand} /></Flex><Flex><TextField label="Colour" req value={f.color} onChange={set("color")} error={err.color} /></Flex></Row>
-				<Row><Flex><TextField label="Cost price" req keyboard="decimal-pad" value={f.cost} onChange={set("cost")} error={err.cost} /></Flex><Flex><TextField label="Sale price" req keyboard="decimal-pad" value={f.price} onChange={set("price")} error={err.price} /></Flex></Row>
+				<Row top><Flex><TextField label="Brand" req value={f.brand} onChange={set("brand")} error={err.brand} /></Flex><Flex><TextField label="Colour" req value={f.color} onChange={set("color")} error={err.color} /></Flex></Row>
+				<Row top><Flex><TextField label="Cost price" req keyboard="decimal-pad" value={f.cost} onChange={set("cost")} error={err.cost} /></Flex><Flex><TextField label="Sale price" req keyboard="decimal-pad" value={f.price} onChange={set("price")} error={err.price} /></Flex></Row>
 				<SelectField label="Status" value={f.active} onChange={set("active")} options={[["true", "Active"], ["false", "Inactive"]]} />
 				{!editing && scope.all ? <SelectField label="Branch" req value={f.branch} onChange={set("branch")} options={branches.map((b) => [b.id, b.name])} placeholder="Choose branch" error={err.branch} /> : null}
 				{editing && product ? <TextField label="Branch" value={branches.find((b) => b.id === product.branch)?.name ?? ""} onChange={() => undefined} disabled hint="Move stock to another branch with a transfer" /> : null}

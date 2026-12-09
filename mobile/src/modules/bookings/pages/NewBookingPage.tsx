@@ -48,8 +48,9 @@ export default function NewBookingPage() {
 	});
 	const [step, setStep] = useState(0);
 	const [reached, setReached] = useState(0);
-	// Once a step was refused for the customer, the Customer step marks every field still missing.
-	const [custTried, setCustTried] = useState(false);
+	// Once a step was refused, that step marks every field still wrong, all at once. A mark goes as soon as the field is valid.
+	const [tried, setTried] = useState<Record<number, boolean>>({});
+	const custTried = !!tried[1];
 
 	const set = <K extends keyof BookingDraft>(k: K, v: BookingDraft[K]) => setDraft((d) => ({ ...d, [k]: v }));
 	const branch = branches.find((b) => b.id === draft.branch) ?? current;
@@ -58,18 +59,27 @@ export default function NewBookingPage() {
 	const can = useSpecial();
 	const check = (s: number) => checkStep(s, draft, garments, cfg, branch, limit, allBookings, can("skip_advance"), accStock);
 
+	const errors = tried[step] ? check(step) : {};
+	// Refuses a step: marks all its fields and shows one short message instead of a line per field.
+	const refuse = (s: number, m: Record<string, string>) => {
+		setTried((t) => ({ ...t, [s]: true }));
+		setStep(s);
+		const n = Object.keys(m).length;
+		toast(n === 1 ? Object.values(m)[0] : "Please fix the " + n + " highlighted fields");
+	};
+
 	const goTo = (i: number) => {
-		for (let s = step; s < i; s++) { const m = check(s); if (m.length) { if (s === 1) setCustTried(true); return toast(m); } }
+		for (let s = step; s < i; s++) { const m = check(s); if (Object.keys(m).length) return refuse(s, m); }
 		setStep(i);
 		setReached((r) => Math.max(r, i));
 	};
 
-	const next = () => { const m = check(step); if (m.length) { if (step === 1) setCustTried(true); return toast(m); } goTo(step + 1); };
+	const next = () => { const m = check(step); if (Object.keys(m).length) return refuse(step, m); goTo(step + 1); };
 
 	const [saving, setSaving] = useState(false);
 	const save = async () => {
 		if (saving) return;
-		for (let s = 0; s < 4; s++) { const m = check(s); if (m.length) { setStep(s); if (s === 1) setCustTried(true); return toast(m); } }
+		for (let s = 0; s < 4; s++) { const m = check(s); if (Object.keys(m).length) return refuse(s, m); }
 		const blocked = yearBlock(years);
 		if (blocked) return toast(blocked);
 		const t = nbTotals(draft, garments, cfg, branch, limit);
@@ -106,10 +116,10 @@ export default function NewBookingPage() {
 				})}
 			</View>
 			{draft.enquiry ? <Banner color="info" title={"Converting enquiry " + draft.enquiry} text="The enquiry is marked converted once the booking is created." /> : null}
-			{step === 0 ? <GarmentsStep draft={draft} set={set} /> : null}
+			{step === 0 ? <GarmentsStep draft={draft} set={set} errors={errors} /> : null}
 			{step === 1 ? <><CustomerStep draft={draft} set={set} showErrors={custTried} /><DraftSummary draft={draft} /></> : null}
-			{step === 2 ? <AlterationsStep draft={draft} set={set} /> : null}
-			{step === 3 ? <BillingStep draft={draft} set={set} /> : null}
+			{step === 2 ? <AlterationsStep draft={draft} set={set} errors={errors} /> : null}
+			{step === 3 ? <BillingStep draft={draft} set={set} errors={errors} /> : null}
 		</Screen>
 	);
 }

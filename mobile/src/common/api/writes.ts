@@ -106,7 +106,10 @@ export async function createBookingOnServer(draft: BookingDraft): Promise<string
 	else body.customer = { name: draft.cust.name, phone: draft.cust.phone, email: draft.cust.email, address: draft.cust.address, city: draft.cust.city, pincode: draft.cust.pincode, id_proof_type: draft.cust.idType, id_proof_number: draft.cust.idNo };
 	const made = (await api.post("/booking", body)).data;
 	const pays = draft.pays.filter((p) => +p.amt > 0).map((p) => ({ amount: +p.amt, mode: p.mode, bank_name: p.mode === "cash" ? "" : p.bank, reference: p.ref }));
-	const disc = +draft.disc > 0 ? { percent: draft.discMode === "percent" ? +draft.disc : Math.round((+draft.disc / (t.sub || 1)) * 10000) / 100, reason: draft.discReason || draft.discCat, care_of: draft.discCare } : undefined;
+	// As the website sends it: a fixed amount goes as the amount entered (the server works out the tax), never as a rounded percentage.
+	const disc = +draft.disc > 0
+		? { ...(draft.discMode === "percent" ? { type: "percent", percent: +draft.disc } : { type: "amount", amount: Math.round(+draft.disc * 100) / 100, percent: 0 }), reason: draft.discReason || draft.discCat, care_of: draft.discCare, reason_category: draft.discCat }
+		: undefined;
 	try {
 		await api.post("/invoice", { booking_id: made.id, ...(disc ? { discount: disc } : {}), payments: pays });
 	} catch (e) {
@@ -221,8 +224,8 @@ const itemId = (no: string, gid: string) => {
 };
 export const itemPriceOnServer = (no: string, gid: string, rent: number, reason: string) => writeThrough(() => api.patch(`/booking/${bid(no)}/items/${itemId(no, gid)}/price`, { rent_price: rent, reason }));
 export const itemAccessoriesOnServer = (no: string, gid: string, acc: string[], reason: string) => writeThrough(async () => { await accReady(); return api.patch(`/booking/${bid(no)}/items/${itemId(no, gid)}/accessories`, { accessory_ids: acc.map(numId), reason }); });
-export const itemExchangeOnServer = (no: string, oldGid: string, newGid: string, reason: string) => writeThrough(() => api.post(`/booking/${bid(no)}/items/${itemId(no, oldGid)}/exchange`, { garment_id: numId(newGid), accessory_ids: [], reason }));
-export const itemsAddOnServer = (no: string, gids: string[]) => writeThrough(() => api.post(`/booking/${bid(no)}/items`, { items: gids.map((g) => ({ garment_id: numId(g) })) }));
+export const itemExchangeOnServer = (no: string, oldGid: string, newGid: string, reason: string, acc: string[] = []) => writeThrough(() => api.post(`/booking/${bid(no)}/items/${itemId(no, oldGid)}/exchange`, { garment_id: numId(newGid), accessory_ids: acc.map(numId), reason }));
+export const itemsAddOnServer = (no: string, gids: string[], acc: Record<string, string[]> = {}) => writeThrough(() => api.post(`/booking/${bid(no)}/items`, { items: gids.map((g) => ({ garment_id: numId(g), accessory_ids: (acc[g] ?? []).map(numId) })) }));
 export const itemRemoveOnServer = (no: string, gid: string, reason: string) => writeThrough(() => api.del(`/booking/${bid(no)}/items/${itemId(no, gid)}/delete`, { reason }));
 
 // ---- Customers ----
@@ -543,7 +546,7 @@ export const invoiceDeleteOnServer = (no: string) => runAndSync(async () => { aw
 export const discountAddOnServer = (no: string, d: { mode: "percent" | "amount"; entered: number; pct: number; amount: number; reason: string; careOf: string; category: string }) =>
 	runAndSync(async () => {
 		const body = d.mode === "amount"
-			? { type: "amount", amount: d.amount, percent: 0, reason: d.reason, care_of: d.careOf, reason_category: d.category }
+			? { type: "amount", amount: Math.round(d.entered * 100) / 100, percent: 0, reason: d.reason, care_of: d.careOf, reason_category: d.category }
 			: { type: "percent", percent: d.pct, reason: d.reason, care_of: d.careOf, reason_category: d.category };
 		const r = (await api.post(`/invoice/${invId(no)}/discount`, body)).data as any;
 		toast(r?.needs_approval ? "Discount is above your limit and is waiting for approval" : "Discount applied");
@@ -990,3 +993,21 @@ export const settingsSaveOnServer = (c: AppSettings) =>
 	}, "Settings saved");
 export const profileSaveOnServer = (name: string, phone: string) => runAndSync(async () => { await api.patch("/profile", { name, phone }); return true; }, "Profile updated");
 export const passwordChangeOnServer = (current: string, next: string) => runAndSync(async () => { await api.patch("/profile/password", { current_password: current, new_password: next }); return true; }, "Password changed");
+
+// ---- Editing an invoice (as the website's Edit invoice) ----
+/** The invoice as the server holds it: its lines, the garments whose rent can still change (with the booked price as the lowest allowed),
+ *  discounts, tax, payments and the money. The same record the website's editable invoice is drawn from. */
+export async function invoiceDetail(no: string): Promise<any> {
+	return (await api.get(`/invoice/${invId(no)}`)).data ?? {};
+}
+
+/** Saves the changed rents (with the reason) and the notes in one request, like the website, then reads the lists again. Resolves to the error, or "". */
+export async function invoiceUpdateOnServer(no: string, body: { reason: string; notes: string; items: { garment_id: number; rent_price: number }[] }): Promise<string> {
+	try {
+		await tracked(async () => { await api.patch(`/invoice/${invId(no)}/update`, body); });
+		await syncAll().catch(() => {});
+		return "";
+	} catch (e) {
+		return msg(e);
+	}
+}

@@ -30,7 +30,7 @@ export const numId = (id: string) => Number(accessoryAlias.get(id) ?? id);
 
 const day = (s?: string | null) => (s ? String(s).slice(0, 10) : "");
 const stamp = (s?: string | null) => (s ? String(s).slice(0, 16).replace("T", " ") : "");
-const file = (u?: string | null) => (u ? (u.startsWith("http") ? u : FILES_URL + u) : undefined);
+const file = (u?: string | null) => (u ? (/^(https?:|file:|data:)/.test(u) ? u : FILES_URL + (u.startsWith("/") ? "" : "/") + u) : undefined);
 // The website shows a category picture for a garment with no photo of its own; the same files, so the app matches it.
 const PICTURES = ["sherwani", "suit", "coat", "gown"];
 const categoryPicture = (cat?: string): string | undefined => {
@@ -245,7 +245,7 @@ const mapAlteration = (a: any): Alteration => ({
 	desc: a.description ?? "",
 	tailor: a.assigned_staff_name ?? "",
 	due: day(a.expected_completion_date),
-	status: a.status,
+	status: a.status === "completed" ? "completed" : a.status === "pending" ? "pending" : "in_progress",
 	completedAt: a.completed_at ? stamp(a.completed_at) : undefined
 });
 
@@ -346,7 +346,7 @@ export function mapBooking(b: any, invoiceDetail?: any): Booking {
 		} as BookingItem;
 	});
 	const handovers: Handover[] = (b.handovers ?? []).map((h: any) => ({ kind: h.kind, name: h.person_name ?? "", phone: h.person_phone ?? "", self: !!h.is_customer, idOk: !!h.id_verified, notes: h.notes ?? "", staff: h.staff_name ?? "", at: stamp(h.created_at) }));
-	const damages: Damage[] = (b.damages ?? []).map((d: any) => ({ gid: String(d.garment_id), desc: d.description ?? "", missing: d.missing_items ?? "", repair: Number(d.repair_cost) || 0, replace: Number(d.replacement_cost) || 0, photos: (d.photos ?? []).map((p: any) => file(p.url)).filter(Boolean) as string[] }));
+	const damages: Damage[] = (b.damages ?? []).map((d: any) => ({ gid: String(d.garment_id), desc: d.description ?? "", missing: d.missing_items ?? "", repair: Number(d.repair_cost) || 0, replace: Number(d.replacement_cost) || 0, photos: (d.photos ?? []).map((p: any) => file(typeof p === "string" ? p : p?.url ?? p?.image_url ?? p?.file_url ?? p?.photo_url ?? p?.path)).filter(Boolean) as string[] }));
 	const dep = b.deposit;
 	const deposit = Number(b.deposit_amount) > 0 || dep
 		? { required: Number(b.deposit_amount) || Number(dep?.amount_collected) || 0, collected: Number(dep?.amount_collected) || 0, late: Number(dep?.deducted_late_fee) || 0, damage: Number(dep?.deducted_damage) || 0, status: (dep?.status === "settled" ? "settled" : "collected") as "collected" | "settled" }

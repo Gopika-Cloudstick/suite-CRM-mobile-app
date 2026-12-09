@@ -72,60 +72,66 @@ export function customerErrors(c: BookingDraft["cust"], cfg: AppSettings): Recor
 	return e;
 }
 
-// Every problem on the step, so they can all be shown together. An empty list means the step is fine.
-export function checkStep(step: number, d: BookingDraft, garments: Garment[], cfg: AppSettings, branch: Branch, limit: number = cfg.discountLimit, bookings: Booking[] = [], canSkipAdvance = false, stock: Record<string, number> = {}): string[] {
-	const errs: string[] = [];
-	const add = (m: string) => { if (!errs.includes(m)) errs.push(m); };
+/**
+ * Every problem on a step, keyed by the field it belongs to, so the form can mark all of them at once and clear each mark as
+ * soon as that field is valid. An empty object means the step is fine. Keys: branch, staff, items, pickup, ret (garments);
+ * the customer field names (customer); loc:<alteration>, tailor, due (alterations); discount, discCat, discReason,
+ * bank:<payment line>, paid (billing).
+ */
+export type StepErrors = Record<string, string>;
+
+export function checkStep(step: number, d: BookingDraft, garments: Garment[], cfg: AppSettings, branch: Branch, limit: number = cfg.discountLimit, bookings: Booking[] = [], canSkipAdvance = false, stock: Record<string, number> = {}): StepErrors {
+	const errs: StepErrors = {};
+	const add = (k: string, m: string) => { if (!errs[k]) errs[k] = m; };
 	if (step === 0) {
-		if (!d.branch) add("Select a branch");
+		if (!d.branch) add("branch", "Select a branch");
 		// A bulk booking is handed to a staff member automatically, so no sales person has to be chosen for it.
-		if (!d.staff && !isBulk(d, cfg)) add("Select a sales person");
-		if (!d.items.length) add("Add at least one garment");
+		if (!d.staff && !isBulk(d, cfg)) add("staff", "Select a sales person");
+		if (!d.items.length) add("items", "Add at least one garment");
 		for (const it of d.items) {
 			const g = garments.find((x) => x.id === it.gid);
-			if (!g || g.branch !== d.branch || !canBook(g, d.pickup, d.ret, bookings, cfg.bufferDays)) add((g?.name ?? "A chosen garment") + " is already booked for these dates. Change the dates or remove it");
+			if (!g || g.branch !== d.branch || !canBook(g, d.pickup, d.ret, bookings, cfg.bufferDays)) add("items", (g?.name ?? "A chosen garment") + " is already booked for these dates. Change the dates or remove it");
 		}
 		const taken: Record<string, number> = {};
 		for (const it of d.items) for (const a of it.acc) taken[a] = (taken[a] ?? 0) + 1;
 		for (const id of Object.keys(taken)) if (stock[id] != null && taken[id] > stock[id]) {
 			const nm = garments.flatMap((g) => g.acc).find((a) => a.id === id)?.name ?? "An accessory";
-			add(nm + ": only " + stock[id] + " available, but " + taken[id] + " selected");
+			add("items", nm + ": only " + stock[id] + " available, but " + taken[id] + " selected");
 		}
-		if (!d.pickup) add("Select the pickup date");
-		else if (d.pickup < TODAY) add("Pickup date cannot be in the past");
-		else if (d.ret < d.pickup) add("Return date must be on or after the pickup date");
+		if (!d.pickup) add("pickup", "Select the pickup date");
+		else if (d.pickup < TODAY) add("pickup", "Pickup date cannot be in the past");
+		else if (d.ret < d.pickup) add("ret", "Return date must be on or after the pickup date");
+		if (!d.ret && !errs.pickup) add("ret", "Select the return date");
 	}
-	if (step === 1) Object.values(customerErrors(d.cust, cfg)).forEach((m) => { if (m) add(m); });
+	if (step === 1) Object.entries(customerErrors(d.cust, cfg)).forEach(([k, m]) => { if (m) add(k, m); });
 	if (step === 2) {
-		const alteration = (a: { loc: string; tailor: string; due: string }, label: string, withLabelOnDue: boolean) => {
-			if (!a.loc.trim()) add("Enter the alteration location for " + label);
-			if (!a.tailor) add("Select a tailor for " + label);
-			if (!a.due) add("Enter the expected completion date" + (withLabelOnDue ? " for " + label : ""));
-			else if (a.due < TODAY) add("Expected completion date cannot be in the past");
-			else if (a.due > d.pickup) add("Alteration must finish on or before the pickup date");
+		// Tailor and completion date are shared by every alteration, so each is one field with one mark.
+		const alteration = (a: { loc: string; tailor: string; due: string }, key: string) => {
+			if (!a.loc.trim()) add("loc:" + key, "Enter the alteration location");
+			if (!a.tailor) add("tailor", "Select a tailor");
+			if (!a.due) add("due", "Enter the expected completion date");
+			else if (a.due < TODAY) add("due", "Expected completion date cannot be in the past");
+			else if (a.due > d.pickup) add("due", "Alteration must finish on or before the pickup date");
 		};
-		for (const it of d.items) {
-			const gname = garments.find((g) => g.id === it.gid)?.name ?? "";
+		d.items.forEach((it, i) => {
 			for (const [aid, a] of Object.entries(it.accAlt ?? {})) {
 				if (!a.on || !it.acc.includes(aid)) continue;
-				alteration(a, (garments.find((g) => g.id === it.gid)?.acc.find((x) => x.id === aid)?.name ?? "accessory") + " of " + gname, true);
+				alteration(a, "acc:" + i + ":" + aid);
 			}
-			for (const [n, a] of (it.extra ?? []).entries()) {
-				if (a.on) alteration(a, "alteration " + (n + 2) + " of " + gname, true);
-			}
-			if (it.alt.on) alteration(it.alt, gname, false);
-		}
+			(it.extra ?? []).forEach((a, n) => { if (a.on) alteration(a, "extra:" + i + ":" + n); });
+			if (it.alt.on) alteration(it.alt, "alt:" + i);
+		});
 	}
 	if (step === 3) {
 		const t = nbTotals(d, garments, cfg, branch, limit);
-		if (d.discMode === "percent" && (+d.disc || 0) > 100) add("The discount cannot be more than 100%");
-		else if (t.want > 0 && cfg.maxDiscountPct < 100 && discountPct(t.sub, t.want) > cfg.maxDiscountPct + 0.0001) add("A discount on one invoice cannot be more than " + cfg.maxDiscountPct + "%");
+		if (d.discMode === "percent" && (+d.disc || 0) > 100) add("discount", "The discount cannot be more than 100%");
+		else if (t.want > 0 && cfg.maxDiscountPct < 100 && discountPct(t.sub, t.want) > cfg.maxDiscountPct + 0.0001) add("discount", "A discount on one invoice cannot be more than " + cfg.maxDiscountPct + "%");
 		// Both the category and a written reason are needed for any discount, including one that goes for approval.
-		if (t.want > 0 && !d.discCat) add("Select a discount reason category");
-		if (t.want > 0 && !d.discReason.trim()) add("Enter the reason for the discount");
-		if (d.pays.some((p) => +p.amt > 0 && p.mode !== "cash" && !p.bank)) add("Select the bank for each card, UPI or bank transfer payment (or change the mode to cash)");
-		if (t.paid > t.total) add("Payments exceed the total to pay");
-		else if (cfg.enforceAdvance && !canSkipAdvance && t.paid < t.req) add("Collect at least the required advance of " + money(t.req));
+		if (t.want > 0 && !d.discCat) add("discCat", "Select a discount reason category");
+		if (t.want > 0 && !d.discReason.trim()) add("discReason", "Enter the reason for the discount");
+		d.pays.forEach((p, i) => { if (+p.amt > 0 && p.mode !== "cash" && !p.bank) add("bank:" + i, "Select the bank"); });
+		if (t.paid > t.total) add("paid", "Payments exceed the total to pay");
+		else if (cfg.enforceAdvance && !canSkipAdvance && t.paid < t.req) add("paid", "Collect at least the required advance of " + money(t.req));
 	}
 	return errs;
 }

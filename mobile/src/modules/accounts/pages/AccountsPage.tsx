@@ -11,6 +11,7 @@ import { Banner } from "@/common/components/ui/Feedback";
 import { Button } from "@/common/components/ui/Button";
 import { Card } from "@/common/components/ui/Card";
 import { Segmented } from "@/common/components/ui/Chips";
+import { TableScroll } from "@/common/components/ui/TableScroll";
 import { Empty } from "@/common/components/ui/Empty";
 import { DateField, SelectField } from "@/common/components/ui/Fields";
 import { KvList } from "@/common/components/ui/Kv";
@@ -62,6 +63,8 @@ export default function AccountsPage() {
 	const inBranch = useInScope();
 	const branches = useAppSelector((s) => s.branches.branches);
 	const [tab, setTab] = useState("overview");
+	const [view, setView] = useState("cards");
+	const [boxW, setBoxW] = useState(0);
 	const swipe = useTabSwipe(["overview", "day"], tab, setTab);
 	const [from, setFrom] = useState(monthStart);
 	const [to, setTo] = useState(TODAY);
@@ -88,6 +91,25 @@ export default function AccountsPage() {
 		if (typeof v === "string" && !/^\d{4}-\d{2}-\d{2}/.test(v) && (c.type === "date" || isNaN(Number(v)))) return v;
 		return c.type === "money" ? money(n(v)) : c.type === "date" ? dfmt(String(v).slice(0, 10)) : String(v);
 	};
+
+	// Table layout, as on the Reports page: each column is as wide as its longest value, and widens to fill the card when it can.
+	const CHAR_W = 8, MIN_COL = 72, MAX_COL = 220;
+	const colW = (dw?.columns ?? []).map((c) => {
+		let chars = Math.max(...titleCase(c.label).split(/s+/).map((w) => w.length), 1);
+		for (const r of [...(dw?.rows ?? []), ...(dw?.totals ? [dw.totals] : [])]) chars = Math.max(chars, fmtCell(c, r[c.key]).length);
+		return Math.min(MAX_COL, Math.max(MIN_COL, chars * CHAR_W + 20));
+	});
+	const natural = colW.reduce((a, w) => a + w, 0);
+	const grow = boxW > natural ? boxW / natural : 1;
+	const tableW = colW.reduce((a, w) => a + Math.floor(w * grow), 0);
+	const cell = (c: DayCol, i: number, head?: boolean, v?: unknown, bold?: boolean) => (
+		<View key={c.key} style={{ width: Math.floor(colW[i] * grow), paddingVertical: 10, paddingHorizontal: 10, justifyContent: head ? "flex-end" : "center" }}>
+			<AppText size="sm" weight={head || bold ? "bold" : "regular"} color={head ? "muted" : "text"} align={i > 0 && c.type === "money" ? "right" : "left"} numberOfLines={!head && c.type === "money" ? 1 : undefined}>{head ? titleCase(c.label) : fmtCell(c, v)}</AppText>
+		</View>
+	);
+	const line = (key: string, children: React.ReactNode, tint?: boolean) => (
+		<View key={key} style={{ flexDirection: "row", width: tableW, backgroundColor: tint ? colors.surface2 : "transparent", borderBottomWidth: 1, borderBottomColor: colors.border }}>{children}</View>
+	);
 
 	const dash = (v: unknown, f: (x: number) => string | number = money) => (overview.loading || v === undefined || v === null ? "..." : f(n(v)));
 	const kpis: [string, string | number, "success" | "warning" | undefined, string][] = [
@@ -157,13 +179,28 @@ export default function AccountsPage() {
 					<View style={{ height: 12 }} />
 					{dayWise.error ? failed(dayWise.error, dayWise.reload) : dayWise.loading && !dw ? <AppText color="muted">Loading...</AppText> : dw && dw.rows.length ? (
 						<>
-							{dw.rows.map((row, i) => (
+							<Button label={view === "table" ? "Show as cards" : "Show as table"} variant="ghost" size="sm" onPress={() => setView((v) => (v === "table" ? "cards" : "table"))} />
+							<View style={{ height: 12 }} />
+							{view === "table" ? (
+								<Card flush style={{ marginTop: 0, marginBottom: 12 }}>
+									<View onLayout={(e) => setBoxW(Math.floor(e.nativeEvent.layout.width))}>
+										<TableScroll>
+											<View style={{ width: Math.max(tableW, boxW) }}>
+												{line("h", dw.columns.map((c, i) => cell(c, i, true)), true)}
+												{dw.rows.map((row, ri) => line("r" + ri, dw.columns.map((c, i) => cell(c, i, false, row[c.key]))))}
+												{dw.totals ? line("t", dw.columns.map((c, i) => cell(c, i, false, dw.totals![c.key], true)), true) : null}
+											</View>
+										</TableScroll>
+										{tableW > boxW && boxW > 0 ? <AppText size="xs" color="muted" align="center" style={{ paddingVertical: 6 }}>Swipe sideways to see all {dw.columns.length} columns</AppText> : null}
+									</View>
+								</Card>
+							) : dw.rows.map((row, i) => (
 								<Card key={i} style={{ marginTop: 0, marginBottom: 12, gap: 2 }}>
 									<AppText weight="bold">{fmtCell(dw.columns[0], row[dw.columns[0].key])}</AppText>
 									{dw.columns.slice(1).map((c) => <Row key={c.key} between><AppText size="sm" color="muted">{titleCase(c.label)}</AppText><AppText size="sm">{fmtCell(c, row[c.key])}</AppText></Row>)}
 								</Card>
 							))}
-							{dw.totals ? (
+							{dw.totals && view === "cards" ? (
 								<Card style={{ marginTop: 0 }} title="Total for the period">
 									<KvList rows={dw.columns.filter((c) => c.key in dw.totals!).map((c, i, all): [string, string, boolean?] => [titleCase(c.label), fmtCell(c, dw.totals![c.key]), i === all.length - 1 ? true : undefined])} />
 									<AppText size="xs" color="muted" style={{ marginTop: 6 }}>Billing and outstanding leave out cancelled and replaced invoices.</AppText>

@@ -188,12 +188,12 @@ export default function NewSalePage() {
 				<Stack>
 					{pays.map((p, i) => (
 						<Stack key={i}>
-							<Row>
+							<Row top>
 								<Flex><TextField label="Amount" error={i === 0 ? errors.pay : undefined} keyboard="decimal-pad" value={lineAmt(p)} onChange={(v) => patch(i, { amt: v.replace(/[^\d.]/g, "") })} disabled={pays.length === 1} /></Flex>
 								<Flex><SelectField label="Mode" value={p.mode} onChange={(v) => patch(i, { mode: v })} options={PAY_MODES} /></Flex>
 							</Row>
 							{p.mode !== "cash" ? (
-								<Row>
+								<Row top>
 									<Flex><BankField req error={p.mode !== "cash" && !p.bank ? errors.bank : undefined} value={p.bank} onChange={(v) => patch(i, { bank: v })} /></Flex>
 									<Flex><TextField label="Reference" value={p.ref} onChange={(v) => patch(i, { ref: v })} /></Flex>
 								</Row>
