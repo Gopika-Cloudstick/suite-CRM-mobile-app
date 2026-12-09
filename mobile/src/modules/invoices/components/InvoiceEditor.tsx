@@ -19,7 +19,7 @@ import { toast } from "@/common/utils/toast";
 import { AccessoryStepper } from "@/modules/bookings/components/AccessoryStepper";
 import { ItemOpSheets, type ItemOp } from "@/modules/bookings/components/BookingItemsEditor";
 import { AddGarmentsSheet } from "@/modules/bookings/components/GarmentPicker";
-import { addBookingItems } from "@/modules/bookings/store/bookingThunks";
+import { addBookingItems, setItemAccessories } from "@/modules/bookings/store/bookingThunks";
 import { useAppDispatch } from "@/store/hooks";
 import type { Booking } from "@/modules/bookings/types/booking.types";
 import { GarmentThumb } from "@/modules/inventory/components/GarmentVisuals";
@@ -104,6 +104,21 @@ export function InvoiceEditor({ booking: b, visible, onClose, onSaved }: Props) 
 	const pending = (d?.discounts ?? []).filter((x: any) => x.status === "pending").reduce((s: number, x: any) => s + Number(x.amount), 0);
 
 	const localGarment = (gid: number | null) => (gid === null ? undefined : garments.find((g) => numId(g.id) === gid));
+	// An accessory line (the lines after a garment's first) can be taken off the invoice: the accessory leaves the garment's booking, as
+	// in Edit accessory, and the invoice is billed again. A line that cannot be matched to an accessory of the garment gets no (X).
+	const accessoryOf = (it: any) => {
+		const g = localGarment(it.garment_id);
+		const a = g ? [...g.acc].sort((x, y) => y.name.length - x.name.length).find((x) => String(it.description ?? "").startsWith(x.name)) : undefined;
+		return g && a ? { g, a } : undefined;
+	};
+	const removeAccessory = (it: any) => {
+		const m = accessoryOf(it);
+		const cur = m ? b.items.find((x) => x.gid === m.g.id && x.status !== "removed") : undefined;
+		if (!m || !cur) return;
+		const why = dispatch(setItemAccessories(b.id, m.g.id, cur.acc.filter((x) => x !== m.a.id), "Accessory " + m.a.name + " removed from the invoice"));
+		if (why) return setErr(why);
+		void changedItems();
+	};
 	const detailOf = (id: number) => (d?.item_details ?? []).find((x: any) => x.item_id === id);
 
 	const save = async () => {
@@ -192,6 +207,7 @@ export function InvoiceEditor({ booking: b, visible, onClose, onSaved }: Props) 
 								const info = [det?.category, det?.size, det?.color, det?.brand].filter(Boolean).join(" / ");
 								const rate = editable ? rateOf(it.garment_id, it.unit_price) : it.unit_price;
 								const gid = g?.id;
+									const isAcc = live && it.garment_id !== null && lines.has(it.garment_id) && !rateLines.has(it.id) && !!accessoryOf(it);
 								return (
 									<View key={it.id} style={card}>
 										<View style={{ flexDirection: "row", gap: 10, alignItems: "center" }}>
@@ -211,6 +227,12 @@ export function InvoiceEditor({ booking: b, visible, onClose, onSaved }: Props) 
 													</View>
 												</View>
 											) : <AppText weight="bold">{money(it.unit_price)}</AppText>}
+											{isAcc ? (
+												<Pressable onPress={() => removeAccessory(it)} accessibilityRole="button" accessibilityLabel={"Remove " + it.description} hitSlop={8}
+													style={{ width: 28, height: 28, borderRadius: 14, borderWidth: 1, borderColor: colors.danger, alignItems: "center", justifyContent: "center" }}>
+													<AppText size="sm" weight="bold" color="danger">✕</AppText>
+												</Pressable>
+											) : null}
 										</View>
 										{editable ? <AppText size="sm" color={low(it.garment_id) ? "danger" : "muted"}>{low(it.garment_id) ? "Cannot be lower than " : "Booked price "}{money(lines.get(it.garment_id).min_rent_price)}</AppText> : null}
 										{editable && gid ? (
