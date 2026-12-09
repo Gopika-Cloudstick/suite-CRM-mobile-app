@@ -1,3 +1,5 @@
+import { deliverFile, fetchVoucherPdf } from "@/common/api/exporter";
+import { openPrintDialog } from "@/common/utils/printDialog";
 import { voucherDeleteOnServer, voucherDetailsOnServer, voucherReceiptOnServer } from "@/common/api/writes";
 import { useState } from "react";
 import { View } from "react-native";
@@ -33,6 +35,7 @@ export default function VoucherDetailPage() {
 	const [editing, setEditing] = useState(false);
 	const [details, setDetails] = useState("");
 	const [del, setDel] = useState(false);
+	const [busy, setBusy] = useState<"print" | "save" | null>(null);
 	const v = e?.voucher;
 	if (!e || !v) return <Screen title="Voucher"><Empty text="Voucher not found" /></Screen>;
 	const change = can("Expense", "change");
@@ -47,6 +50,21 @@ export default function VoucherDetailPage() {
 		if (r.canceled) return;
 		if ((r.assets[0].size ?? 0) > 5 * 1024 * 1024) return toast("The file must be 5 MB or smaller");
 		void voucherReceiptOnServer(e.id, r.assets[0].uri);
+	};
+
+	// The PDF is the one the server builds for the website, so the phone prints and saves the identical document.
+	const pdf = async (mode: "print" | "save") => {
+		if (busy) return;
+		setBusy(mode);
+		try {
+			const f = await fetchVoucherPdf(e.id, v.no);
+			if (mode === "print") await openPrintDialog({ uri: f.uri });
+			else if ((await deliverFile(f.uri, f.name, "pdf", "save")) === "saved") toast("Voucher PDF saved");
+		} catch (err) {
+			toast(err instanceof Error && err.message ? err.message : "Could not get the voucher PDF");
+		} finally {
+			setBusy(null);
+		}
 	};
 
 	const label = (t: string) => <AppText size="xs" weight="bold" color="muted" style={{ letterSpacing: 1.2, textTransform: "uppercase" }}>{t}</AppText>;
@@ -99,8 +117,8 @@ export default function VoucherDetailPage() {
 				</Card>
 
 				<View style={{ marginTop: 16, gap: 12 }}>
-					<Button label="Print" variant="ghost" block onPress={() => toast("Printing is not available in the demo build")} />
-					<Button label="Download PDF" variant="ghost" block onPress={() => toast("PDF download is not available in the demo build")} />
+					<Button label="Print" variant="ghost" block loading={busy === "print"} disabled={!!busy} onPress={() => void pdf("print")} />
+					<Button label="Download PDF" variant="ghost" block loading={busy === "save"} disabled={!!busy} onPress={() => void pdf("save")} />
 					{change ? <Button label="Delete voucher" variant="danger" block onPress={() => setDel(true)} /> : null}
 				</View>
 			</Screen>

@@ -23,14 +23,15 @@ export const enquiryFiltersActive = (f: EnquiryFilters) => !!(f.from || f.to || 
 interface Props {
 	visible: boolean;
 	value: EnquiryFilters;
-	staff: string[];
+	/** Staff names for a branch ("" = every branch in scope); asked with the branch picked in the sheet. */
+	staffFor: (branch: string) => string[];
 	/** The branches to choose from; empty for someone who works in one branch only. */
 	branches: [string, string][];
 	onClose: () => void;
 	onApply: (f: EnquiryFilters) => void;
 }
 
-export function EnquiryFilterSheet({ visible, value, staff, branches, onClose, onApply }: Props) {
+export function EnquiryFilterSheet({ visible, value, staffFor, branches, onClose, onApply }: Props) {
 	const scope = useScope();
 	const [f, setF] = useState(value);
 	useOnOpen(visible, () => { setF(value); });
@@ -47,7 +48,7 @@ export function EnquiryFilterSheet({ visible, value, staff, branches, onClose, o
 			<SelectField label="Status" value={f.status} onChange={(v) => setF((x) => ({ ...x, status: v }))} options={[["", "All statuses"], ...ENQUIRY_STATUSES]} placeholder="All statuses" />
 			<DateField label="Received from" max={f.to || undefined} value={f.from} onChange={(v) => setF((x) => ({ ...x, from: v }))} />
 			<DateField label="Received to" min={f.from || undefined} value={f.to} onChange={(v) => setF((x) => ({ ...x, to: v }))} />
-			<SelectField label="Handled by" value={f.staff} onChange={(v) => setF((x) => ({ ...x, staff: v }))} options={staff.map((s) => [s, s])} placeholder="All staff" />
+			<SelectField label="Handled by" value={f.staff} onChange={(v) => setF((x) => ({ ...x, staff: v }))} options={staffFor(f.branch).map((s) => [s, s])} placeholder="All staff" />
 		</Sheet>
 	);
 }

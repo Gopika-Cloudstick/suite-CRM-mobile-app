@@ -144,7 +144,7 @@ function PlainSelect({ label, value, onChange, options, placeholder, req, disabl
 	);
 }
 
-const COMBO_MAX = 8;
+const COMBO_PAGE = 200; // rows rendered at once; "Show more" reveals the next page, so every option stays reachable
 const COMBO_REVEAL = 190; // about three rows of the list stay in view above the keyboard
 
 // The dropdown field itself is the search box: tap it and type, and the list under it narrows to what matches.
@@ -154,20 +154,21 @@ function ComboField({ label, value, onChange, options, placeholder, req, disable
 	const style = useInputStyle(disabled);
 	const [text, setText] = useState<string | null>(null); // null = not editing, the field shows the chosen label
 	const [open, setOpen] = useState(false);
+	const [limit, setLimit] = useState(COMBO_PAGE);
 	const blurTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 	useEffect(() => () => { if (blurTimer.current) clearTimeout(blurTimer.current); }, []);
 	const current = options.find(([v]) => String(v) === String(value));
 	const words = (text ?? "").trim().toLowerCase().split(/\s+/).filter(Boolean);
 	const matches = options.filter(([v, l]) => v !== "" && words.every((w) => l.toLowerCase().includes(w)));
-	const shown = matches.slice(0, COMBO_MAX);
+	const shown = matches.slice(0, limit);
 	const pick = (v: string) => { onChange(v); setText(null); setOpen(false); Keyboard.dismiss(); };
 	return (
 		<FieldShell label={label} req={req} hint={hint} error={error}>
 			<View>
 				<TextInput
 					value={text ?? current?.[1] ?? ""}
-					onChangeText={(t) => { setText(t); setOpen(true); }}
-					onFocus={() => { if (blurTimer.current) clearTimeout(blurTimer.current); setText(""); setOpen(true); revealFocusedInputWithList(COMBO_REVEAL); }}
+					onChangeText={(t) => { setText(t); setLimit(COMBO_PAGE); setOpen(true); }}
+					onFocus={() => { if (blurTimer.current) clearTimeout(blurTimer.current); setText(""); setLimit(COMBO_PAGE); setOpen(true); revealFocusedInputWithList(COMBO_REVEAL); }}
 					onBlur={() => { blurTimer.current = setTimeout(() => { setOpen(false); setText(null); }, 200); }}
 					editable={!disabled}
 					placeholder={current ? current[1] : placeholder ?? "Type to search"}
@@ -186,7 +187,11 @@ function ComboField({ label, value, onChange, options, placeholder, req, disable
 				<View style={{ gap: 6 }}>
 					{placeholder !== undefined && !words.length ? <Option label={placeholder} on={value === ""} onPress={() => pick("")} /> : null}
 					{shown.map(([v, l]) => <Option key={v} label={l} on={String(v) === String(value)} onPress={() => pick(v)} />)}
-					{matches.length > shown.length ? <AppText size="xs" color="muted" style={{ textAlign: "center" }}>{`${matches.length - shown.length} more, keep typing to narrow the list`}</AppText> : null}
+					{matches.length > shown.length ? (
+							<Pressable onPress={() => { if (blurTimer.current) clearTimeout(blurTimer.current); setLimit((n) => n + COMBO_PAGE); }} accessibilityRole="button" style={{ minHeight: 44, alignItems: "center", justifyContent: "center" }}>
+								<AppText size="xs" color="muted">{`Show more (${matches.length - shown.length} remaining)`}</AppText>
+							</Pressable>
+						) : null}
 					{words.length && !matches.length ? <AppText color="muted" style={{ textAlign: "center", paddingVertical: spacing.s3 }}>{`Nothing matches "${(text ?? "").trim()}"`}</AppText> : null}
 				</View>
 			) : null}

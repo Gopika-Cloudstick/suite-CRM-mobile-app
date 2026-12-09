@@ -2,6 +2,7 @@ import { useState } from "react";
 import { View } from "react-native";
 
 import { downloadExport, type ExportFormat } from "@/common/api/exporter";
+import { useScope } from "@/common/hooks/useLookups";
 import { toast } from "@/common/utils/toast";
 import { AppText } from "./AppText";
 import { Button } from "./Button";
@@ -17,21 +18,23 @@ interface Props {
 	name: string;
 	/** Shown as the sheet's title. */
 	title?: string;
-	/** Builds the PDF on the phone from the rows on screen instead of asking the server (the server file is only used for Excel). */
-	onPdf?: () => Promise<"saved" | "shared">;
 }
 
-const parse = (s?: string) => Object.fromEntries((s ?? "").split("&").filter(Boolean).map((p) => { const [k, v = ""] = p.split("="); return [decodeURIComponent(k), decodeURIComponent(v)]; }));
+const parse = (s?: string) => Object.fromEntries((s ?? "").split("&").filter(Boolean).map((p) => { const at = p.indexOf("="); const k = at < 0 ? p : p.slice(0, at); const v = at < 0 ? "" : p.slice(at + 1); return [decodeURIComponent(k), decodeURIComponent(v)]; }));
 
 // The Excel and PDF downloads of a list, as the website has: one header icon that opens a small sheet with both.
 // The whole filtered list is exported, not only the rows loaded on the screen.
-export function ExportAction({ path, query, name, title, onPdf }: Props) {
+export function ExportAction({ path, query, name, title }: Props) {
+	const scope = useScope();
 	const [open, setOpen] = useState(false);
 	const [busy, setBusy] = useState<ExportFormat | null>(null);
 	const run = async (format: ExportFormat) => {
 		setBusy(format);
 		try {
-			const how = format === "pdf" && onPdf ? await onPdf() : await downloadExport(path, parse(query), format, name);
+			// A file always belongs to the branch being worked in: unless the list was filtered to a branch, the selected branch is sent.
+			const q = parse(query);
+			if (!q.branch_id && /^\d+$/.test(scope.branchId)) q.branch_id = scope.branchId;
+			const how = await downloadExport(path, q, format, name);
 			if (how === "saved") toast(`${format === "pdf" ? "PDF" : "Excel file"} saved to your device`);
 			setOpen(false);
 		} catch (e) {

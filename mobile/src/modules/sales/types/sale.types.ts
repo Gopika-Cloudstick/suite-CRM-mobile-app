@@ -57,7 +57,7 @@ export interface Sale {
 	phone?: string;
 	staff: string;
 	/** name, quantity, price, and the product sold (sales recorded before products were tracked by id have none). */
-	items: [name: string, qty: number, price: number, pid?: string][];
+	items: [name: string, qty: number, price: number, pid?: string, image?: string][];
 	mode: string;
 	status: "completed" | "cancelled";
 	notes: string;

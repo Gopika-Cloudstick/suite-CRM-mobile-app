@@ -43,10 +43,27 @@ const lastDue = (list: Alteration[]) => list.map((a) => a.due).filter(Boolean).s
 export function groupsForStatus(groups: AlterationGroup[], status: string): AlterationGroup[] {
 	if (status === "all") return groups;
 	return groups.flatMap((g) => {
-		const at = g.list.map((_, i) => i).filter((i) => g.list[i].status === status);
-		if (!at.length) return [];
-		const list = at.map((i) => g.list[i]);
-		return [{ ...g, list, at, status: status as AlterationStatus, expected: lastDue(list) }];
+		const keep = g.list.map((_, i) => i).filter((i) => g.list[i].status === status);
+		if (!keep.length) return [];
+		const list = keep.map((i) => g.list[i]);
+		// `at` stays the place on the whole garment, even when the group was already narrowed by a search or filter.
+		return [{ ...g, list, at: keep.map((i) => g.at[i]), status: status as AlterationStatus, expected: lastDue(list) }];
+	});
+}
+
+/**
+ * Keeps, per garment, only the alterations that pass the test (search, tailor, dates), the way the website filters alteration by
+ * alteration. Status and expected date are worked out again from what is left, so every row, count and tab is built from the same
+ * alterations and "All" is always pending + in progress + completed.
+ */
+export function narrowGroups(groups: AlterationGroup[], keepAlt: (g: AlterationGroup, a: Alteration) => boolean): AlterationGroup[] {
+	return groups.flatMap((g) => {
+		const keep = g.list.map((_, i) => i).filter((i) => keepAlt(g, g.list[i]));
+		if (!keep.length) return [];
+		if (keep.length === g.list.length) return [g];
+		const list = keep.map((i) => g.list[i]);
+		const open = list.filter((a) => a.status !== "completed");
+		return [{ ...g, list, at: keep.map((i) => g.at[i]), status: altGroupStatus(list), expected: lastDue(open.length ? open : list) }];
 	});
 }
 
@@ -57,3 +74,10 @@ export function useAlterationGroups() {
 
 /** "Waist: take in 2 inch" - what one alteration is, in a line. */
 export const altLabel = (a: Alteration) => [a.loc, a.req].filter(Boolean).join(": ") || "Alteration";
+
+/**
+ * How many alterations are in a status, counted one by one the way the website counts them (a garment with three alterations is three),
+ * not one per garment row. "all" is every alteration, so it always equals pending + in progress + completed.
+ */
+export const alterationCount = (groups: AlterationGroup[], status: string) =>
+	groupsForStatus(groups, status).reduce((s, g) => s + g.list.length, 0);

@@ -1,7 +1,7 @@
-import { useMemo, useState } from "react";
+import { useCallback, useState } from "react";
 import { View } from "react-native";
 import { router } from "expo-router";
-import { useAllBookings, useCan, useGarments, useInScope, useScope } from "@/common/hooks/useLookups";
+import { useAllBookings, useBranchStaff, useCan, useGarments, useInScope, useScope } from "@/common/hooks/useLookups";
 
 import { Screen } from "@/common/components/layout/Screen";
 import { Badge } from "@/common/components/ui/Badge";
@@ -48,12 +48,13 @@ export default function EnquiriesPage() {
 	// Every active staff member the person may see (the chosen branch only, when one is picked; people with no branch, such as the super admin,
 	// always), plus anyone who already handled an enquiry here (so a staff member who has since left can still be filtered on).
 	const staffList = useAppSelector((s) => s.staff.staff);
-	const handlers = useMemo(() => {
-		const names = new Set<string>();
-		for (const m of staffList) if (m.active && m.name && (!m.branch || (filters.branch ? m.branch === filters.branch : inBranch(m.branch)))) names.add(m.name);
-		for (const e of enquiries) if (e.by && (!filters.branch || e.branch === filters.branch)) names.add(e.by);
+	// A function of the branch picked in the sheet (not the applied one), so the list follows the branch as it is chosen.
+	const allBranchStaff = useBranchStaff();
+	const staffFor = useCallback((branch: string) => {
+		const names = new Set<string>((branch ? staffList.filter((m) => m.active && m.name && m.branch === branch) : allBranchStaff).map((m) => m.name));
+		for (const e of enquiries) if (e.by && (branch ? e.branch === branch : inBranch(e.branch))) names.add(e.by);
 		return [...names].sort((a, b) => a.localeCompare(b));
-	}, [staffList, enquiries, filters.branch, inBranch]);
+	}, [staffList, allBranchStaff, enquiries, inBranch]);
 	const rows = enquiries.filter((e) =>
 		(!status || e.status === status)
 		&& (e.name + e.phone + e.code + e.subject + e.cat).toLowerCase().includes(q.toLowerCase())
@@ -131,7 +132,7 @@ export default function EnquiriesPage() {
 				onClose={() => setDeleting(null)}
 				onConfirm={() => { if (deleting) enquiryDeleteOnServer(deleting.id); setDeleting(null); }}
 			/>
-			<EnquiryFilterSheet visible={filterOpen} value={filters} staff={handlers} branches={scope.all ? branches.map((b) => [b.id, b.name] as [string, string]) : []} onClose={() => setFilterOpen(false)} onApply={setFilters} />
+			<EnquiryFilterSheet visible={filterOpen} value={filters} staffFor={staffFor} branches={scope.all ? branches.map((b) => [b.id, b.name] as [string, string]) : []} onClose={() => setFilterOpen(false)} onApply={setFilters} />
 		</>
 	);
 }

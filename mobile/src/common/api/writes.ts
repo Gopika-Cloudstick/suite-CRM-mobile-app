@@ -3,7 +3,7 @@
 // refused is shown to the person and undone.
 import type { SpecialKey } from "@/modules/staff/types/staff.types";
 import type { AppSettings } from "@/modules/settings/types/settings.types";
-import { api, ApiError, isLocalFile, uploadFile } from "./client";
+import { api, ApiError, isLocalFile, snapshotFile, uploadFile } from "./client";
 import { accessoryAlias, mapYear, alterationIds, getRawSettings, mapRolePermissions, findModulePermissionIds, findSpecialPermissionIds, apiBookingId, categoryIds, expenseCatIds, invoiceIds, itemIds, numId, reminderLinks, saleCatIds, voucherIds } from "./mappers";
 import { beginWrite, endWrite, refreshLists, syncAll, type ListKey } from "./sync";
 import { toast } from "@/common/utils/toast";
@@ -427,17 +427,25 @@ export const garmentCreateOnServer = (p: GarmentPayload, branch: string) =>
 		return made.map((g) => String(g.barcode));
 	}, undefined);
 
-// Sends one photo to each new piece, one after another (parallel uploads of the same file made some fail), retrying once,
-// and says so if any piece is left without its photo.
+// Sends one photo to each new piece, one after another (parallel uploads of the same file made some fail). The photo is copied once
+// to a stable file first (as the website reads it once), every piece is tried up to three times, and a piece that still fails is
+// reported, so no piece is silently left without its image.
 async function uploadToPieces(ids: (string | number)[], uri: string): Promise<void> {
+	const snap = await snapshotFile(uri);
 	let failed = 0;
-	for (const id of ids) {
-		try { await uploadFile(`/garment/${id}/image`, uri); }
-		catch {
-			try { await uploadFile(`/garment/${id}/image`, uri); } catch { failed++; }
+	try {
+		for (const id of ids) {
+			let ok = false;
+			for (let attempt = 0; attempt < 3 && !ok; attempt++) {
+				try { await uploadFile(`/garment/${id}/image`, snap.uri); ok = true; }
+				catch { if (attempt < 2) await new Promise((r) => setTimeout(r, 400 * (attempt + 1))); }
+			}
+			if (!ok) failed++;
 		}
+	} finally {
+		snap.done();
 	}
-	if (failed) toast(`${failed} piece${failed === 1 ? "" : "s"} saved without a photo. Open the piece and add it again.`);
+	if (failed) toast(`Stock added, but the image could not be attached to ${failed} piece${failed === 1 ? "" : "s"}. Add it from Edit.`);
 }
 
 export const garmentUpdateOnServer = (id: string, size: string, p: GarmentPayload) =>
@@ -653,31 +661,53 @@ export const saleCategoryDeleteOnServer = (name: string) => runAndSync(async () 
 
 export interface ProductPayload { name: string; cat: string; brand: string; color: string; cost: number; price: number; active: boolean; image?: string }
 const productBody = (p: ProductPayload, size: string) => ({ name: p.name, category_id: saleCat(p.cat), brand: p.brand, size, color: p.color, cost_price: p.cost, sale_price: p.price, is_active: p.active });
-// Uploads a product's photo, retrying once, and says so if it still fails (the product itself is already saved).
-async function uploadProductPhoto(id: string | number, uri: string): Promise<void> {
-	try { await uploadFile(`/sale-product/${id}/image`, uri); }
-	catch {
-		try { await uploadFile(`/sale-product/${id}/image`, uri); } catch { toast("The product was saved, but its photo could not be uploaded"); }
+// Sends one photo to each product (one per size), one after another from a single stable copy of the file, trying each up to three
+// times; a product that still fails is reported, so none is silently left without its image.
+async function uploadToProducts(ids: (string | number)[], uri: string): Promise<void> {
+	if (!ids.length) return;
+	const snap = await snapshotFile(uri);
+	let failed = 0;
+	try {
+		for (const id of ids) {
+			let ok = false;
+			for (let attempt = 0; attempt < 3 && !ok; attempt++) {
+				try { await uploadFile(`/sale-product/${id}/image`, snap.uri); ok = true; }
+				catch { if (attempt < 2) await new Promise((r) => setTimeout(r, 400 * (attempt + 1))); }
+			}
+			if (!ok) failed++;
+		}
+	} finally {
+		snap.done();
 	}
+	if (failed) toast(`Saved, but the photo could not be attached to ${failed} product${failed === 1 ? "" : "s"}. Add it from Edit.`);
 }
-// New stock: one product (its own SKU) for each size.
+// New stock: one product (its own SKU) for each size. The photo goes to every one of them.
 export const productCreateOnServer = (p: ProductPayload, branch: string, rows: { size: string; qty: number }[]) =>
 	runAndSync(async () => {
-		for (const r of rows) {
-			const made = (await api.post("/sale-product", { ...productBody(p, r.size), quantity: r.qty, branch_id: numId(branch) })).data as any;
-			if (made?.id && isLocalFile(p.image)) await uploadProductPhoto(made.id, p.image!);
+		const ids: (string | number)[] = [];
+		try {
+			for (const r of rows) {
+				const made = (await api.post("/sale-product", { ...productBody(p, r.size), quantity: r.qty, branch_id: numId(branch) })).data as any;
+				if (made?.id) ids.push(made.id);
+			}
+		} finally {
+			if (isLocalFile(p.image)) await uploadToProducts(ids, p.image!);
 		}
 		return rows.length;
 	}, rows.length === 1 ? "Product added to stock" : `${rows.length} products added to stock`);
 // Changes a product; any further size rows become new products in the same branch.
 export const productUpdateOnServer = (id: string, p: ProductPayload, own: { size: string; delta: number }, more: { size: string; qty: number }[], branch: string) =>
 	runAndSync(async () => {
-		if (isLocalFile(p.image)) await uploadFile(`/sale-product/${id}/image`, p.image!);
 		await api.patch(`/sale-product/${id}/update`, productBody(p, own.size));
 		if (own.delta !== 0) await api.patch(`/sale-product/${id}/stock`, { adjust: own.delta, note: "Stock edited from the product form" });
-		for (const r of more) {
-			const made = (await api.post("/sale-product", { ...productBody(p, r.size), quantity: r.qty, branch_id: numId(branch) })).data as any;
-			if (made?.id && isLocalFile(p.image)) await uploadProductPhoto(made.id, p.image!);
+		const ids: (string | number)[] = [];
+		try {
+			for (const r of more) {
+				const made = (await api.post("/sale-product", { ...productBody(p, r.size), quantity: r.qty, branch_id: numId(branch) })).data as any;
+				if (made?.id) ids.push(made.id);
+			}
+		} finally {
+			if (isLocalFile(p.image)) await uploadToProducts([id, ...ids], p.image!);
 		}
 		return more.length;
 	}, "Product updated");

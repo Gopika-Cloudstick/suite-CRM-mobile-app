@@ -6,6 +6,7 @@ import { Screen } from "@/common/components/layout/Screen";
 import { GroupHead, SearchFilter } from "@/common/components/ui/FindList";
 import { Empty } from "@/common/components/ui/Empty";
 import { exportQuery } from "@/common/api/exporter";
+import { bookingFilters } from "@/common/utils/exportFilters";
 import { ExportAction } from "@/common/components/ui/ExportAction";
 import { HeaderAction } from "@/common/components/ui/HeaderAction";
 import { Icon } from "@/common/components/ui/Icon";
@@ -43,6 +44,7 @@ export default function BookingsPage() {
 	const customers = useCustomers();
 	const can = useCan();
 	const filters = useAppSelector((s) => s.bookings.filters);
+	const staffList = useAppSelector((s) => s.staff.staff);
 	// The dashboard opens this page with ?status=booked; k changes on every tap so the same card re-applies its filter.
 	const params = useTabParams("bookings");
 	const [status, setStatus] = useState(params.status && BOOKING_STATUSES.includes(params.status) ? params.status : "all");
@@ -75,12 +77,14 @@ export default function BookingsPage() {
 
 	const filterCount = [filters.pay, filters.staff, filters.branch, filters.from, filters.to, filters.bulk, filters.overdue, filters.pending, filters.sort !== "day"].filter(Boolean).length;
 
-	const cards = useMemo<Row[]>(() => {
+	// Every filter except the status: the tiles count within this, so they always agree with the list under the same search and filters
+	// (and a tile never drops to 0 just because another status is the one selected).
+	const matched = useMemo(() => {
 		const q = query.toLowerCase();
 		const cust = (id: string) => customers.find((c) => c.id === id)!;
 		let list = bookings.filter((b) => {
 			const c = cust(b.cust);
-			return matchesStatus(b, status, isOverdue(b, cfg)) && (b.id + c.name + c.phone + (b.invoice?.no ?? "")).toLowerCase().includes(q);
+			return (b.id + c.name + c.phone + (b.invoice?.no ?? "")).toLowerCase().includes(q);
 		});
 		if (filters.pay) list = list.filter((b) => payStatus(b) === filters.pay);
 		if (filters.staff) list = list.filter((b) => b.staff === filters.staff);
@@ -92,6 +96,12 @@ export default function BookingsPage() {
 		const dayOf = (b: Booking) => (filters.dateBy === "billing" ? b.invoice?.date ?? "" : ({ booking: b.booked, pickup: b.pickup, return: b.ret } as const)[filters.dateBy]);
 		if (filters.from) list = list.filter((b) => dayOf(b) !== "" && dayOf(b) >= filters.from);
 		if (filters.to) list = list.filter((b) => dayOf(b) !== "" && dayOf(b) <= filters.to);
+		return list;
+	}, [bookings, customers, query, filters, cfg]);
+
+	const cards = useMemo<Row[]>(() => {
+		const cust = (id: string) => customers.find((c) => c.id === id)!;
+		let list = matched.filter((b) => matchesStatus(b, status, isOverdue(b, cfg)));
 		const sorts: Record<string, (a: Booking, b: Booking) => number> = {
 			day: (a, b) => a.pickup.localeCompare(b.pickup),
 			newest: (a, b) => b.booked.localeCompare(a.booked) || bkNo(b) - bkNo(a),
@@ -116,11 +126,11 @@ export default function BookingsPage() {
 			gr.forEach((b) => out.push({ key: b.id, kind: "card", booking: b }));
 		});
 		return out;
-	}, [bookings, customers, status, query, filters, cfg]);
+	}, [matched, customers, status, filters.sort, cfg]);
 	// The stat tiles are the first row of the list (not part of the pinned header), so they scroll away with it instead of floating over the rows.
 	const rows: Row[] = [{ key: "tiles", kind: "tiles" }, ...cards, ...(cards.length ? [] : [{ key: "empty", kind: "empty" } as Row])];
 
-	const count = (k: string) => bookings.filter((b) => (k === "overdue" ? isOverdue(b, cfg) : b.status === k)).length;
+	const count = (k: string) => matched.filter((b) => (k === "overdue" ? isOverdue(b, cfg) : b.status === k)).length;
 
 	const pinned = (
 		<View style={{ gap: 8 }}>
@@ -150,7 +160,7 @@ export default function BookingsPage() {
 			title="Bookings"
 			root
 			pinned={pinned}
-			right={<><ExportAction path="/booking" name="bookings" title="Download bookings" query={exportQuery({ search: query.trim(), status: status === "all" ? "" : status, branch_id: filters.branch, [filters.dateBy + "_from"]: filters.from, [filters.dateBy + "_to"]: filters.to, is_bulk: filters.bulk, overdue: filters.overdue, pending_returns: filters.pending })} />{can("Booking", "change") ? <HeaderAction icon="plus" label="New booking" onPress={() => router.push("/booking/new")} /> : null}</>}
+			right={<><ExportAction path="/booking" name="bookings" title="Download bookings" query={exportQuery({ search: query.trim(), status: status === "all" ? "" : status, payment_status: filters.pay, assigned_staff_id: filters.staff ? staffList.find((m) => m.name === filters.staff)?.id : "", branch_id: filters.branch, [filters.dateBy + "_from"]: filters.from, [filters.dateBy + "_to"]: filters.to, is_bulk: filters.bulk, overdue: filters.overdue, pending_returns: filters.pending, filters: bookingFilters({ search: query.trim(), status, payment: filters.pay, dates: [[({ booking: "Booking date", pickup: "Pickup date", return: "Return date", billing: "Billing date" } as const)[filters.dateBy], filters.from, filters.to]], bulk: filters.bulk, overdue: filters.overdue, pending: filters.pending }) })} />{can("Booking", "change") ? <HeaderAction icon="plus" label="New booking" onPress={() => router.push("/booking/new")} /> : null}</>}
 			list={{
 				data: rows,
 				keyOf: (r) => r.key,

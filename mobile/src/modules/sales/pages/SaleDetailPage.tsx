@@ -13,7 +13,9 @@ import { Banner } from "@/common/components/ui/Feedback";
 import { Kv } from "@/common/components/ui/Kv";
 import { ReasonSheet } from "@/common/components/ui/ReasonSheet";
 import { ListItem, Row, Stack } from "@/common/components/ui/Rows";
-import { useCan } from "@/common/hooks/useLookups";
+import { useCan, useCfg } from "@/common/hooks/useLookups";
+import { toast } from "@/common/utils/toast";
+import { printSaleInvoice, saleInvoicePdf } from "../utils/printSale";
 import { dfmt, money, plural } from "@/common/utils/format";
 import { useAppSelector } from "@/store/hooks";
 import { payLabel, saleSubtotal, saleTotal } from "../utils/saleMath";
@@ -25,7 +27,18 @@ export default function SaleDetailPage() {
 	const products = useAppSelector((st) => st.sales.products);
 	const branch = useAppSelector((st) => st.branches.branches.find((b) => b.id === s?.branch));
 	const [cancel, setCancel] = useState(false);
+	const [saving, setSaving] = useState(false);
+	const cfg = useCfg();
 	if (!s) return <Screen title="Sale"><Empty text="Sale not found" /></Screen>;
+	const invoice = { company: cfg.company, terms: cfg.terms, branch, products };
+	const print = () => { printSaleInvoice(s, invoice).catch(() => toast("Could not open the print dialog")); };
+	const download = async () => {
+		if (saving) return;
+		setSaving(true);
+		try { if ((await saleInvoicePdf(s, invoice)) === "saved") toast("Invoice PDF saved"); }
+		catch (e) { toast(e instanceof Error && e.message ? e.message : "Could not create the invoice PDF"); }
+		finally { setSaving(false); }
+	};
 	const units = s.items.reduce((n, i) => n + i[1], 0);
 	const total = saleTotal(s);
 
@@ -82,7 +95,11 @@ export default function SaleDetailPage() {
 					{taken.map((p, k) => <Kv key={"in" + k} label={`${p.mode}${p.bank ? " · " + p.bank : ""}${p.ref ? " · Ref " + p.ref : ""} · ${dfmt(p.at ?? s.date)}`} value={"+ " + money(p.amt)} last={k === taken.length - 1 && !s.refunds?.length} />)}
 					{(s.refunds ?? []).map((p, k, a) => <Kv key={"out" + k} label={`${p.mode} (refund) · ${dfmt(p.at ?? s.cancelledAt ?? s.date)}`} value={"− " + money(p.amt)} last={k === a.length - 1} />)}
 				</Card>
-				{s.status === "completed" && can("Sales", "change") ? <View style={{ marginTop: 12 }}><Button label="Cancel sale" variant="danger" block onPress={() => setCancel(true)} /></View> : null}
+				<View style={{ gap: 12, marginTop: 16 }}>
+					<Button label="Print invoice" icon="print" variant="ghost" block onPress={print} />
+					<Button label="Download PDF" icon="download" variant="ghost" block loading={saving} disabled={saving} onPress={download} />
+				</View>
+				{s.status === "completed" && can("Sales", "change") ?<View style={{ marginTop: 12 }}><Button label="Cancel sale" variant="danger" block onPress={() => setCancel(true)} /></View> : null}
 			</Screen>
 			<ReasonSheet visible={cancel} title="Cancel sale" text="Stock is restored and the payment is reversed. The reason is kept with the sale." label="Cancel sale" onClose={() => setCancel(false)} onConfirm={(reason) => { setCancel(false); void saleCancelOnServer(s.id, reason); }} />
 		</>

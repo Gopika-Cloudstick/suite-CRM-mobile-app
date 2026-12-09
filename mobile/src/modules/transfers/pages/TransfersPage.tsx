@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { exportQuery } from "@/common/api/exporter";
 import { ExportAction } from "@/common/components/ui/ExportAction";
+import { transferFilters } from "@/common/utils/exportFilters";
 import { View } from "react-native";
 import { useLocalSearchParams } from "expo-router";
 
@@ -59,17 +60,19 @@ export default function TransfersPage() {
 	const idOfName = (name: string) => branches.find((b) => b.name === name)?.id;
 	// A transfer shows to a branch on either end of it.
 	const visible = transfers.filter((t) => inBranch(idOfName(t.from)) || inBranch(idOfName(t.to)));
-	const summary = summaryOf(visible);
-	const rows = visible.filter((t) =>
-		t.kind === kind
-		&& (!q || (t.name + t.code).toLowerCase().includes(q.trim().toLowerCase()))
+	// Every filter except the status (and the tab): the cards count within this, so they follow the search, type, branch and dates
+	// that narrow the list. The status is left out so a card that is also a status filter never drops to 0 once it is selected.
+	const narrowed = visible.filter((t) =>
+		(!q || (t.name + t.code).toLowerCase().includes(q.trim().toLowerCase()))
 		&& (!filters.type || t.type === filters.type)
-		&& matchesStatus(t, filters.status)
 		&& (!filters.branch || idOfName(t.from) === filters.branch || idOfName(t.to) === filters.branch)
 		&& (!filters.from || t.date >= filters.from)
 		&& (!filters.to || t.date <= filters.to));
+	const summary = summaryOf(narrowed);
+	const inTab = narrowed.filter((t) => t.kind === kind);
+	const rows = inTab.filter((t) => matchesStatus(t, filters.status));
 	// Counts for the quick chips follow the tab in view, so a chip never promises rows the list will not show.
-	const tabSummary = summaryOf(visible.filter((t) => t.kind === kind));
+	const tabSummary = summaryOf(inTab);
 	const quick = filters.status === DUE_TODAY || filters.status === OVERDUE ? filters.status : "";
 	// Tapping the active one clears it; tapping the other switches to it. Other status choices are replaced.
 	const setQuick = (k: string) => setFilters((f) => ({ ...f, status: f.status === k ? "" : k }));
@@ -85,7 +88,7 @@ export default function TransfersPage() {
 		<>
 			<Screen swipe={swipe}
 				title="Stock transfers"
-				right={<ExportAction path={tab === "garments" ? "/transfer" : "/product-transfer"} name={tab === "garments" ? "stock-transfers" : "product-transfers"} title="Download transfers" query={exportQuery({ search: q.trim(), transfer_type: filters.type, status: filters.status === DUE_TODAY || filters.status === OVERDUE ? "" : filters.status, overdue: filters.status === OVERDUE, branch_id: filters.branch, from: filters.from, to: filters.to })} />}
+				right={<ExportAction path={tab === "garments" ? "/transfer" : "/product-transfer"} name={tab === "garments" ? "stock-transfers" : "product-transfers"} title="Download transfers" query={exportQuery({ search: q.trim(), transfer_type: filters.type, status: filters.status === DUE_TODAY || filters.status === OVERDUE ? "" : filters.status, overdue: filters.status === OVERDUE, branch_id: filters.branch, from: filters.from, to: filters.to, filters: transferFilters({ search: q.trim(), type: filters.type, status: filters.status === DUE_TODAY || filters.status === OVERDUE ? "" : filters.status, branch: branches.find((b) => b.id === filters.branch)?.name, overdueOnly: filters.status === OVERDUE, from: filters.from, to: filters.to }) })} />}
 				fab={canChange ? { label: "New transfer", onPress: () => setForm(true) } : undefined}
 				list={{
 					data: rows,

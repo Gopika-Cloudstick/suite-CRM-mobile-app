@@ -141,6 +141,24 @@ export function useBooking(id: string) {
 	return useAllBookings().find((b) => b.id === id);
 }
 
+// THE one source for every "Staff" filter dropdown. Active staff of the branch picked in the filter (`branchId`); with
+// none picked, the branch(es) being worked in. A staff member of another branch is never listed. Returns people, so
+// callers can map to [name, name] or ids as they need.
+export function useBranchStaff(branchId?: string) {
+	const staff = useAppSelector((s) => s.staff.staff);
+	const inBranch = useInScope();
+	return useMemo(
+		() => staff.filter((s) => s.active && s.name && (branchId ? s.branch === branchId : inBranch(s.branch || undefined))).sort((a, b) => a.name.localeCompare(b.name)),
+		[staff, branchId, inBranch],
+	);
+}
+
+/** Unique, sorted names from useBranchStaff, as [value, label] options for a SelectField. */
+export function useBranchStaffOptions(branchId?: string): [string, string][] {
+	const list = useBranchStaff(branchId);
+	return useMemo(() => [...new Set(list.map((s) => s.name))].map((n) => [n, n] as [string, string]), [list]);
+}
+
 // Staff to choose from (a sales person, a tailor). With no role given this is Sales Staff only: managers are never listed. They belong to the branch the work is for: pass that branch (a booking's,
 // a sale's); without one, the branch(es) being worked in. Nobody sees another branch's staff.
 export function useSalesStaff(role?: string, branchId?: string) {
