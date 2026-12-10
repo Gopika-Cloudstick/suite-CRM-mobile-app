@@ -6,3 +6,8 @@ expo-env.d.ts
 # @end expo-cli
 # local settings
 .env
+
+# Apple signing secrets
+certs/
+*.p8
+credentials.json
