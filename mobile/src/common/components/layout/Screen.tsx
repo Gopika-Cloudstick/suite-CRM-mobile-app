@@ -15,7 +15,7 @@ import { Toast } from "@/common/components/ui/Toast";
 import { tabBarHidden, useTabBarScroll } from "@/common/hooks/useTabBarScroll";
 import { registerRootHeader, setHeader } from "@/common/utils/header";
 import { SwipeGestureContext } from "@/common/utils/swipeContext";
-import { useKeyboardReveal, type ViewRef } from "@/common/hooks/useKeyboardReveal";
+import { useKeyboardOpen, useKeyboardOverlap, useKeyboardReveal, type ViewRef } from "@/common/hooks/useKeyboardReveal";
 import { useTheme } from "@/common/theme/ThemeProvider";
 import { sizes, spacing } from "@/common/theme/tokens";
 
@@ -94,6 +94,9 @@ export function Screen<T = never>({ title, root, right, pinned, top, swipe, onRe
 		anchor.current?.measureInWindow((_x, y) => setKavTop((prev) => (Math.abs(prev - y) < 0.5 ? prev : Math.max(0, y))));
 	}, []);
 	const [viewH, setViewH] = useState(0);
+	const rootRef = useRef<ViewRef>(null);
+	const { pad: kbPad, onLayout: onRootLayout } = useKeyboardOverlap(rootRef);
+	const kbOpen = useKeyboardOpen();
 	useKeyboardReveal(box, (dy) => {
 		const y = Math.max(0, offsetY.current + dy);
 		listRef.current?.scrollToOffset({ offset: y, animated: true });
@@ -123,7 +126,7 @@ export function Screen<T = never>({ title, root, right, pinned, top, swipe, onRe
 	) : undefined;
 
 	return (
-		<KeyboardAvoidingView behavior="padding" keyboardVerticalOffset={kavTop + (Platform.OS === "ios" ? Math.max(insets.bottom, 10) - 4 : 0)} style={{ flex: 1, backgroundColor: colors.bg }}>
+		<KeyboardAvoidingView ref={rootRef as never} onLayout={onRootLayout} enabled={Platform.OS === "ios"} behavior="padding" keyboardVerticalOffset={kavTop + (Platform.OS === "ios" ? Math.max(insets.bottom, 10) - 4 : 0)} style={{ flex: 1, backgroundColor: colors.bg, paddingBottom: kbPad }}>
 			<View ref={anchor} onLayout={measureTop} pointerEvents="none" style={{ height: 0 }} />
 			<HeaderPublisher title={title} root={!!root} right={fab ? <>{right}<HeaderAction icon="plus" label={fab.label} onPress={fab.onPress} /></> : right} />
 			<SwipeBody swipe={swipe} top={top ? <View style={{ backgroundColor: colors.bg, paddingHorizontal: spacing.screenX, paddingTop: topGap }}>{top}</View> : null}>
@@ -178,7 +181,7 @@ export function Screen<T = never>({ title, root, right, pinned, top, swipe, onRe
 			</View>
 			</SwipeBody>
 			{bar ? (
-				<View style={{ flexDirection: "row", gap: 8, paddingHorizontal: 16, paddingTop: 10, paddingBottom: Math.max(insets.bottom, 10) + 4, backgroundColor: colors.surface, borderTopWidth: 1, borderTopColor: colors.border }}>
+				<View style={{ flexDirection: "row", gap: 8, paddingHorizontal: 16, paddingTop: 10, paddingBottom: kbOpen && Platform.OS === "android" ? 10 : Math.max(insets.bottom, 10) + 4, backgroundColor: colors.surface, borderTopWidth: 1, borderTopColor: colors.border }}>
 					{bar}
 				</View>
 			) : null}

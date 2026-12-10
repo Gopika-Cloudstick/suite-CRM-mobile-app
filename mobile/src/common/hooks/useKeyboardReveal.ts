@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ComponentRef, type RefObject } from "react";
+import { useCallback, useEffect, useRef, useState, type ComponentRef, type RefObject } from "react";
 import { Keyboard, Platform, TextInput, View } from "react-native";
 
 export type ViewRef = ComponentRef<typeof View>;
@@ -100,4 +100,40 @@ export function useKeyboardOpen() {
 		};
 	}, []);
 	return open;
+}
+
+// How far the keyboard covers the bottom of `ref`'s view, for padding that view so its content ends above the keyboard.
+//
+// Android only (iOS keeps KeyboardAvoidingView). KeyboardAvoidingView is unreliable on Android with edge-to-edge: whether the window
+// itself also shrinks for the keyboard differs between Expo Go and a release build, so it left a gap above the keyboard in one and
+// hid the bottom bar under it in the other. This measures where the view really ends and where the keyboard really starts, so it is
+// right whichever way the window behaves. The padding sits inside the view, so it never changes the view's own measured frame.
+export function useKeyboardOverlap(ref: RefObject<ViewRef | null>) {
+	const [pad, setPad] = useState(0);
+	const top = useRef(Number.POSITIVE_INFINITY);
+	const measure = useRef(() => {});
+	useEffect(() => {
+		if (Platform.OS !== "android") return;
+		measure.current = () => {
+			const node = ref.current;
+			if (!node) return;
+			if (!Number.isFinite(top.current)) return setPad(0);
+			node.measureInWindow((_x, y, _w, h) => {
+				const next = Math.max(0, Math.round(y + h - top.current));
+				setPad((prev) => (prev === next ? prev : next));
+			});
+		};
+		const show = (e: { endCoordinates: { screenY: number; height: number } }) => {
+			top.current = e.endCoordinates.height > 0 ? e.endCoordinates.screenY : Number.POSITIVE_INFINITY;
+			measure.current();
+		};
+		const subs = [
+			Keyboard.addListener("keyboardDidShow", show),
+			Keyboard.addListener("keyboardDidChangeFrame", show),
+			Keyboard.addListener("keyboardDidHide", () => { top.current = Number.POSITIVE_INFINITY; setPad(0); }),
+		];
+		return () => subs.forEach((s) => s.remove());
+	}, [ref]);
+	const onLayout = useCallback(() => measure.current(), []);
+	return { pad, onLayout };
 }
