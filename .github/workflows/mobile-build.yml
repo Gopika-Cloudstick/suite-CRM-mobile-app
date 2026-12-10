@@ -57,14 +57,10 @@ jobs:
         with:
           distribution: temurin
           java-version: 17
-      - uses: expo/expo-github-action@v8
-        with:
-          eas-version: latest
-          token: ${{ secrets.EXPO_TOKEN }}
       - run: npm ci
       - run: npx tsc --noEmit
       - name: Build Android
-        run: npx eas-cli build --platform android --profile "$PROFILE" --local --non-interactive --output "$GITHUB_WORKSPACE/urbanclub-android-$PROFILE.${{ env.PROFILE == 'production' && 'aab' || 'apk' }}"
+        run: npx --yes eas-cli@latest build --platform android --profile "$PROFILE" --local --non-interactive --output "$GITHUB_WORKSPACE/urbanclub-android-$PROFILE.${{ env.PROFILE == 'production' && 'aab' || 'apk' }}"
       - uses: actions/upload-artifact@v4
         with:
           name: urbanclub-android-${{ env.PROFILE }}
@@ -84,17 +80,13 @@ jobs:
           node-version: 20
           cache: npm
           cache-dependency-path: mobile/package-lock.json
-      - uses: expo/expo-github-action@v8
-        with:
-          eas-version: latest
-          token: ${{ secrets.EXPO_TOKEN }}
       - name: Write App Store Connect key
         shell: bash
         run: printf '%s\n' "${{ secrets.ASC_KEY_P8 }}" > "$EXPO_ASC_API_KEY_PATH"
       - run: npm ci
       - run: npx tsc --noEmit
       - name: Build iOS
-        run: npx eas-cli build --platform ios --profile "$PROFILE" --local --non-interactive --output "$GITHUB_WORKSPACE/urbanclub-ios-$PROFILE.ipa"
+        run: npx --yes eas-cli@latest build --platform ios --profile "$PROFILE" --local --non-interactive --output "$GITHUB_WORKSPACE/urbanclub-ios-$PROFILE.ipa"
       - uses: actions/upload-artifact@v4
         with:
           name: urbanclub-ios-${{ env.PROFILE }}
@@ -102,7 +94,7 @@ jobs:
           retention-days: 30
       - name: Upload to TestFlight
         if: env.SUBMIT_IOS == 'true'
-        run: npx eas-cli submit --platform ios --profile "$PROFILE" --path "$GITHUB_WORKSPACE/urbanclub-ios-$PROFILE.ipa" --non-interactive
+        run: npx --yes eas-cli@latest submit --platform ios --profile "$PROFILE" --path "$GITHUB_WORKSPACE/urbanclub-ios-$PROFILE.ipa" --non-interactive
       - name: Remove key
         if: always()
         shell: bash
