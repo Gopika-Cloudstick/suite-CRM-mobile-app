@@ -105,8 +105,30 @@ jobs:
           path: urbanclub-ios-*.ipa
           retention-days: 30
       - name: Upload to TestFlight
+        id: testflight
         if: env.SUBMIT_IOS == 'true'
         run: npx --yes eas-cli@latest submit --platform ios --profile "$PROFILE" --path "$GITHUB_WORKSPACE/urbanclub-ios-$PROFILE.ipa" --non-interactive
+      - name: Build summary
+        if: always()
+        shell: bash
+        run: |
+          VERSION=$(node -p "require('./app.json').expo.version")
+          FILE="$GITHUB_WORKSPACE/urbanclub-ios-$PROFILE.ipa"
+          SIZE=$( [ -f "$FILE" ] && du -h "$FILE" | cut -f1 || echo "not built" )
+          if [ "$SUBMIT_IOS" = "true" ]; then TF="${{ steps.testflight.outcome }}"; else TF="not requested"; fi
+          {
+            echo "## iOS build"
+            echo "| Item | Value |"
+            echo "|---|---|"
+            echo "| Profile | $PROFILE |"
+            echo "| App version | $VERSION |"
+            echo "| Bundle ID | com.urbanclub.mobile |"
+            echo "| Commit | \`${GITHUB_SHA::7}\` |"
+            echo "| Run number | #$GITHUB_RUN_NUMBER |"
+            echo "| IPA size | $SIZE |"
+            echo "| TestFlight upload | $TF |"
+            echo "| Download | Artifacts section below (kept 30 days) |"
+          } >> "$GITHUB_STEP_SUMMARY"
       - name: Remove key
         if: always()
         shell: bash
