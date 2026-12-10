@@ -41,6 +41,8 @@ env:
 
 jobs:
   android:
+    permissions:
+      contents: write
     if: github.event_name == 'push' || inputs.platform == 'all' || inputs.platform == 'android'
     runs-on: ubuntu-latest
     defaults:
@@ -66,6 +68,16 @@ jobs:
           name: urbanclub-android-${{ env.PROFILE }}
           path: urbanclub-android-*
           retention-days: 30
+
+      - name: Publish to GitHub Release (fixed download link)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          FILE=$(ls "$GITHUB_WORKSPACE"/urbanclub-android-* | head -n 1)
+          TAG="android-$PROFILE"
+          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --target "$GITHUB_SHA" --prerelease --title "Android $PROFILE (latest)" --notes "Latest Android $PROFILE build. Updated on every run."
+          gh release upload "$TAG" "$FILE" --clobber
+          echo "Download: https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG/$(basename "$FILE")" >> "$GITHUB_STEP_SUMMARY"
 
   ios:
     if: github.event_name == 'push' || inputs.platform == 'all' || inputs.platform == 'ios'
