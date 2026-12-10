@@ -1,4 +1,4 @@
-import { Animated, FlatList, KeyboardAvoidingView, RefreshControl, ScrollView, View } from "react-native";
+import { FlatList, KeyboardAvoidingView, Platform, RefreshControl, ScrollView, View } from "react-native";
 import * as Haptics from "expo-haptics";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useIsFocused, useRoute } from "expo-router";
@@ -15,7 +15,7 @@ import { Toast } from "@/common/components/ui/Toast";
 import { tabBarHidden, useTabBarScroll } from "@/common/hooks/useTabBarScroll";
 import { registerRootHeader, setHeader } from "@/common/utils/header";
 import { SwipeGestureContext } from "@/common/utils/swipeContext";
-import { useKeyboardOpen, useKeyboardReveal, type ViewRef } from "@/common/hooks/useKeyboardReveal";
+import { useKeyboardReveal, type ViewRef } from "@/common/hooks/useKeyboardReveal";
 import { useTheme } from "@/common/theme/ThemeProvider";
 import { sizes, spacing } from "@/common/theme/tokens";
 
@@ -85,25 +85,26 @@ export function Screen<T = never>({ title, root, right, pinned, top, swipe, onRe
 	const listRef = useRef<FlatList<T>>(null);
 	const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
 	const offsetY = useRef(0);
-	const keyboardOpen = useKeyboardOpen();
+	// The header sits above this screen, and on iOS the keyboard-avoiding view must be told how far down the screen it starts, or it
+	// lifts the bottom bar too little and the keyboard covers part of it. Measured from a zero-height marker at the very top of the view.
+	const anchor = useRef<ViewRef>(null);
+	const [kavTop, setKavTop] = useState(0);
+	const measureTop = useCallback(() => {
+		if (Platform.OS !== "ios") return;
+		anchor.current?.measureInWindow((_x, y) => setKavTop((prev) => (Math.abs(prev - y) < 0.5 ? prev : Math.max(0, y))));
+	}, []);
 	const [viewH, setViewH] = useState(0);
 	useKeyboardReveal(box, (dy) => {
 		const y = Math.max(0, offsetY.current + dy);
 		listRef.current?.scrollToOffset({ offset: y, animated: true });
 		scrollRef.current?.scrollTo({ y, animated: true });
 	});
-	// The fade under the top edge shows once the content has moved off the very top. It only changes when that line is
-	// crossed, and fades on the native thread, so scrolling never waits on JavaScript to redraw it.
-	const [topFade] = useState(() => new Animated.Value(0));
-	const scrolled = useRef(false);
+	// No fade under the top edge: content simply slides under the header, which is the same colour as the page, so nothing
+	// washes over cards (a fade there tinted dark cards and looked like a blur).
 	const onScroll = useCallback((e: NativeSyntheticEvent<NativeScrollEvent>) => {
 		tabScroll(e);
 		offsetY.current = e.nativeEvent.contentOffset.y;
-		const away = e.nativeEvent.contentOffset.y > 12;
-		if (away === scrolled.current) return;
-		scrolled.current = away;
-		Animated.timing(topFade, { toValue: away ? 1 : 0, duration: 140, useNativeDriver: true }).start();
-	}, [tabScroll, topFade]);
+	}, [tabScroll]);
 	// The floating tab bar slides away while scrolling down; its fade goes with it.
 	const bottomFade = tabBarHidden.interpolate({ inputRange: [0, 1], outputRange: [1, 0] });
 	const canRefresh = refresh ?? !bar;
@@ -122,7 +123,8 @@ export function Screen<T = never>({ title, root, right, pinned, top, swipe, onRe
 	) : undefined;
 
 	return (
-		<KeyboardAvoidingView behavior="padding" style={{ flex: 1, backgroundColor: colors.bg }}>
+		<KeyboardAvoidingView behavior="padding" keyboardVerticalOffset={kavTop + (Platform.OS === "ios" ? Math.max(insets.bottom, 10) - 4 : 0)} style={{ flex: 1, backgroundColor: colors.bg }}>
+			<View ref={anchor} onLayout={measureTop} pointerEvents="none" style={{ height: 0 }} />
 			<HeaderPublisher title={title} root={!!root} right={fab ? <>{right}<HeaderAction icon="plus" label={fab.label} onPress={fab.onPress} /></> : right} />
 			<SwipeBody swipe={swipe} top={top ? <View style={{ backgroundColor: colors.bg, paddingHorizontal: spacing.screenX, paddingTop: topGap }}>{top}</View> : null}>
 			{/* The pinned block (search, filters) sits above the scroller, never inside it, so rows can not slide over it. */}
@@ -169,15 +171,14 @@ export function Screen<T = never>({ title, root, right, pinned, top, swipe, onRe
 					<View>{children}</View>
 				</ScrollView>
 			)}
-			{/* Soft edges: content fades out under a pinned header (not over a sticky block of its own) and above the floating tab bar. */}
-			<EdgeFade edge="top" size={pinned ? 14 : 28} offset={refreshOffset ?? 0} opacity={topFade} />
+			{/* Soft edges: content fades out above the floating tab bar. */}
 			{root ? <EdgeFade edge="bottom" size={sizes.tabbar + insets.bottom + 12} opacity={bottomFade} /> : null}
 			{/* The tall fade above goes away with the tab bar; this thin one stays, so the page never ends in a hard line at the screen edge. */}
 			{root ? <EdgeFade edge="bottom" size={28} opacity={1} /> : null}
 			</View>
 			</SwipeBody>
 			{bar ? (
-				<View style={{ flexDirection: "row", gap: 8, paddingHorizontal: 16, paddingTop: 10, paddingBottom: keyboardOpen ? 10 : Math.max(insets.bottom, 10) + 4, backgroundColor: colors.surface, borderTopWidth: 1, borderTopColor: colors.border }}>
+				<View style={{ flexDirection: "row", gap: 8, paddingHorizontal: 16, paddingTop: 10, paddingBottom: Math.max(insets.bottom, 10) + 4, backgroundColor: colors.surface, borderTopWidth: 1, borderTopColor: colors.border }}>
 					{bar}
 				</View>
 			) : null}

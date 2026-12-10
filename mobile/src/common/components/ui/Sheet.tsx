@@ -56,6 +56,9 @@ export function Sheet({ visible, title, onClose, children, footer }: Props) {
 	const { colors } = useTheme();
 	const insets = useSafeAreaInsets();
 	const { height: winH } = useWindowDimensions();
+	// The panel keeps a fixed bottom padding (no change when the keyboard opens, so nothing jumps). The keyboard-avoiding view is told
+	// to lift the panel that much less, so the keyboard covers the spare padding and the buttons sit right on top of it.
+	const bottomPad = Math.max(insets.bottom, 18);
 	// While the keyboard is open the panel shrinks to the room above it (the keyboard-avoiding view below), and the focused field is scrolled into view.
 	const bodyBox = useRef<ViewRef>(null);
 	const bodyScroll = useRef<ComponentRef<typeof ScrollView>>(null);
@@ -160,13 +163,13 @@ export function Sheet({ visible, title, onClose, children, footer }: Props) {
 	return (
 		<Modal visible transparent animationType="none" statusBarTranslucent onRequestClose={onClose}>
 			<GestureHandlerRootView style={{ flex: 1 }}>
-				<KeyboardAvoidingView behavior="padding" style={{ flex: 1, justifyContent: "flex-end", paddingTop: insets.top + 8 }}>
+				<KeyboardAvoidingView behavior="padding" keyboardVerticalOffset={bottomPad - 8} style={{ flex: 1, justifyContent: "flex-end", paddingTop: insets.top + 8 }}>
 					<Animated.View pointerEvents="none" style={[{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0, backgroundColor: colors.scrim }, scrimStyle]} />
 					<Pressable accessibilityLabel="Close" onPress={onClose} style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0 }} />
 					<Animated.View
 						onLayout={(e) => panelH.set(e.nativeEvent.layout.height)}
 						style={[
-							{ maxHeight: "100%", backgroundColor: colors.surface, borderTopLeftRadius: radius.sheet, borderTopRightRadius: radius.sheet, paddingBottom: Math.max(insets.bottom, 18), overflow: "hidden" },
+							{ maxHeight: "100%", backgroundColor: colors.surface, borderTopLeftRadius: radius.sheet, borderTopRightRadius: radius.sheet, paddingBottom: bottomPad, overflow: "hidden" },
 							panelStyle,
 						]}
 					>

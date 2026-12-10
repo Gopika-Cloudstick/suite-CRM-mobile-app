@@ -27,6 +27,7 @@ const TAB_ITEMS: { tab: "index" | "bookings" | "rentals" | "customers"; label: s
 
 const BAR_HEIGHT = 68;
 const SCAN_SIZE = 66;
+const RISE = 14;
 
 const FILL = { position: "absolute", top: 0, left: 0, right: 0, bottom: 0, borderRadius: 23, overflow: "hidden" } as const;
 
@@ -92,7 +93,7 @@ export function TabBar() {
 		goTo({ pathname: "/booking/[id]", params: { id: hit.id } });
 	};
 
-	const away = BAR_HEIGHT + SCAN_SIZE / 3 + Math.max(insets.bottom, 8) + 40;
+	const away = BAR_HEIGHT + SCAN_SIZE + Math.max(insets.bottom, 8) + 40;
 	const hideY = tabBarHidden.interpolate({ inputRange: [0, 1], outputRange: [0, away] });
 
 	const tab = (i: number) => {
@@ -122,7 +123,7 @@ export function TabBar() {
 	};
 
 	return (
-		<Animated.View pointerEvents="box-none" style={{ transform: [{ translateY: hideY }], position: "absolute", left: 0, right: 0, bottom: 0, paddingHorizontal: 14, paddingBottom: Math.max(insets.bottom, 8) + 6, zIndex: 30 }}>
+		<Animated.View pointerEvents="box-none" style={{ transform: [{ translateY: hideY }], position: "absolute", left: 0, right: 0, bottom: 0, paddingHorizontal: 14, paddingTop: SCAN_SIZE / 2, paddingBottom: Math.max(insets.bottom, 8) + 6, zIndex: 30 }}>
 			<View style={[{ height: BAR_HEIGHT, paddingHorizontal: 6, borderRadius: BAR_HEIGHT / 2, flexDirection: "row", alignItems: "center", backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border }, shadow("tab")]}>
 				{tab(0)}
 				{tab(1)}
@@ -135,7 +136,7 @@ export function TabBar() {
 				accessibilityRole="button"
 				accessibilityLabel="Scan barcode"
 				onPress={() => { showTabBar(); setScanMessage(""); setScanning(true); }}
-				style={({ pressed }) => [{ position: "absolute", alignSelf: "center", bottom: Math.max(insets.bottom, 8) + 6 + BAR_HEIGHT - SCAN_SIZE / 2 - 2, width: SCAN_SIZE, height: SCAN_SIZE, borderRadius: SCAN_SIZE / 2, backgroundColor: colors.primary, borderWidth: 4, borderColor: colors.bg, alignItems: "center", justifyContent: "center", opacity: pressed ? 0.9 : 1 }, shadow("md")]}
+				style={({ pressed }) => [{ position: "absolute", alignSelf: "center", bottom: Math.max(insets.bottom, 8) + 6 + (BAR_HEIGHT - SCAN_SIZE) / 2 + RISE, width: SCAN_SIZE, height: SCAN_SIZE, borderRadius: SCAN_SIZE / 2, backgroundColor: colors.primary, borderWidth: 4, borderColor: colors.bg, alignItems: "center", justifyContent: "center", opacity: pressed ? 0.9 : 1 }, shadow("md")]}
 			>
 				<GradientFill colors={gradients.primary} radius={SCAN_SIZE / 2 - 4} />
 				<Icon name="scan" size={26} color={colors.onPrimary} />

@@ -1,11 +1,11 @@
-import { useRef, useState, type ComponentRef } from "react";
-import { Image, KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, TextInput, View } from "react-native";
+import { useEffect, useRef, useState, type ComponentRef } from "react";
+import { Image, Keyboard, KeyboardAvoidingView, LayoutAnimation, Platform, Pressable, ScrollView, StyleSheet, TextInput, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { AppText } from "@/common/components/ui/AppText";
 import { Button } from "@/common/components/ui/Button";
 import { Icon } from "@/common/components/ui/Icon";
-import { revealFocusedInput, useKeyboardReveal, type ViewRef } from "@/common/hooks/useKeyboardReveal";
+import { revealFocusedInput, useKeyboardOpen, useKeyboardReveal, type ViewRef } from "@/common/hooks/useKeyboardReveal";
 import { useTheme } from "@/common/theme/ThemeProvider";
 import { radius, sizes, spacing } from "@/common/theme/tokens";
 import { loginWithServer } from "@/common/api/auth";
@@ -13,6 +13,16 @@ import { loginWithServer } from "@/common/api/auth";
 export default function LoginPage() {
 	const { colors, dark } = useTheme();
 	const insets = useSafeAreaInsets();
+	// With the keyboard up the form sits right above it (a small gap) instead of floating in the middle of what is left.
+	const keyboardOpen = useKeyboardOpen();
+	// The move of the form follows the keyboard's own animation, instead of jumping from the middle to the bottom.
+	useEffect(() => {
+		if (Platform.OS !== "ios") return;
+		const move = (e: { duration?: number }) => LayoutAnimation.configureNext({ duration: e.duration || 250, update: { type: "keyboard" } });
+		const a = Keyboard.addListener("keyboardWillShow", move);
+		const b = Keyboard.addListener("keyboardWillHide", move);
+		return () => { a.remove(); b.remove(); };
+	}, []);
 	// Scroll the field being typed in above the keyboard.
 	const box = useRef<ViewRef>(null);
 	const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
@@ -45,9 +55,12 @@ export default function LoginPage() {
 	return (
 		<KeyboardAvoidingView behavior="padding" style={{ flex: 1, backgroundColor: colors.bg }}>
 			<View ref={box} style={{ flex: 1 }}>
-			<ScrollView ref={scroll} onScroll={(e) => { offset.current = e.nativeEvent.contentOffset.y; }} scrollEventThrottle={16} keyboardShouldPersistTaps="handled" bounces={false} contentContainerStyle={[styles.content, { paddingTop: insets.top + spacing.s6, paddingBottom: insets.bottom + spacing.s6 }]}>
+			<ScrollView ref={scroll} onScroll={(e) => { offset.current = e.nativeEvent.contentOffset.y; }} scrollEventThrottle={16} keyboardShouldPersistTaps="handled" bounces={false} contentContainerStyle={[styles.content, keyboardOpen ? { justifyContent: "flex-end", paddingTop: insets.top + spacing.s4, paddingBottom: spacing.s3 } : { paddingTop: insets.top + spacing.s6, paddingBottom: insets.bottom + spacing.s6 }]}>
 				<View style={styles.form}>
-					<Image source={require("../../../../assets/images/logo.png")} style={[styles.logo, { tintColor: dark ? colors.text : undefined }]} resizeMode="contain" accessibilityLabel="Urban Club" />
+					<View style={styles.brand} accessible accessibilityRole="image" accessibilityLabel="Urban Club">
+						<Image source={require("../../../../assets/images/logo-mark.png")} style={[styles.mark, { tintColor: dark ? colors.text : undefined }]} resizeMode="contain" />
+						<Image source={require("../../../../assets/images/logo-text.png")} style={[styles.wordmark, { tintColor: dark ? colors.text : undefined }]} resizeMode="contain" />
+					</View>
 					<AppText color="muted" align="center">Sign in to continue</AppText>
 					<View style={{ gap: 8 }}>
 						<TextInput value={email} onChangeText={(v) => { setEmail(v); setError(""); }} placeholder="Email" onFocus={revealFocusedInput} placeholderTextColor={colors.muted} keyboardType="email-address" autoCapitalize="none" autoCorrect={false} textContentType="username" accessibilityLabel="Email" style={input} />
@@ -71,6 +84,8 @@ export default function LoginPage() {
 const styles = StyleSheet.create({
 	content: { flexGrow: 1, justifyContent: "center", paddingHorizontal: spacing.s5 },
 	eye: { position: "absolute", right: 0, top: 0, bottom: 0, width: 48, alignItems: "center", justifyContent: "center" },
-	logo: { width: 180, height: 69, alignSelf: "center" },
+	brand: { alignItems: "center", gap: 12 },
+	mark: { width: 80, height: 81 },
+	wordmark: { width: 150, height: 29 },
 	form: { alignSelf: "center", width: "100%", maxWidth: 420, gap: spacing.s4 }
 });

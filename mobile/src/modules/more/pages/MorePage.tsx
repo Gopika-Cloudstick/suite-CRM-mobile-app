@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Pressable, Switch, View } from "react-native";
+import { Pressable, StyleSheet, View } from "react-native";
 import { router } from "expo-router";
 
 import { Screen } from "@/common/components/layout/Screen";
@@ -18,6 +18,7 @@ import { logoutFromServer } from "@/common/api/auth";
 import { BranchSheet } from "@/modules/dashboard/components/BranchSheet";
 import { ChangePasswordSheet } from "@/modules/settings/components/ChangePasswordSheet";
 import { MenuGroupCard } from "../components/MenuRows";
+import { ThemeToggle } from "../components/ThemeToggle";
 import { MENU } from "../utils/menu";
 
 export default function MorePage() {
@@ -36,13 +37,13 @@ export default function MorePage() {
 	const roleName = me?.role || "";
 	const where = scope.all ? "All branches" : branch.name;
 	const row = (icon: "pin" | "shield", label: string, value: string | undefined, action: string | null, onPress?: () => void, last?: boolean) => (
-		<Pressable key={label} accessibilityRole={onPress ? "button" : "text"} accessibilityLabel={label} disabled={!onPress} onPress={onPress} style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: 12, minHeight: 58, paddingHorizontal: 14, borderBottomWidth: last ? 0 : 1, borderBottomColor: colors.border, backgroundColor: pressed ? colors.surface2 : "transparent" })}>
+		<Pressable key={label} accessibilityRole={onPress ? "button" : "text"} accessibilityLabel={label} disabled={!onPress} onPress={onPress} style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: 12, height: 64, paddingHorizontal: 14, borderBottomWidth: last ? 0 : 1, borderBottomColor: colors.border, backgroundColor: pressed ? colors.surface2 : "transparent" })}>
 			<View style={{ width: 36, height: 36, borderRadius: 12, backgroundColor: colors.accentSoft, alignItems: "center", justifyContent: "center" }}><Icon name={icon} size={18} color={colors.primary} /></View>
 			<View style={{ flex: 1, minWidth: 0 }}>
 				<AppText size="sm" color="muted">{label}</AppText>
 				{value ? <AppText weight="semibold" numberOfLines={1}>{value}</AppText> : null}
 			</View>
-			{action ? <AppText size="sm" weight="semibold" style={{ color: colors.link }}>{action}</AppText> : null}
+			{action ? <View style={styles.end}><AppText size="sm" weight="semibold" style={{ color: colors.link }}>{action}</AppText></View> : null}
 		</Pressable>
 	);
 
@@ -66,10 +67,15 @@ export default function MorePage() {
 				<View style={[{ marginTop: 14, borderRadius: radius.lg, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, overflow: "hidden" }, shadow("sm")]}>
 					{row("pin", "Branch", where, scope.canSwitch ? "Change" : null, scope.canSwitch ? () => setSheet(true) : undefined)}
 					{me ? row("shield", "Password", "••••••••", "Change", () => setPasswordOpen(true)) : null}
-					<View style={{ flexDirection: "row", alignItems: "center", gap: 12, minHeight: 58, paddingHorizontal: 14 }}>
+					<View style={{ flexDirection: "row", alignItems: "center", gap: 12, height: 64, paddingHorizontal: 14 }}>
 						<View style={{ width: 36, height: 36, borderRadius: 12, backgroundColor: colors.accentSoft, alignItems: "center", justifyContent: "center" }}><Icon name="gear" size={18} color={colors.primary} /></View>
-						<AppText weight="semibold" style={{ flex: 1 }}>Dark theme</AppText>
-						<Switch value={dark} onValueChange={(v) => { dispatch(setTheme(v ? "dark" : "light")); }} trackColor={{ true: colors.primary, false: colors.border }} />
+						<View style={{ flex: 1, minWidth: 0 }}>
+							<AppText size="sm" color="muted">Appearance</AppText>
+							<AppText weight="semibold" numberOfLines={1}>Dark theme</AppText>
+						</View>
+						<View style={styles.end}>
+							<ThemeToggle label="Dark theme" value={dark} onChange={(v) => { dispatch(setTheme(v ? "dark" : "light")); }} />
+						</View>
 					</View>
 				</View>
 
@@ -84,3 +90,9 @@ export default function MorePage() {
 		</>
 	);
 }
+
+// The right-hand slot of every settings row. The "Change" links and the dark-theme switch share it, so their right edges
+// line up exactly (the switch is 51 wide on iOS and a different size on Android, so it is never sized by hand here).
+const styles = StyleSheet.create({
+	end: { minWidth: 64, alignItems: "flex-end", justifyContent: "center" }
+});

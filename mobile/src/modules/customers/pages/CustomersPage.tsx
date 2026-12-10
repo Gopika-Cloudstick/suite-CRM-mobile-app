@@ -26,6 +26,7 @@ import { removeCustomer } from "../store/customerSlice";
 import type { Customer } from "../types/customer.types";
 import { custStats, registeredThisMonth, saleStats } from "../utils/customerStats";
 import { useCustomerFilters, useCustomerKind, useCustomersQuery } from "../utils/customersUi";
+import { useKindSwipe } from "../utils/useKindSwipe";
 import { CustomersTop } from "../components/CustomersTop";
 
 // One of the two Customers pages. The Rental / Sale switch and search are pinned above the pager (CustomersTop),
@@ -46,6 +47,7 @@ function CustomersKindPage({ kind }: { kind: "rental" | "sale" }) {
 	const [picked, setPicked] = useState<Customer | null>(null);
 	const [confirm, setConfirm] = useState(false);
 	const sale = kind === "sale";
+	const swipe = useKindSwipe(kind);
 	const scope = useScope();
 	// The list is the server's current list each time this screen opens, not whatever was cached at sign-in.
 	useFocusEffect(useCallback(() => { void refreshLists(["customers"]); }, []));
@@ -113,6 +115,7 @@ function CustomersKindPage({ kind }: { kind: "rental" | "sale" }) {
 			<Screen
 				title="Customers"
 				root
+				swipe={swipe}
 				top={<CustomersTop />}
 				right={<><ExportAction path="/customer" name={sale ? "sale-customers" : "customers"} title="Download customers" query={exportQuery({ type: kind, search: q, branch_id: filters.branch, from_date: filters.from, to_date: filters.to, pending_only: !sale && !!filters.pending, filters: customerFilters({ sale, search: q, branch: filters.branch ? branches.find((b) => b.id === filters.branch)?.name : "", from: filters.from, to: filters.to, pendingOnly: !sale && !!filters.pending }) })} /><HeaderAction icon="plus" label={sale ? "Add sale customer" : "Add customer"} onPress={() => { setPicked(null); setForm("add"); }} /></>}
 				list={{
