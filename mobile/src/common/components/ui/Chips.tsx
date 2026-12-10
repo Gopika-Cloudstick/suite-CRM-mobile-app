@@ -103,7 +103,7 @@ export function Segmented({ options, value, onChange, pill, boxy, solid = true }
 				pressRetentionOffset={{ top: 24, bottom: 24, left: 24, right: 24 }}
 				accessibilityRole="tab"
 				accessibilityState={{ selected: on }}
-				style={{ flex: boxy ? 1 : undefined, minHeight: boxy ? 56 : pill ? 36 : 34, paddingHorizontal: boxy ? 4 : 10, borderRadius: pill ? radius.pill : radius.md, alignItems: "center", justifyContent: "center", gap: 2, backgroundColor: on ? (solid ? colors.primary : colors.surface) : "transparent", borderWidth: on && !solid ? 1 : 0, borderColor: colors.border, ...(boxy ? {} : { flexGrow: 1 }) }}
+				style={{ flex: boxy || options.length <= 2 ? 1 : undefined, minHeight: boxy ? 56 : pill ? 36 : 34, paddingHorizontal: boxy ? 4 : 10, borderRadius: pill ? radius.pill : radius.md, alignItems: "center", justifyContent: "center", gap: 2, backgroundColor: on ? (solid ? colors.primary : colors.surface) : "transparent", borderWidth: on && !solid ? 1 : 0, borderColor: colors.border, ...(boxy || options.length <= 2 ? {} : { flexGrow: 1 }) }}
 			>
 				{on && solid ? <GradientFill colors={gradients.primary} radius={pill ? radius.pill : radius.md} /> : null}
 				<AppText size={boxy ? "sm" : "md"} weight="semibold" color={on ? "text" : "muted"} numberOfLines={boxy ? 2 : 1} adjustsFontSizeToFit={boxy} minimumFontScale={0.8} style={{ ...(boxy ? { textAlign: "center" as const } : {}), ...(on && solid ? { color: colors.onPrimary } : {}) }}>{boxy || n === undefined ? l : `${l} (${n})`}</AppText>

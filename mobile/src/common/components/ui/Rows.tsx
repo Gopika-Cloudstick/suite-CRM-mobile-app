@@ -62,7 +62,7 @@ export function Kpi({ label, value, hint, color, onPress, fixedWidth, tint = fal
 	const valueColor = tint ? (color ? ON_NAVY[color] ?? "#ffffff" : "#ffffff") : color ? colors[color] : colors.text;
 	const soft = tint ? "rgba(255,255,255,0.72)" : undefined;
 	const body = (
-		<View style={[{ backgroundColor: tint ? NAVY : inPanel ? colors.surface2 : colors.surface, borderWidth: 1, borderColor: tint ? "#2a3b66" : colors.border, borderRadius: radius.lg, paddingVertical: compact ? spacing.s2 : spacing.s3, paddingHorizontal: compact ? spacing.s3 : spacing.s4, minWidth: fixedWidth ? 120 : undefined, flexGrow: 1 }, tint || inPanel ? null : shadow("sm")]}>
+		<View style={[{ backgroundColor: tint ? NAVY : inPanel ? colors.surface2 : colors.surface, borderWidth: 1, borderColor: tint ? "#2a3b66" : colors.border, borderRadius: radius.lg, paddingVertical: compact ? spacing.s2 : spacing.s3, paddingHorizontal: compact ? spacing.s3 : spacing.s4, minHeight: compact ? 0 : 84, justifyContent: "center", minWidth: fixedWidth ? 120 : undefined, flexGrow: 1 }, tint || inPanel ? null : shadow("sm")]}>
 			<AppText size={compact || String(value).length > 12 ? "lg" : "xl"} weight="heavy" numberOfLines={compact ? 1 : 2} style={{ color: valueColor }}>{String(value)}</AppText>
 			<AppText size="sm" color="muted" style={[{ marginTop: 2 }, soft ? { color: soft } : null]}>{label}</AppText>
 			{hint ? <AppText size="xs" color="muted" style={[{ marginTop: 2 }, soft ? { color: soft } : null]}>{hint}</AppText> : null}
@@ -76,11 +76,11 @@ export function KpiGrid({ children }: { children: ReactNode }) {
 }
 
 export function Third({ children }: { children: ReactNode }) {
-	return <View style={{ width: "31%", flexGrow: 1 }}>{children}</View>;
+	return <View style={{ width: "31%", flexGrow: 1, flexDirection: "row" }}>{children}</View>;
 }
 
 export function Half({ children }: { children: ReactNode }) {
-	return <View style={{ width: "48%", flexGrow: 1 }}>{children}</View>;
+	return <View style={{ width: "48%", flexGrow: 1, flexDirection: "row" }}>{children}</View>;
 }
 
 export function Row({ children, gap = spacing.s3, between, wrap, top }: { children: ReactNode; gap?: number; between?: boolean; wrap?: boolean; top?: boolean }) {

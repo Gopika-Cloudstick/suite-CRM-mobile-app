@@ -23,13 +23,13 @@ export function MenuGroupCard({ title, items }: MenuGroup) {
 						accessibilityRole="button"
 						accessibilityLabel={it.label}
 						onPress={() => router.push(it.href)}
-						style={({ pressed }) => [{ width: "48.5%", minHeight: 88, padding: 14, gap: 12, borderRadius: radius.lg, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, opacity: pressed ? 0.7 : 1 }, shadow("sm")]}
+						style={({ pressed }) => [{ width: "48.5%", height: 104, padding: 14, justifyContent: "space-between", borderRadius: radius.lg, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, opacity: pressed ? 0.7 : 1 }, shadow("sm")]}
 					>
 						<View style={{ width: 38, height: 38, borderRadius: 12, backgroundColor: toneOf(it.label, dark).bg, alignItems: "center", justifyContent: "center" }}>
 							<GradientFill colors={soft(toneOf(it.label, dark).bg, dark)} radius={12} />
 							<Icon name={it.icon} size={19} color={toneOf(it.label, dark).fg} />
 						</View>
-						<AppText weight="semibold" numberOfLines={2}>{it.label}</AppText>
+						<AppText weight="semibold" numberOfLines={2} style={{ minHeight: 36 }}>{it.label}</AppText>
 					</Pressable>
 				))}
 			</View>
