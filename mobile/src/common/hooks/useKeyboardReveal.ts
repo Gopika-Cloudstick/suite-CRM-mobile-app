@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type ComponentRef, type RefObject } from "react";
-import { Keyboard, Platform, TextInput, View } from "react-native";
+import { Dimensions, Keyboard, Platform, TextInput, View } from "react-native";
 
 export type ViewRef = ComponentRef<typeof View>;
 
@@ -43,8 +43,8 @@ function listen() {
 	if (listening) return;
 	listening = true;
 	// Wait for the view to finish shrinking (it follows the keyboard's own animation) before measuring.
-	Keyboard.addListener("keyboardDidShow", (e) => { if (ok(e.endCoordinates.screenY)) keyboardTop = e.endCoordinates.screenY; schedule(120); });
-	Keyboard.addListener("keyboardDidChangeFrame", (e) => { if (e.endCoordinates.height > 0) { if (ok(e.endCoordinates.screenY)) keyboardTop = e.endCoordinates.screenY; schedule(120); } });
+	Keyboard.addListener("keyboardDidShow", (e) => { keyboardTop = keyboardEdge(e.endCoordinates); schedule(120); });
+	Keyboard.addListener("keyboardDidChangeFrame", (e) => { if (e.endCoordinates.height > 0) { keyboardTop = keyboardEdge(e.endCoordinates); schedule(120); } });
 	Keyboard.addListener("keyboardDidHide", () => { keyboardTop = Number.POSITIVE_INFINITY; want = 0; });
 }
 
@@ -141,8 +141,8 @@ export function useKeyboardOverlap(ref: RefObject<ViewRef | null>) {
 				});
 			} catch {}
 		};
-		const show = (e: { endCoordinates: { screenY: number; height: number } }) => {
-			top.current = e.endCoordinates.height > 0 && Number.isFinite(e.endCoordinates.screenY) ? e.endCoordinates.screenY : Number.POSITIVE_INFINITY;
+		const show = (e: { endCoordinates: { screenY?: number; height: number } }) => {
+			top.current = keyboardEdge(e.endCoordinates);
 			measure.current();
 		};
 		const subs = [
@@ -154,4 +154,13 @@ export function useKeyboardOverlap(ref: RefObject<ViewRef | null>) {
 	}, [ref]);
 	const onLayout = useCallback(() => measure.current(), []);
 	return { pad, onLayout };
+}
+
+// Window y of the keyboard's top edge. Android does not always report `screenY`, so fall back to screen height minus keyboard height
+// (the keyboard sits at the very bottom of the screen, over the navigation bar). Infinite when closed or unknowable.
+function keyboardEdge(c: { screenY?: number; height?: number }) {
+	if (!c.height || !(c.height > 0)) return Number.POSITIVE_INFINITY;
+	if (typeof c.screenY === "number" && Number.isFinite(c.screenY) && c.screenY > 0) return c.screenY;
+	const edge = Dimensions.get("screen").height - c.height;
+	return Number.isFinite(edge) && edge > 0 ? edge : Number.POSITIVE_INFINITY;
 }
