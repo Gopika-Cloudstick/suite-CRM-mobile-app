@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { ComponentRef, ReactNode } from "react";
-import { Keyboard, KeyboardAvoidingView, Modal, Platform, Pressable, View, useWindowDimensions } from "react-native";
+import { Keyboard, KeyboardAvoidingView, Modal, Platform, Pressable, StyleSheet, View, useWindowDimensions } from "react-native";
 import { GestureDetector, GestureHandlerRootView, ScrollView, usePanGesture, type NativeGesture } from "react-native-gesture-handler";
 import Animated, { Easing, interpolate, useAnimatedStyle, useSharedValue, withSpring, withTiming } from "react-native-reanimated";
 import type { SharedValue } from "react-native-reanimated";
@@ -10,7 +10,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { AppText } from "./AppText";
 import { Icon } from "./Icon";
 import { Toast } from "./Toast";
-import { useKeyboardOpen, useKeyboardOverlap, useKeyboardReveal, type ViewRef } from "@/common/hooks/useKeyboardReveal";
+import { useKeyboardOverlap, useKeyboardReveal, type ViewRef } from "@/common/hooks/useKeyboardReveal";
 import { useTheme } from "@/common/theme/ThemeProvider";
 import { radius, sizes, spacing } from "@/common/theme/tokens";
 
@@ -60,10 +60,7 @@ export function Sheet({ visible, title, onClose, children, footer }: Props) {
 	// to lift the panel that much less, so the keyboard covers the spare padding and the buttons sit right on top of it. Android: see useKeyboardOverlap.
 	const bottomPad = Math.max(insets.bottom, 18);
 	const wrapRef = useRef<ViewRef>(null);
-	const { pad: kbPad, onLayout: onWrapLayout } = useKeyboardOverlap(wrapRef);
-	const kbOpen = useKeyboardOpen();
-	// With the keyboard open the nav-bar padding is hidden behind it, so drop it: no gap between the buttons and the keyboard.
-	const panelPad = kbOpen && Platform.OS === "android" ? spacing.s2 : bottomPad;
+	const { spacerStyle, open: kbOpenSV, onLayout: onWrapLayout } = useKeyboardOverlap(wrapRef);
 	// While the keyboard is open the panel shrinks to the room above it (the keyboard-avoiding view below), and the focused field is scrolled into view.
 	const bodyBox = useRef<ViewRef>(null);
 	const bodyScroll = useRef<ComponentRef<typeof ScrollView>>(null);
@@ -161,20 +158,22 @@ export function Sheet({ visible, title, onClose, children, footer }: Props) {
 	}, [visible]);
 
 	const scrimStyle = useAnimatedStyle(() => ({ opacity: interpolate(ty.get(), [0, panelH.get() || winH], [1, 0], "clamp") }));
-	const panelStyle = useAnimatedStyle(() => ({ transform: [{ translateY: ty.get() }] }));
+	// With the keyboard open the nav-bar padding is hidden behind it, so it closes in step with the keyboard: no gap between the buttons and the keyboard.
+	const panelStyle = useAnimatedStyle(() => ({ transform: [{ translateY: ty.get() }], paddingBottom: interpolate(kbOpenSV.get(), [0, 1], [bottomPad, spacing.s2]) }));
 
 	if (!mounted) return null;
 
 	return (
 		<Modal visible transparent animationType="none" statusBarTranslucent onRequestClose={onClose}>
 			<GestureHandlerRootView style={{ flex: 1 }}>
-				<KeyboardAvoidingView ref={wrapRef as never} onLayout={onWrapLayout} enabled={Platform.OS === "ios"} behavior="padding" keyboardVerticalOffset={bottomPad - 8} style={{ flex: 1, justifyContent: "flex-end", paddingTop: insets.top + 8, paddingBottom: kbPad }}>
+				<KeyboardAvoidingView enabled={Platform.OS === "ios"} behavior="padding" keyboardVerticalOffset={bottomPad - 8} style={{ flex: 1, justifyContent: "flex-end", paddingTop: insets.top + 8 }}>
+					<View ref={wrapRef} onLayout={onWrapLayout} pointerEvents="none" style={StyleSheet.absoluteFill} />
 					<Animated.View pointerEvents="none" style={[{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0, backgroundColor: colors.scrim }, scrimStyle]} />
 					<Pressable accessibilityLabel="Close" onPress={onClose} style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0 }} />
 					<Animated.View
 						onLayout={(e) => panelH.set(e.nativeEvent.layout.height)}
 						style={[
-							{ maxHeight: "100%", backgroundColor: colors.surface, borderTopLeftRadius: radius.sheet, borderTopRightRadius: radius.sheet, paddingBottom: panelPad, overflow: "hidden" },
+							{ maxHeight: "100%", flexShrink: 1, backgroundColor: colors.surface, borderTopLeftRadius: radius.sheet, borderTopRightRadius: radius.sheet, overflow: "hidden" },
 							panelStyle,
 						]}
 					>
@@ -216,6 +215,7 @@ export function Sheet({ visible, title, onClose, children, footer }: Props) {
 							<View style={{ paddingHorizontal: spacing.screenX, paddingTop: spacing.s3, paddingBottom: spacing.s1, gap: spacing.s2, borderTopWidth: 1, borderTopColor: colors.border }}>{shown.footer}</View>
 						) : null}
 					</Animated.View>
+					<Animated.View pointerEvents="none" style={spacerStyle} />
 					<Toast placement="top" />
 				</KeyboardAvoidingView>
 			</GestureHandlerRootView>
