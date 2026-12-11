@@ -19,10 +19,19 @@ let keyboardTop = Number.POSITIVE_INFINITY; // window y of the top edge of the k
 let timer: ReturnType<typeof setTimeout> | null = null;
 let listening = false;
 
+// Native layout and scroll code aborts the whole app on a NaN/Infinity, and a throw inside a measure callback is uncaught
+// (it is not a promise rejection). So every number is checked and every callback is wrapped: a failed reveal is a no-op.
+const ok = (...n: number[]) => n.every((v) => typeof v === "number" && Number.isFinite(v));
+const safe = <A extends unknown[]>(fn: (...a: A) => void, fail?: () => void) => (...a: A) => {
+	try { fn(...a); } catch { fail?.(); }
+};
+
 function run() {
-	const input = TextInput.State.currentlyFocusedInput();
-	if (!input) return;
-	scrollers.forEach((reveal) => { reveal(input).catch(() => {}); });
+	try {
+		const input = TextInput.State.currentlyFocusedInput();
+		if (!input) return;
+		scrollers.forEach((reveal) => { try { reveal(input).catch(() => {}); } catch {} });
+	} catch {}
 }
 
 function schedule(delay: number) {
@@ -34,8 +43,8 @@ function listen() {
 	if (listening) return;
 	listening = true;
 	// Wait for the view to finish shrinking (it follows the keyboard's own animation) before measuring.
-	Keyboard.addListener("keyboardDidShow", (e) => { keyboardTop = e.endCoordinates.screenY; schedule(120); });
-	Keyboard.addListener("keyboardDidChangeFrame", (e) => { if (e.endCoordinates.height > 0) { keyboardTop = e.endCoordinates.screenY; schedule(120); } });
+	Keyboard.addListener("keyboardDidShow", (e) => { if (ok(e.endCoordinates.screenY)) keyboardTop = e.endCoordinates.screenY; schedule(120); });
+	Keyboard.addListener("keyboardDidChangeFrame", (e) => { if (e.endCoordinates.height > 0) { if (ok(e.endCoordinates.screenY)) keyboardTop = e.endCoordinates.screenY; schedule(120); } });
 	Keyboard.addListener("keyboardDidHide", () => { keyboardTop = Number.POSITIVE_INFINITY; want = 0; });
 }
 
@@ -63,22 +72,26 @@ export function useKeyboardReveal(box: RefObject<ViewRef | null>, scrollBy: (dy:
 			new Promise<boolean>((done) => {
 				const node = box.current;
 				if (!node) return done(false);
+				const fail = () => done(false);
 				// measureLayout only succeeds when the field is inside this scroller, so several scrollers can coexist.
 				input.measureLayout(
 					node,
-					() => {
-						node.measureInWindow((_x, top, _w, height) => {
-							input.measureInWindow((_ix, inputTop, _iw, inputHeight) => {
+					safe(() => {
+						node.measureInWindow(safe((_x: number, top: number, _w: number, height: number) => {
+							input.measureInWindow(safe((_ix: number, inputTop: number, _iw: number, inputHeight: number) => {
+								if (!ok(top, height, inputTop, inputHeight)) return done(false);
 								const bottom = Math.min(keyboardTop, top + height);
 								const need = inputTop + inputHeight + MARGIN + want - bottom;
+								let dy = 0;
 								// Never scroll the field itself off the top just to fit the list.
-								if (need > 0) by.current(Math.min(need, Math.max(inputTop - top - MARGIN, inputTop + inputHeight + MARGIN - bottom)));
-								else if (inputTop < top + MARGIN) by.current(inputTop - top - MARGIN);
+								if (need > 0) dy = Math.min(need, Math.max(inputTop - top - MARGIN, inputTop + inputHeight + MARGIN - bottom));
+								else if (inputTop < top + MARGIN) dy = inputTop - top - MARGIN;
+								if (dy !== 0 && ok(dy)) by.current(dy);
 								done(true);
-							});
-						});
-					},
-					() => done(false)
+							}, fail));
+						}, fail));
+					}, fail),
+					fail
 				);
 			});
 		scrollers.add(reveal);
@@ -118,13 +131,18 @@ export function useKeyboardOverlap(ref: RefObject<ViewRef | null>) {
 			const node = ref.current;
 			if (!node) return;
 			if (!Number.isFinite(top.current)) return setPad(0);
-			node.measureInWindow((_x, y, _w, h) => {
-				const next = Math.max(0, Math.round(y + h - top.current));
-				setPad((prev) => (prev === next ? prev : next));
-			});
+			try {
+				node.measureInWindow((_x, y, _w, h) => {
+					const next = Math.round(y + h - top.current);
+					// A NaN padding reaches native layout and closes the app; ignore bad measurements.
+					if (!Number.isFinite(next)) return;
+					const clamped = Math.max(0, next);
+					setPad((prev) => (prev === clamped ? prev : clamped));
+				});
+			} catch {}
 		};
 		const show = (e: { endCoordinates: { screenY: number; height: number } }) => {
-			top.current = e.endCoordinates.height > 0 ? e.endCoordinates.screenY : Number.POSITIVE_INFINITY;
+			top.current = e.endCoordinates.height > 0 && Number.isFinite(e.endCoordinates.screenY) ? e.endCoordinates.screenY : Number.POSITIVE_INFINITY;
 			measure.current();
 		};
 		const subs = [
