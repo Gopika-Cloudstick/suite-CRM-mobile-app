@@ -56,6 +56,8 @@ export interface Sale {
 	/** The customer's phone number, when one was given. */
 	phone?: string;
 	staff: string;
+	/** The server id of the sales person, when the server gave one. */
+	staffId?: string;
 	/** name, quantity, price, and the product sold (sales recorded before products were tracked by id have none). */
 	items: [name: string, qty: number, price: number, pid?: string, image?: string][];
 	mode: string;

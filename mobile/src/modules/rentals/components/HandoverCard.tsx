@@ -8,7 +8,8 @@ import { SwitchGroup, SwitchRow, TextField } from "@/common/components/ui/Fields
 import { KvList } from "@/common/components/ui/Kv";
 import { AppText } from "@/common/components/ui/AppText";
 import { Stack } from "@/common/components/ui/Rows";
-import { useCustomers, useUser } from "@/common/hooks/useLookups";
+import { todayLocal } from "@/common/config/appConfig";
+import { useCustomers, useSpecial, useUser } from "@/common/hooks/useLookups";
 import { dfmt, money, tfmt } from "@/common/utils/format";
 import { toast } from "@/common/utils/toast";
 import { useAppDispatch } from "@/store/hooks";
@@ -35,6 +36,7 @@ const stamp = (at?: string) => (at ? dfmt(at.slice(0, 10)) + (at.length > 10 ? "
 export function HandoverCard({ booking: b, kind }: Props) {
 	const dispatch = useAppDispatch();
 	const user = useUser();
+	const special = useSpecial();
 	const c = useCustomers().find((x) => x.id === b.cust)!;
 	const h = b.handovers.find((x) => x.kind === kind);
 	const copy = COPY[kind];
@@ -47,9 +49,11 @@ export function HandoverCard({ booking: b, kind }: Props) {
 	const allBack = liveCount(b) > 0 && returnedCount(b) === liveCount(b);
 	// Confirming the pickup handover is what delivers the garments, and only after they have been verified.
 	const delivering = kind === "pickup" && b.status === "ready_to_deliver";
-	const ready = kind === "pickup" ? b.status !== "booked" && b.status !== "cancelled" && bal <= 0.005 && (!delivering || !!b.verified) : allBack && bal <= 0.005;
+	// Handing the garments over before the pickup date needs "can override early delivery", as on the website.
+	const early = delivering && b.pickup > todayLocal() && !special("override_early_delivery");
+	const ready = kind === "pickup" ? b.status !== "booked" && b.status !== "cancelled" && bal <= 0.005 && (!delivering || !!b.verified) && !early : allBack && bal <= 0.005;
 	const blocked = ready ? "" : kind === "pickup"
-		? b.status === "booked" ? "Mark the booking ready to deliver first." : delivering && bal <= 0.005 && !b.verified ? "Verify the garments first. The booking is marked Delivered once you confirm the pickup handover." : "The balance of " + money(bal) + " must be paid in full before the handover can be confirmed."
+		? early ? "The pickup date is " + dfmt(b.pickup) + ". Handing the garments over before then needs the 'can override early delivery' permission." : b.status === "booked" ? "Mark the booking ready to deliver first." : delivering && bal <= 0.005 && !b.verified ? "Verify the garments first. The booking is marked Delivered once you confirm the pickup handover." : "The balance of " + money(bal) + " must be paid in full before the handover can be confirmed."
 		: !allBack ? "Receive all the garments first: the return handover can be confirmed only after every garment is received." : "The balance of " + money(bal) + " must be paid in full before the handover can be confirmed.";
 	const reset = () => { setF(blank(h)); setErr({}); setEditing(false); };
 

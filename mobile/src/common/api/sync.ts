@@ -247,10 +247,13 @@ async function doSync(me?: LoginUser) {
 	});
 	// A booking's garments, alterations, history and deposit are in its own record; its payments are in its invoice.
 	const bookings = await pool(bookingRows as any[], 8, async (row) => {
-		const [detail, inv] = await Promise.all([
+		const [detail, first] = await Promise.all([
 			safe(api.get("/booking/" + row.id).then((r) => r.data), null),
 			row.invoice_id ? safe(api.get("/invoice/" + row.invoice_id).then((r) => r.data), null) : Promise.resolve(null)
 		]);
+		// A list row without the invoice id: the booking's own record names it, so its payments are still read (else paid shows 0).
+		const late = !first && !row.invoice_id && (detail as any)?.invoice?.id;
+		const inv = late ? await safe(api.get("/invoice/" + late).then((r) => r.data), null) : first;
 		return detail ? mapBooking(detail, inv) : null;
 	});
 

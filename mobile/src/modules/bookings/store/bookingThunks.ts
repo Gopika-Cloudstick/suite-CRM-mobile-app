@@ -1,8 +1,8 @@
-import { TODAY } from "@/common/config/appConfig";
+import { TODAY, todayLocal } from "@/common/config/appConfig";
 import { alterationStatusOnServer, cancelOnServer, deliverOnServer, verifyOnServer, itemAccessoriesOnServer, itemExchangeOnServer, itemPriceOnServer, itemRemoveOnServer, itemsAddOnServer, markReadyOnServer, paymentOnServer, returnOnServer, type ReturnPayment, type ReturnResult } from "@/common/api/writes";
 import { discountRights } from "@/common/utils/discount";
 import { specialAllowed } from "@/common/utils/permissions";
-import { money, nowStamp } from "@/common/utils/format";
+import { dfmt, money, nowStamp } from "@/common/utils/format";
 import type { AppDispatch, RootState } from "@/store";
 import { addCustomer, updateCustomer } from "@/modules/customers/store/customerSlice";
 import { enquiryConverted } from "@/modules/enquiries/store/enquirySlice";
@@ -225,6 +225,7 @@ const markReadyLocal = (id: string): Thunk<string> => (dispatch, getState) => {
 	if (!b) return "";
 	if (pendingAlts(b)) return "Complete the alterations first";
 	if (b.status !== "booked") return "Only a booked order can be marked ready";
+	if (b.pickup > todayLocal() && !specialAllowed(s.staff.staff, s.staff.roles, s.staff.special, s.settings.userId, "override_early_delivery")) return "The pickup date is " + dfmt(b.pickup) + ". Marking it ready before then needs the 'can override early delivery' permission";
 	dispatch(markedReady({ id, by: s.settings.user }));
 	activeItems(b).forEach((i) => claim(dispatch, getState, i.gid, "ready_to_deliver", ["booked", "available", "returned"]));
 	return "";

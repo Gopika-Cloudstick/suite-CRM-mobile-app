@@ -54,6 +54,8 @@ export interface Invoice {
 	advance: number;
 	date: string;
 	payments: Payment[];
+	/** Money paid back on the invoice (not the security deposit), e.g. an advance refunded when the booking was cancelled. */
+	refunds?: Payment[];
 	/** Late fee and damage charges added to the invoice. When a security deposit covers them they are not added here; only what the deposit could not cover is. */
 	lateFee?: number;
 	/** How many days late the garments came back, when that was charged. */
@@ -119,6 +121,8 @@ export interface Booking {
 	status: BookingStatus;
 	bulk: boolean;
 	staff: string;
+	/** The server id of the sales person, when the server gave one (bookings made on the device before syncing have none). */
+	staffId?: string;
 	handledBy: string;
 	notes: string;
 	handovers: Handover[];

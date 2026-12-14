@@ -12,7 +12,7 @@ import { KvList } from "@/common/components/ui/Kv";
 import { ReasonSheet } from "@/common/components/ui/ReasonSheet";
 import { Half, Kpi, KpiGrid, ListItem, Row, Stack } from "@/common/components/ui/Rows";
 import { Section } from "@/common/components/ui/Section";
-import { useAllBookings, useBookings, useCan, useGarment } from "@/common/hooks/useLookups";
+import { useAllBookings, useBookings, useCan, useGarment, useSpecial } from "@/common/hooks/useLookups";
 import { useTheme } from "@/common/theme/ThemeProvider";
 import { dfmt, money, titleCase } from "@/common/utils/format";
 import { STATUS } from "@/common/utils/status";
@@ -32,6 +32,8 @@ export default function GarmentDetailPage() {
 	const { id } = useLocalSearchParams<{ id: string }>();
 	const { colors } = useTheme();
 	const can = useCan();
+	// Putting a repaired garment back into available stock needs "can approve repair", as on the website.
+	const mayApproveRepair = useSpecial()("approve_repair");
 	const g = useGarment(id);
 	const bookings = useBookings();
 	const allBookings = useAllBookings();
@@ -108,7 +110,7 @@ export default function GarmentDetailPage() {
 							if (mayTransfer) actions.push(<Button key="transfer" label="Transfer" icon="swap" variant="ghost" flex={1} onPress={() => setDialog("transfer")} />);
 							if (mayChange && g.active && g.status === "available") actions.push(<Button key="damage" label="Mark damaged" variant="ghost" flex={1} onPress={() => setDialog("damage")} />);
 							if (mayChange && damaged && !inRepair) actions.push(<Button key="repair" label="Repair" variant="ghost" flex={1} onPress={() => setDialog("repair")} />);
-							if (mayChange && damaged && inRepair) actions.push(<Button key="return" label="Return to stock" variant="ghost" flex={1} onPress={() => setDialog("return")} />);
+							if (mayChange && mayApproveRepair && damaged && inRepair) actions.push(<Button key="return" label="Return to stock" variant="ghost" flex={1} onPress={() => setDialog("return")} />);
 							if (mayChange && damaged) actions.push(<Button key="writeoff" label="Write off" variant="danger" flex={1} onPress={() => setDialog("writeoff")} />);
 							if (mayChange && canRetire) actions.push(<Button key="retire" label="Retire" variant="danger" flex={1} onPress={() => setDialog("retire")} />);
 							if (mayChange && canRemove) actions.push(<Button key="remove" label="Remove" variant="danger" flex={1} onPress={() => setDialog("remove")} />);
