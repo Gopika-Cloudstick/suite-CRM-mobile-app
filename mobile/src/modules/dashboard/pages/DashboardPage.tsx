@@ -8,9 +8,9 @@ import { AlertList, BarList } from "@/common/components/ui/Feedback";
 import { Kv } from "@/common/components/ui/Kv";
 import { GradientFill } from "@/common/components/ui/Gradient";
 import { Icon } from "@/common/components/ui/Icon";
-import { DateField } from "@/common/components/ui/Fields";
+import { DateField, SelectField } from "@/common/components/ui/Fields";
 import { Funnel, Panel, SectionHead, StatTiles, TaskRow } from "@/common/components/ui/Pipeline";
-import { useBookings, useCan, useCustomers, useInScope, useScopedGarments } from "@/common/hooks/useLookups";
+import { useBookings, useCan, useCustomers, useInScope, useScope, useScopedGarments } from "@/common/hooks/useLookups";
 import { PAY_MODES, TODAY } from "@/common/config/appConfig";
 import { accountSummary } from "@/modules/accounts/utils/accounts";
 import { useAppDispatch, useAppSelector } from "@/store/hooks";
@@ -24,7 +24,7 @@ import { statusOf } from "@/common/utils/status";
 import type { ColorName } from "@/common/theme/tokens";
 import { isDueToday, isOverdue as transferOverdue } from "@/modules/transfers/utils/transferUi";
 import { useRentalQueues } from "@/modules/rentals/hooks/useRentalQueues";
-import { useDashboardStats } from "../hooks/useDashboardStats";
+import { useBranchDashboardStats, useDashboardStats } from "../hooks/useDashboardStats";
 import RoleDashboard from "../components/RoleDashboard";
 import Greeting from "../components/Greeting";
 
@@ -56,13 +56,29 @@ function AdminDashboard() {
 	const saleTotal = sales.filter((x) => x.status === "completed" && inBranch(x.branch) && inRange(x.date)).reduce((s, x) => s + (x.total ?? x.items.reduce((t, i) => t + i[1] * i[2], 0)), 0);
 	const billed = summary.billing + saleTotal;
 	const collected = summary.net;
-	const byMode: Record<string, number> = {};
-	summary.byMode.forEach((m) => { byMode[m.mode] = m.net; });
 	const k = [billed, billed, collected];
-	const pct = billed > 0 ? Math.max(0, Math.min(100, Math.round((collected / billed) * 100))) : 0;
 	// The website's own figures for these two lists (same server call, date range and branch), so both apps always agree. The sums above are the fallback when the server cannot be reached.
 	const server = useDashboardStats(from, to, bookings, sales, garments);
-	const payRows: [string, number][] = server ? server.payments.map(([m, a]) => [PAY_MODES.find(([key, l]) => key === m || l.toLowerCase() === m.toLowerCase())?.[1] ?? statusOf(m)[0], a]) : PAY_MODES.map(([key, label]) => [label, byMode[key] ?? 0]);
+
+	// Money in card's own Branch filter. Only offered when working across all branches; it narrows this card alone
+	// (the Collected tile, stock and product lists keep showing every branch in view). "" = all branches in view.
+	const scope = useScope();
+	const [moneyBranch, setMoneyBranch] = useState("");
+	const branchesInView = branchList.filter((b) => inBranch(b.id));
+	const cardBranch = scope.all && branchesInView.some((b) => b.id === moneyBranch) ? moneyBranch : "";
+	const cardSummary = useMemo(
+		() => (cardBranch ? accountSummary(bookings.map((b) => ({ ...b, deposit: null })), sales.filter((x) => x.branch === cardBranch), [], { from, to, branch: cardBranch }) : summary),
+		[cardBranch, summary, bookings, sales, from, to]
+	);
+	const cardSaleTotal = cardBranch ? sales.filter((x) => x.status === "completed" && x.branch === cardBranch && inRange(x.date)).reduce((s, x) => s + (x.total ?? x.items.reduce((t, i) => t + i[1] * i[2], 0)), 0) : saleTotal;
+	const cardBilled = cardSummary.billing + cardSaleTotal;
+	const cardCollected = cardSummary.net;
+	const cardByMode: Record<string, number> = {};
+	cardSummary.byMode.forEach((m) => { cardByMode[m.mode] = m.net; });
+	const pct = cardBilled > 0 ? Math.max(0, Math.min(100, Math.round((cardCollected / cardBilled) * 100))) : 0;
+	const branchServer = useBranchDashboardStats(cardBranch, from, to, bookings, sales, garments);
+	const payServer = cardBranch ? branchServer : server;
+	const payRows: [string, number][] = payServer ? payServer.payments.map(([m, a]) => [PAY_MODES.find(([key, l]) => key === m || l.toLowerCase() === m.toLowerCase())?.[1] ?? statusOf(m)[0], a]) : PAY_MODES.map(([key, label]) => [label, cardByMode[key] ?? 0]);
 	const over = queues.overdue;
 	const out = queues.return;
 	// Everything out with customers, late ones included: the same count the Delivered tab shows.
@@ -155,11 +171,16 @@ function AdminDashboard() {
 						<View style={{ flex: 1 }}><DateField req label="From Date" value={from} max={to} onChange={(v) => { setFrom(v); if (v > to) setTo(v); }} /></View>
 						<View style={{ flex: 1 }}><DateField req label="To Date" value={to} min={from} max={TODAY} onChange={(v) => { setTo(v); if (v < from) setFrom(v); }} /></View>
 					</View>
+					{scope.all && branchesInView.length ? (
+						<View style={{ marginTop: 12 }}>
+							<SelectField label="Branch" value={cardBranch} onChange={setMoneyBranch} placeholder="All branches" options={[["", "All branches"], ...branchesInView.map((b) => [b.id, b.name] as [string, string])]} />
+						</View>
+					) : null}
 				<View style={{ flexDirection: "row", alignItems: "baseline", flexWrap: "wrap", columnGap: 10, marginTop: 12 }}>
-					<AppText size="hero" weight="heavy">{lakh(k[2])}</AppText>
+					<AppText size="hero" weight="heavy">{lakh(cardCollected)}</AppText>
 					<AppText size="md" weight="semibold" color="muted">↑ {pct}% collected</AppText>
 				</View>
-				<AppText size="sm" color="muted" style={{ marginTop: 2 }}>collected of {lakh(k[1])} billed</AppText>
+				<AppText size="sm" color="muted" style={{ marginTop: 2 }}>collected of {lakh(cardBilled)} billed</AppText>
 				<View style={{ height: 8, borderRadius: 4, backgroundColor: colors.tabIdle, overflow: "hidden", marginTop: 12 }}><View style={{ width: pct + "%", height: "100%", borderRadius: 4, backgroundColor: colors.primary }}><GradientFill horizontal colors={[colors.primary, colors.shade2]} radius={4} /></View></View>
 				<View style={{ height: 1, backgroundColor: colors.border, marginVertical: 16 }} />
 				<AppText size="lg" weight="semibold" style={{ marginBottom: 12 }}>Payment collection by mode</AppText>
