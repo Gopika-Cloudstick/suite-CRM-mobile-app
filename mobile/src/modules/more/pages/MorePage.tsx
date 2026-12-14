@@ -19,7 +19,7 @@ import { BranchSheet } from "@/modules/dashboard/components/BranchSheet";
 import { ChangePasswordSheet } from "@/modules/settings/components/ChangePasswordSheet";
 import { MenuGroupCard } from "../components/MenuRows";
 import { ThemeToggle } from "../components/ThemeToggle";
-import { MENU } from "../utils/menu";
+import { MENU, menuItemAllowed } from "../utils/menu";
 
 export default function MorePage() {
 	const { colors, gradients, dark } = useTheme();
@@ -29,7 +29,7 @@ export default function MorePage() {
 	const scope = useScope();
 	const can = useCan();
 	// Each person sees only the sections their role may view, like the website's sidebar.
-	const groups = MENU.map((g) => ({ ...g, items: g.items.filter((i) => can(i.module)) })).filter((g) => g.items.length);
+	const groups = MENU.map((g) => ({ ...g, items: g.items.filter((i) => menuItemAllowed(i, can)) })).filter((g) => g.items.length);
 	const [sheet, setSheet] = useState(false);
 	const [passwordOpen, setPasswordOpen] = useState(false);
 	const me = useAppSelector((s) => s.staff.staff.find((x) => x.id === s.settings.userId));

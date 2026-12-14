@@ -1,5 +1,5 @@
 import { findModulePermissionIds } from "@/common/api/mappers";
-import { loadRolePermissions, permissionSetOnServer, permissionsAllOnServer, roleActiveOnServer, roleDeleteOnServer, specialSetOnServer } from "@/common/api/writes";
+import { extraSetOnServer, loadRolePermissions, permissionSetOnServer, permissionsAllOnServer, roleActiveOnServer, roleDeleteOnServer, specialSetOnServer } from "@/common/api/writes";
 import { useEffect, useState } from "react";
 import { Switch, View } from "react-native";
 
@@ -30,6 +30,7 @@ interface Undo {
 	message: string;
 	perms: PermissionMap[string];
 	special: SpecialMap[string];
+	extra?: Record<string, boolean>;
 }
 
 // Choose what each role can see and do. A change is saved the moment it is made.
@@ -38,7 +39,7 @@ export default function RolesPage() {
 	const dispatch = useAppDispatch();
 	const can = useCan();
 	const mayChange = can("Role", "change");
-	const { roles, perms, special, staff } = useAppSelector((s) => s.staff);
+	const { roles, perms, special, extra, extraCatalog, staff } = useAppSelector((s) => s.staff);
 	const [rid, setRid] = useState(() => (roles.find((r) => !r.system) ?? roles[0]).id);
 	const [q, setQ] = useState("");
 	const [form, setForm] = useState<"" | "new" | "edit">("");
@@ -54,8 +55,8 @@ export default function RolesPage() {
 	const users = (name: string) => staff.filter((s) => s.role === name).length;
 	const nUsers = users(role.name);
 	const locked = !!role.system || !mayChange;
-	const rows = permissionRows((m) => findModulePermissionIds(role.id, m, "change").length > 0);
-	const valueOf = (r: PermissionRow) => (r.kind === "view" || r.kind === "change" ? !!perms[role.id]?.[r.module]?.[r.kind] : !!special[role.id]?.[r.kind]);
+	const rows = permissionRows((m) => findModulePermissionIds(role.id, m, "change").length > 0, extraCatalog);
+	const valueOf = (r: PermissionRow) => (r.kind === "view" || r.kind === "change" ? !!perms[role.id]?.[r.module]?.[r.kind] : r.kind === "server" ? !!extra[role.id]?.[r.server ?? ""] : !!special[role.id]?.[r.kind]);
 	const on = rows.filter(valueOf).length;
 	const query = q.trim().toLowerCase();
 	const shown = rows.filter((r) => !query || (r.name + " " + r.description + " " + r.module).toLowerCase().includes(query));
@@ -66,6 +67,7 @@ export default function RolesPage() {
 		setUndo(null);
 		const done = (ok: unknown) => { if (ok) toast((value ? "Granted '" : "Revoked '") + r.name + (value ? "' to " : "' from ") + role.name + ". Saved."); };
 		if (r.kind === "view" || r.kind === "change") void permissionSetOnServer(role.id, r.module, r.kind, value).then(done);
+		else if (r.kind === "server") void extraSetOnServer(role.id, r.server ?? "", value).then(done);
 		else void specialSetOnServer(role.id, r.kind, value).then(done);
 	};
 	// A sensitive permission asks first when it is granted; taking one away does not.
@@ -129,7 +131,7 @@ export default function RolesPage() {
 							<View style={{ padding: 12, borderRadius: radius.md, backgroundColor: colors.surface2 }}>
 								<AppText>{undo.message}. Saved.</AppText>
 								<View style={{ marginTop: 8 }}>
-									<Button label="Undo" size="sm" variant="ghost" onPress={() => { dispatch(rolePermsRestored({ role: undo.role, perms: undo.perms, special: undo.special })); setUndo(null); toast("Change undone"); }} />
+									<Button label="Undo" size="sm" variant="ghost" onPress={() => { dispatch(rolePermsRestored({ role: undo.role, perms: undo.perms, special: undo.special, extra: undo.extra })); setUndo(null); toast("Change undone"); }} />
 								</View>
 							</View>
 						) : null}

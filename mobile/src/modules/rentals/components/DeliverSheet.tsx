@@ -14,8 +14,8 @@ import { IconTile } from "@/common/components/ui/IconTile";
 import { Pill } from "@/common/components/ui/Badge";
 import { Row, Stack } from "@/common/components/ui/Rows";
 import { Sheet } from "@/common/components/ui/Sheet";
-import { PAY_MODES } from "@/common/config/appConfig";
-import { useCfg, useCustomers, useGarments } from "@/common/hooks/useLookups";
+import { PAY_MODES, todayLocal } from "@/common/config/appConfig";
+import { useCfg, useCustomers, useGarments, useSpecial } from "@/common/hooks/useLookups";
 import { useTheme } from "@/common/theme/ThemeProvider";
 import { dfmt, money, plural } from "@/common/utils/format";
 import { toast } from "@/common/utils/toast";
@@ -49,9 +49,12 @@ export function DeliverSheet({ booking: b, visible, onClose }: Props) {
 	const [dref, setDref] = useState("");
 	const [accOk, setAccOk] = useState<Record<string, string[]>>({});
 	const [payOpen, setPayOpen] = useState(false);
+	const special = useSpecial();
 	useOnOpen(visible, () => { setChecked({}); setScan(""); setDep(""); setDmode("cash"); setDbank(""); setDref(""); setAccOk({}); });
 
 	const bal = balOf(b);
+	// Handing over before the pickup date needs "can override early delivery": without it the garments are not verified early either.
+	const early = b.pickup > todayLocal() && !special("override_early_delivery");
 	const depNeed = !!(depOn && b.deposit && b.deposit.collected < b.deposit.required);
 	const items = activeItems(b);
 	const left = items.filter((i) => !checked[i.gid]).length;
@@ -104,8 +107,8 @@ export function DeliverSheet({ booking: b, visible, onClose }: Props) {
 			<Sheet footer={
 					<>
 						{bal > 0 ? <Button label={"Add payment " + money(bal)} icon="wallet" variant="ghost" block onPress={() => setPayOpen(true)} /> : null}
-						<Button label="Verify Garment" icon="check" block disabled={left > 0 || bal > 0 || accPending.length > 0} onPress={confirm} />
-						<AppText size="xs" color="muted" align="center">{bal > 0 ? "Collect the balance of " + money(bal) + " first." : left ? `${plural(left, "garment")} left to check.` : accPending.length ? "Tick every accessory of " + gOf(accPending[0].gid).name + "." : "All set. Verify, then confirm the pickup handover to deliver."}</AppText>
+						<Button label="Verify Garment" icon="check" block disabled={early || left > 0 || bal > 0 || accPending.length > 0} onPress={confirm} />
+						<AppText size="xs" color="muted" align="center">{early ? "The pickup date is " + dfmt(b.pickup) + ". Handing over before then needs the 'can override early delivery' permission." : bal > 0 ? "Collect the balance of " + money(bal) + " first." : left ? `${plural(left, "garment")} left to check.` : accPending.length ? "Tick every accessory of " + gOf(accPending[0].gid).name + "." : "All set. Verify, then confirm the pickup handover to deliver."}</AppText>
 					</>
 				} visible={visible} title={"Verify garments " + b.id} onClose={onClose}>
 				<Row>

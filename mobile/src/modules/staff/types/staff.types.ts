@@ -33,7 +33,7 @@ export interface Role {
 }
 
 /** The permissions beyond viewing and changing a module. */
-export const SPECIAL_KEYS = ["delete_invoice", "backdate_invoice", "skip_advance", "custom_invoice_number", "backdate_return", "approve_discount", "authorize_booking_removal"] as const;
+export const SPECIAL_KEYS = ["delete_invoice", "backdate_invoice", "skip_advance", "custom_invoice_number", "backdate_return", "approve_discount", "authorize_booking_removal", "approve_repair", "override_early_delivery"] as const;
 export type SpecialKey = (typeof SPECIAL_KEYS)[number];
 export type SpecialMap = Record<string, Record<SpecialKey, boolean>>;
 

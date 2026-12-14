@@ -6,9 +6,12 @@ export interface MenuItem {
 	href: Href;
 	icon: IconName;
 	label: string;
-	/** The permission module that must be viewable for this entry to be offered. */
-	module: string;
+	/** The permission module that must be viewable for this entry to be offered; with a list, any one of them is enough. */
+	module: string | string[];
 }
+
+/** True when the role may view the entry's module (or, for a list, any one of them). */
+export const menuItemAllowed = (item: MenuItem, can: (module: string) => boolean) => (Array.isArray(item.module) ? item.module : [item.module]).some((m) => can(m));
 
 export interface MenuGroup {
 	title: string;
@@ -30,6 +33,8 @@ export const MENU: MenuGroup[] = [
 		{ href: "/accounts", icon: "bank", label: "Accounts", module: "Account" }
 	] },
 	{ title: "Insights", items: [
+		{ href: "/rentals-staff", icon: "users", label: "Rentals and Staff", module: "Report" },
+		{ href: "/my-performance", icon: "chart", label: "My Performance", module: ["Sales", "Booking", "Invoice", "Discount"] },
 		{ href: "/reports", icon: "chart", label: "Reports", module: "Report" },
 		{ href: "/customer-locations", icon: "pin", label: "Customer Locations", module: "Customer Location" }
 	] },

@@ -2,6 +2,8 @@
 const d = new Date();
 const two = (n: number) => String(n).padStart(2, "0");
 export const TODAY = `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`;
+/** Today's date read now, for checks that must stay right when the app is left open past midnight (TODAY is fixed at start-up). */
+export const todayLocal = () => { const n = new Date(); return `${n.getFullYear()}-${two(n.getMonth() + 1)}-${two(n.getDate())}`; };
 
 export const PAY_MODES: [string, string][] = [
 	["cash", "Cash"],
