@@ -8,9 +8,9 @@ import { AlertList, BarList } from "@/common/components/ui/Feedback";
 import { Kv } from "@/common/components/ui/Kv";
 import { GradientFill } from "@/common/components/ui/Gradient";
 import { Icon } from "@/common/components/ui/Icon";
-import { DateField } from "@/common/components/ui/Fields";
+import { DateField, SelectField } from "@/common/components/ui/Fields";
 import { Funnel, Panel, SectionHead, StatTiles, TaskRow } from "@/common/components/ui/Pipeline";
-import { useBookings, useCan, useCustomers, useInScope, useScopedGarments } from "@/common/hooks/useLookups";
+import { useBookings, useCan, useCustomers, useInScope, useScope, useScopedGarments } from "@/common/hooks/useLookups";
 import { PAY_MODES, TODAY } from "@/common/config/appConfig";
 import { accountSummary } from "@/modules/accounts/utils/accounts";
 import { useAppDispatch, useAppSelector } from "@/store/hooks";
@@ -24,7 +24,7 @@ import { statusOf } from "@/common/utils/status";
 import type { ColorName } from "@/common/theme/tokens";
 import { isDueToday, isOverdue as transferOverdue } from "@/modules/transfers/utils/transferUi";
 import { useRentalQueues } from "@/modules/rentals/hooks/useRentalQueues";
-import { useDashboardStats } from "../hooks/useDashboardStats";
+import { useBranchDashboardStats, useDashboardStats, type DashboardStats } from "../hooks/useDashboardStats";
 import { billingTotals } from "../utils/billingTotals";
 import RoleDashboard from "../components/RoleDashboard";
 import MyPerformanceSection, { useShowsMyPerformance } from "../components/MyPerformanceSection";
@@ -55,21 +55,46 @@ function AdminDashboard() {
 		() => accountSummary(bookings.map((b) => ({ ...b, deposit: null })), sales.filter((x) => inBranch(x.branch)), [], { from, to, branch: "" }),
 		[bookings, sales, inBranch, from, to]
 	);
-	const byMode: Record<string, number> = {};
-	summary.byMode.forEach((m) => { byMode[m.mode] = m.net; });
 	// The website's own figures (same server call, date range and branch), so both apps always agree.
 	const server = useDashboardStats(from, to, bookings, sales, garments);
-	const payRows: [string, number][] = server ? server.payments.map(([m, a]) => [PAY_MODES.find(([key, l]) => key === m || l.toLowerCase() === m.toLowerCase())?.[1] ?? statusOf(m)[0], a]) : PAY_MODES.map(([key, label]) => [label, byMode[key] ?? 0]);
-	// The website's four top figures (Total sales, Total billing, Payment collected, Outstanding balance), straight from the server.
-	// Worked out on the phone with the website's rules only while the server's are not in.
-	const localBilling = useMemo(() => billingTotals(bookings, from, to), [bookings, from, to]);
-	const localSales = useMemo(() => sales.filter((x) => x.status === "completed" && inBranch(x.branch) && x.date >= from && x.date <= to).reduce((s, x) => s + (x.total ?? x.items.reduce((t, i) => t + i[1] * i[2], 0)), 0), [sales, inBranch, from, to]);
-	const totals = server?.totals ?? { totalSales: localSales, ...localBilling };
+
+	// Money in card's own Branch filter. Only offered when working across all branches; it narrows this card alone
+	// (the Collected tile, stock and product lists keep showing every branch in view). "" = all branches in view.
+	const scope = useScope();
+	const [moneyBranch, setMoneyBranch] = useState("");
+	const branchesInView = branchList.filter((b) => inBranch(b.id));
+	const cardBranch = scope.all && branchesInView.some((b) => b.id === moneyBranch) ? moneyBranch : "";
+	// The card's figures: that branch's own server figures when one is picked, else the page-wide ones.
+	const branchServer = useBranchDashboardStats(cardBranch, from, to, bookings, sales, garments);
+	const cardServer: DashboardStats | null = cardBranch ? branchServer : server;
+
+	// Fallback only, for when the server cannot be reached: the same figures worked out on the phone for the card's branch(es),
+	// with the website's rules. Security deposits are held money, not takings, so they are left out.
+	const inCard = (branch: string) => (cardBranch ? branch === cardBranch : inBranch(branch));
+	const cardBookings = useMemo(() => (cardBranch ? bookings.filter((b) => b.branch === cardBranch) : bookings), [cardBranch, bookings]);
+	const cardSummary = useMemo(
+		() => (cardBranch ? accountSummary(cardBookings.map((b) => ({ ...b, deposit: null })), sales.filter((x) => x.branch === cardBranch), [], { from, to, branch: cardBranch }) : summary),
+		[cardBranch, cardBookings, summary, sales, from, to]
+	);
+	const cardByMode: Record<string, number> = {};
+	cardSummary.byMode.forEach((m) => { cardByMode[m.mode] = m.net; });
+	const localBilling = useMemo(() => billingTotals(cardBookings, from, to), [cardBookings, from, to]);
+	const localSales = sales.filter((x) => x.status === "completed" && inCard(x.branch) && x.date >= from && x.date <= to).reduce((s, x) => s + (x.total ?? x.items.reduce((t, i) => t + i[1] * i[2], 0)), 0);
+
+	// Payment collection by mode, and the website's four top figures (Total sales, Total billing, Payment collected, Outstanding balance).
+	const modeRows = (stats: DashboardStats | null, fallback: Record<string, number>): [string, number][] =>
+		stats ? stats.payments.map(([m, a]) => [PAY_MODES.find(([key, l]) => key === m || l.toLowerCase() === m.toLowerCase())?.[1] ?? statusOf(m)[0], a]) : PAY_MODES.map(([key, label]) => [label, fallback[key] ?? 0]);
+	const payRows = modeRows(cardServer, cardByMode);
+	const totals = cardServer?.totals ?? { totalSales: localSales, ...localBilling };
 	// Money in is every rupee received in the range, rental payments and product sales alike: the total of "Payment collection by mode"
-	// just below, so the big figure always equals the sum of its bars. Billed is what was charged: rental invoices plus product sales.
+	// below it, so the big figure always equals the sum of its bars. Billed is what was charged: rental invoices plus product sales.
 	const collected = payRows.reduce((s, [, a]) => s + a, 0);
 	const billed = totals.totalBilling + totals.totalSales;
 	const pct = billed > 0 ? Math.max(0, Math.min(100, Math.round((collected / billed) * 100))) : 0;
+	// The Collected tile at the top always covers every branch in view, whatever the card's filter.
+	const pageByMode: Record<string, number> = {};
+	summary.byMode.forEach((m) => { pageByMode[m.mode] = m.net; });
+	const pageCollected = modeRows(server, pageByMode).reduce((s, [, a]) => s + a, 0);
 	const over = queues.overdue;
 	const out = queues.return;
 	// Everything out with customers, late ones included: the same count the Delivered tab shows.
@@ -150,7 +175,7 @@ function AdminDashboard() {
 			<View style={{ marginTop: 12 }}>
 				<StatTiles items={[
 					{ label: "Unpaid", value: unpaid.length, icon: "clock", color: "primary", onPress: () => openBookings("active", "pending") },
-					{ label: "Collected", value: lakh(collected), icon: "wallet", badge: "₹", color: "primary", onPress: can("Invoice") ? () => router.push("/invoices") : undefined }
+					{ label: "Collected", value: lakh(pageCollected), icon: "wallet", badge: "₹", color: "primary", onPress: can("Invoice") ? () => router.push("/invoices") : undefined }
 				]} />
 				<AppText size="xs" color="muted" style={{ marginTop: 8 }}>Unpaid is active bookings with no payment received yet. Collected is all money received {rangeLabel} (rentals and product sales), the total of Payment collection by mode.</AppText>
 			</View>
@@ -171,6 +196,11 @@ function AdminDashboard() {
 						<View style={{ flex: 1 }}><DateField req label="From Date" value={from} max={to} onChange={(v) => { setFrom(v); if (v > to) setTo(v); }} /></View>
 						<View style={{ flex: 1 }}><DateField req label="To Date" value={to} min={from} max={TODAY} onChange={(v) => { setTo(v); if (v < from) setFrom(v); }} /></View>
 					</View>
+					{scope.all && branchesInView.length ? (
+						<View style={{ marginTop: 12 }}>
+							<SelectField label="Branch" value={cardBranch} onChange={setMoneyBranch} placeholder="All branches" options={[["", "All branches"], ...branchesInView.map((b) => [b.id, b.name] as [string, string])]} />
+						</View>
+					) : null}
 				<View style={{ flexDirection: "row", alignItems: "baseline", flexWrap: "wrap", columnGap: 10, marginTop: 12 }}>
 					<AppText size="hero" weight="heavy">{lakh(collected)}</AppText>
 					<AppText size="md" weight="semibold" color="muted">↑ {pct}% collected</AppText>
