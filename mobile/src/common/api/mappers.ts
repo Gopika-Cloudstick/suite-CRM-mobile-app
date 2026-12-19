@@ -122,7 +122,7 @@ export const mapEnquiry = (e: any, detail?: any): Enquiry => {
 		booking: e.booking_number ?? undefined
 	};
 };
-export const mapAccessory = (a: any): AccessoryItem => ({ id: String(a.id), name: a.name, price: Number(a.rental_price) || 0, quantity: Number(a.quantity ?? a.total_quantity) || 0, available: a.available != null ? Number(a.available) : a.quantity != null ? Number(a.quantity) : undefined, active: a.is_active !== false, image: file(a.image_url) });
+export const mapAccessory = (a: any): AccessoryItem => ({ id: String(a.id), name: a.name, price: Number(a.rental_price) || 0, quantity: Number(a.quantity ?? a.total_quantity) || 0, available: a.available != null ? Number(a.available) : a.quantity != null ? Number(a.quantity) : undefined, active: a.is_active !== false, image: file(a.image_url), branch: a.branch_id != null ? String(a.branch_id) : undefined });
 
 const MOVE_TYPES: MovementType[] = ["stock_in", "stock_out", "retired", "transfer_out", "transfer_in", "inspection_result", "status_change", "damaged", "repair_started", "repaired", "written_off"];
 // One row of the server stock-movement history (what the website shows under Inventory > Movements).

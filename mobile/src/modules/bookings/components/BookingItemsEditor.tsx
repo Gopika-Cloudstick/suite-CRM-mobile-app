@@ -10,13 +10,14 @@ import { PickRow, Row } from "@/common/components/ui/Rows";
 import { GarmentThumb } from "@/modules/inventory/components/GarmentVisuals";
 import { Sheet } from "@/common/components/ui/Sheet";
 import { garmentAccessoriesOnServer } from "@/common/api/writes";
-import { useAccessoryStock, useCan, useGarments } from "@/common/hooks/useLookups";
+import { useAccessoryStock, useCan, useGarments, useScope } from "@/common/hooks/useLookups";
 import { useOnOpen } from "@/common/hooks/useOnOpen";
 import { money } from "@/common/utils/format";
 import { toast } from "@/common/utils/toast";
 import { useTheme } from "@/common/theme/ThemeProvider";
 import { AccessorySheet } from "@/modules/inventory/components/InventorySheets";
 import type { AccessoryItem } from "@/modules/inventory/types/inventory.types";
+import { accessoriesOfBranch, canChangeGarmentAccessories, homeBranchOf } from "@/modules/inventory/utils/accessories";
 import { useAppDispatch, useAppSelector } from "@/store/hooks";
 import { addBookingItems, exchangeItem, removeBookingItem, setItemAccessories, setItemPrice } from "../store/bookingThunks";
 import type { Booking } from "../types/booking.types";
@@ -56,13 +57,16 @@ export function ItemOpSheets({ booking: b, op, onClose: close, onChanged }: Shee
 	const [editAcc, setEditAcc] = useState<AccessoryItem | null>(null);
 	const { colors } = useTheme();
 	const mayChange = useCan()("Inventory", "change");
+	const scope = useScope();
 	const catalogue = useAppSelector((x) => x.inventory.accessories);
 	const gOf = (gid: string) => garments.find((g) => g.id === gid)!;
 	const active = b.items.filter((i) => i.status !== "removed");
 	const item = op && op.gid ? active.find((i) => i.gid === op.gid) : undefined;
 	const g = item ? gOf(item.gid) : undefined;
 	// Accessories that exist but are not on this garment yet: they can be added to it, as on the website.
-	const unlinked = g ? catalogue.filter((a) => a.active && !g.acc.some((x) => x.id === a.id)) : [];
+	// Every branch keeps its own accessories: only the garment's own branch's can be added, and a branch user cannot add to a garment on loan.
+	const mayChangeAcc = mayChange && (!g || canChangeGarmentAccessories(scope, g));
+	const unlinked = g ? accessoriesOfBranch(catalogue, homeBranchOf(g)).filter((a) => a.active && !g.acc.some((x) => x.id === a.id)) : [];
 	// What an exchange bills: the higher of the two rents, plus the new garment's accessories, against what was billed for the old one.
 	const newG = pick[0] ? garments.find((x) => x.id === pick[0]) : undefined;
 	const billed = newG && item && g ? Math.max(baseRent(item, g), newG.rent) : 0;
@@ -100,8 +104,8 @@ export function ItemOpSheets({ booking: b, op, onClose: close, onChanged }: Shee
 					<>
 						<Row>
 							<AppText weight="bold" style={{ flex: 1 }}>Accessories</AppText>
-							{mayChange && unlinked.length ? <Button label="Add existing" icon="plus" variant="ghost" size="sm" onPress={() => { setChosen([]); setPickAcc(true); }} /> : null}
-							{mayChange ? <Button label="Add new" icon="plus" variant="ghost" size="sm" onPress={() => setNewAcc(true)} /> : null}
+							{mayChangeAcc && unlinked.length ? <Button label="Add existing" icon="plus" variant="ghost" size="sm" onPress={() => { setChosen([]); setPickAcc(true); }} /> : null}
+							{mayChangeAcc ? <Button label="Add new" icon="plus" variant="ghost" size="sm" onPress={() => setNewAcc(true)} /> : null}
 						</Row>
 						{g.acc.length === 0 ? <AppText color="muted">No accessories for this garment yet</AppText> : g.acc.map((a) => {
 							const n = acc.filter((x) => x === a.id).length;
@@ -154,7 +158,7 @@ export function ItemOpSheets({ booking: b, op, onClose: close, onChanged }: Shee
 					<PickRow key={a.id} title={a.name} subtitle={a.available != null ? a.available + " in stock" : undefined} right={<AppText weight="bold">{money(a.price)}</AppText>} on={chosen.includes(a.id)} onPress={() => setChosen((cur) => (cur.includes(a.id) ? cur.filter((y) => y !== a.id) : [...cur, a.id]))} />
 				))}
 			</Sheet>
-			<AccessorySheet visible={newAcc} accessory={null} onClose={() => setNewAcc(false)} onSaved={(a) => { if (g) { garmentAccessoriesOnServer(g.id, [...g.acc.map((x) => x.id), a.id], "Accessory " + a.name + " added to this garment"); setAcc((cur) => [...cur, a.id]); } }} />
+			<AccessorySheet visible={newAcc} accessory={null} branch={g ? homeBranchOf(g) : undefined} onClose={() => setNewAcc(false)} onSaved={(a) => { if (g) { garmentAccessoriesOnServer(g.id, [...g.acc.map((x) => x.id), a.id], "Accessory " + a.name + " added to this garment"); setAcc((cur) => [...cur, a.id]); } }} />
 			<AccessorySheet visible={editAcc !== null} accessory={editAcc} onClose={() => setEditAcc(null)} />
 
 			<Sheet

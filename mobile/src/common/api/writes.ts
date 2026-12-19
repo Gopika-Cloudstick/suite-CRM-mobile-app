@@ -361,8 +361,9 @@ export async function accessorySaveOnServer(name: string, price: number, quantit
 let tempSeq = 0;
 // Adds an accessory. It is on screen (and returned) in the same moment as the touch under a temporary id; the server is told
 // afterwards. `onResolved` hears the real item when the server accepts it, or nothing when it refuses (the row is then taken off).
-export function accessoryAddOnServer(name: string, price: number, quantity: number, onResolved?: (tempId: string, real?: AccessoryItem) => void, image?: string): AccessoryItem {
-	const item: AccessoryItem = { id: "tmp-" + ++tempSeq, name, price, quantity, available: quantity, active: true, image };
+// `branch` is the branch the accessory belongs to (a branch user's own is used by the server whatever is sent; a super admin must name one).
+export function accessoryAddOnServer(name: string, price: number, quantity: number, onResolved?: (tempId: string, real?: AccessoryItem) => void, image?: string, branch?: string): AccessoryItem {
+	const item: AccessoryItem = { id: "tmp-" + ++tempSeq, name, price, quantity, available: quantity, active: true, image, branch: branch || undefined };
 	store.dispatch(addAccessory(item));
 	beginWrite(); // from now on a refresh cannot overwrite the screen with the server's older list
 	toast("Accessory added"); // the row is already on screen; a refusal (below) reports itself and takes the row off
@@ -371,7 +372,7 @@ export function accessoryAddOnServer(name: string, price: number, quantity: numb
 	const job = (async () => {
 		let made: any;
 		try {
-			made = (await api.post("/accessory", { name, rental_price: price, quantity })).data;
+			made = (await api.post("/accessory", { name, rental_price: price, quantity, ...(branch ? { branch_id: numId(branch) } : {}) })).data;
 		} catch (e) {
 			store.dispatch(accessoryReplaced({ tempId: item.id }));
 			tell();

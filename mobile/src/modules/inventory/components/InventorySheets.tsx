@@ -115,19 +115,30 @@ export function CategorySheet({ visible, onClose, onAdded, category }: SheetProp
 	);
 }
 
-/** Adds an accessory to the shop's catalogue, or (with `accessory`) changes one: its name, rental price and total quantity. */
-export function AccessorySheet({ visible, onClose, accessory, onSaved, onResolved }: SheetProps & { accessory: AccessoryItem | null; onSaved?: (a: AccessoryItem) => void; onResolved?: (tempId: string, real?: AccessoryItem) => void }) {
+/**
+ * Adds an accessory to a branch's list, or (with `accessory`) changes one: its name, rental price and total quantity.
+ * Every branch keeps its own accessories. A new one goes to `branch` when the screen knows it (a garment's branch), else to the branch being
+ * worked in; a super admin working across all branches is asked which branch.
+ */
+export function AccessorySheet({ visible, onClose, accessory, branch, onSaved, onResolved }: SheetProps & { accessory: AccessoryItem | null; branch?: string; onSaved?: (a: AccessoryItem) => void; onResolved?: (tempId: string, real?: AccessoryItem) => void }) {
 	const list = useAppSelector((s) => s.inventory.accessories);
+	const scope = useScope();
+	const branches = useAppSelector((s) => s.branches.branches);
 	const [name, setName] = useState("");
 	const [price, setPrice] = useState("");
 	const [qty, setQty] = useState("");
 	const [image, setImage] = useState<string | undefined>();
-	useOnOpen(visible, () => { setName(accessory?.name ?? ""); setPrice(accessory ? String(accessory.price) : ""); setQty(accessory?.quantity ? String(accessory.quantity) : ""); setImage(accessory?.image); });
+	const [chosenBranch, setChosenBranch] = useState("");
+	const fixedBranch = branch || scope.branchId; // "" when a super admin works across all branches
+	const target = accessory ? accessory.branch ?? "" : fixedBranch || chosenBranch;
+	useOnOpen(visible, () => { setName(accessory?.name ?? ""); setPrice(accessory ? String(accessory.price) : ""); setQty(accessory?.quantity ? String(accessory.quantity) : ""); setImage(accessory?.image); setChosenBranch(""); });
 	const { errors, check } = useFormErrors(() => {
 		const n = toTitleCase(name.trim());
 		const e: Record<string, string> = {};
+		if (!accessory && !target) e.branch = "Choose the branch";
 		if (!n) e.name = "Enter a name";
-		else if (list.some((a) => a.name.toLowerCase() === n.toLowerCase() && a.id !== accessory?.id)) e.name = "This accessory already exists";
+		// A name only has to be unique inside a branch.
+		else if (list.some((a) => a.name.toLowerCase() === n.toLowerCase() && a.id !== accessory?.id && (a.branch ?? "") === target)) e.name = "This accessory already exists in this branch";
 		if (price.trim() === "" || !(Number(price) >= 0)) e.price = "Enter the rental price";
 		if (!/^\d+$/.test(qty.trim()) || Number(qty) < 1) e.qty = "Enter the total quantity (a whole number, at least 1)";
 		return e;
@@ -137,12 +148,13 @@ export function AccessorySheet({ visible, onClose, accessory, onSaved, onResolve
 		if (!check()) return;
 		if (accessory) void accessorySaveOnServer(n, Number(price), Number(qty), accessory.id, image).then((a) => { if (a) onSaved?.(a); });
 		// A new accessory is on screen at once (the server is told afterwards), so `onSaved` gets it straight away.
-		else onSaved?.(accessoryAddOnServer(n, Number(price), Number(qty), onResolved, image));
+		else onSaved?.(accessoryAddOnServer(n, Number(price), Number(qty), onResolved, image, target));
 		onClose();
 	};
 	return (
 		<Sheet footer={<Button label="Save" block onPress={save} />} visible={visible} title={accessory ? "Edit accessory" : "Add accessory"} onClose={onClose}>
 			<PhotoField label="Accessory photo" value={image} onChange={setImage} />
+			{!accessory && !fixedBranch ? <SelectField label="Branch" req value={chosenBranch} onChange={setChosenBranch} options={branches.map((b) => [b.id, b.name])} placeholder="Choose branch" error={errors.branch} /> : null}
 			<TextField label="Name" req error={errors.name} autoCapitalize="words" value={name} onChange={setName} />
 			<TextField label="Rental price" req error={errors.price} keyboard="decimal-pad" value={price} onChange={setPrice} />
 			<TextField label="Quantity" req error={errors.qty} keyboard="number-pad" value={qty} onChange={setQty} onSubmit={save} />

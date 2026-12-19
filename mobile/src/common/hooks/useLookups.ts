@@ -91,6 +91,13 @@ export function useAccessoryStock() {
 	return useMemo(() => Object.fromEntries(list.filter((a) => a.available != null).map((a) => [a.id, a.available as number])) as Record<string, number>, [list]);
 }
 
+/** The accessories of the branch(es) being worked in: every branch keeps its own, so a branch user sees only theirs. */
+export function useScopedAccessories() {
+	const all = useAppSelector((s) => s.inventory.accessories);
+	const inBranch = useInScope();
+	return useMemo(() => all.filter((a) => !a.branch || inBranch(a.branch)), [all, inBranch]);
+}
+
 // The records of the branch(es) being worked in. Use these for lists and totals; use the plain hooks above to look a
 // record up by its id.
 export function useScopedGarments() {

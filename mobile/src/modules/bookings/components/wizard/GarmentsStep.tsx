@@ -22,6 +22,8 @@ import { canBook, rentable } from "../../utils/bookingMath";
 import { AccessoryStepper } from "../AccessoryStepper";
 import { garmentAccessoriesOnServer } from "@/common/api/writes";
 import { AccessorySheet } from "@/modules/inventory/components/InventorySheets";
+import { accessoriesOfBranch, canChangeGarmentAccessories, homeBranchOf } from "@/modules/inventory/utils/accessories";
+import type { Garment } from "@/modules/inventory/types/inventory.types";
 import { Sheet } from "@/common/components/ui/Sheet";
 import { ConfirmSheet } from "@/common/components/ui/ReasonSheet";
 import { CameraScanner } from "./CameraScanner";
@@ -47,6 +49,9 @@ export function GarmentsStep({ draft, set, errors = {} }: Props) {
 	const [newFor, setNewFor] = useState<number | null>(null); // item the "Add new accessory" form is for
 	const [chosen, setChosen] = useState<string[]>([]);
 	const [confirming, setConfirming] = useState(false); // the picked accessories wait here for an explicit confirmation
+	// A garment takes its accessories from the branch it belongs to; the ones it does not have yet are what can be added.
+	const optionsFor = (gm: Garment) => accessoriesOfBranch(catalogue, homeBranchOf(gm)).filter((a) => a.active && !gm.acc.some((x) => x.id === a.id));
+	const garmentOfItem = (i: number) => garments.find((x) => x.id === draft.items[i]?.gid);
 	// Links accessories to the garment itself (saved on the server, like the website's "Add accessory" on a garment), so they
 	// price, invoice and return like the garment's other accessories.
 	const addExtra = (i: number, list: { id: string; name: string }[]) => {
@@ -133,8 +138,8 @@ export function GarmentsStep({ draft, set, errors = {} }: Props) {
 							</Row>
 							{gm.acc.length ? <AccessoryStepper garment={gm} value={it.acc} max={(id) => (stock[id] == null ? Infinity : Math.max(0, stock[id] - draft.items.reduce((n, x, k) => n + (k === i ? 0 : x.acc.filter((y) => y === id).length), 0)))} onChange={(acc) => set("items", draft.items.map((x, k) => (k === i ? { ...x, acc, accAlt: Object.fromEntries(Object.entries(x.accAlt ?? {}).filter(([id]) => acc.includes(id))) } : x)))} /> : null}
 							<View style={{ marginTop: spacing.s3 }}><Row wrap gap={spacing.s2}>
-								{catalogue.some((a) => a.active && !gm.acc.some((x) => x.id === a.id)) ? <Button label="Add existing accessory" icon="plus" variant="ghost" size="sm" onPress={() => { setChosen([]); setPickFor(i); }} /> : null}
-								<Button label="Add new accessory" icon="plus" variant="ghost" size="sm" onPress={() => setNewFor(i)} />
+								{canChangeGarmentAccessories(scope, gm) && optionsFor(gm).length > 0 ? <Button label="Add existing accessory" icon="plus" variant="ghost" size="sm" onPress={() => { setChosen([]); setPickFor(i); }} /> : null}
+								{canChangeGarmentAccessories(scope, gm) ? <Button label="Add new accessory" icon="plus" variant="ghost" size="sm" onPress={() => setNewFor(i)} /> : null}
 							</Row></View>
 						</View>
 					);
@@ -147,7 +152,7 @@ export function GarmentsStep({ draft, set, errors = {} }: Props) {
 					onClose={() => setPickFor(null)}
 					footer={<Button label={chosen.length ? "Add " + chosen.length + " selected" : "Add selected"} block disabled={chosen.length === 0} onPress={() => setConfirming(true)} />}
 				>
-					{pickFor !== null && draft.items[pickFor] ? catalogue.filter((a) => a.active && !(garments.find((x) => x.id === draft.items[pickFor].gid)?.acc ?? []).some((x) => x.id === a.id)).map((a) => (
+					{pickFor !== null && draft.items[pickFor] ? (garmentOfItem(pickFor) ? optionsFor(garmentOfItem(pickFor)!) : []).map((a) => (
 						<PickRow key={a.id} title={a.name} subtitle={a.available != null ? a.available + " in stock" : undefined} right={<AppText size="sm" weight="bold">{money(a.price)}</AppText>} on={chosen.includes(a.id)} onPress={() => setChosen((x) => (x.includes(a.id) ? x.filter((y) => y !== a.id) : [...x, a.id]))} />
 					)) : null}
 				</Sheet>
@@ -160,7 +165,7 @@ export function GarmentsStep({ draft, set, errors = {} }: Props) {
 					onClose={() => setConfirming(false)}
 					onConfirm={() => { if (pickFor !== null) addExtra(pickFor, catalogue.filter((a) => chosen.includes(a.id))); setConfirming(false); setPickFor(null); setChosen([]); }}
 				/>
-				<AccessorySheet visible={newFor !== null} accessory={null} onClose={() => setNewFor(null)} onSaved={(a) => { if (newFor !== null) addExtra(newFor, [a]); }} />
+				<AccessorySheet visible={newFor !== null} accessory={null} branch={newFor !== null && garmentOfItem(newFor) ? homeBranchOf(garmentOfItem(newFor)!) : undefined} onClose={() => setNewFor(null)} onSaved={(a) => { if (newFor !== null) addExtra(newFor, [a]); }} />
 				<CameraScanner visible={scan} onClose={() => setScan(false)} onScanned={onScanned} />
 		</>
 	);
