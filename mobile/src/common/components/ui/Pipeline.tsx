@@ -108,6 +108,8 @@ interface Tile {
 	onPress?: () => void;
 	/** The tile is the one currently applied as a filter: it gets a tinted background and border. */
 	active?: boolean;
+	/** A small line under the label, such as a count ("2 invoices"). */
+	hint?: string;
 }
 
 // Stat tiles with a solid icon square, one big number and a label. Two tiles sit sideways (icon, text, arrow) so they stay slim;
@@ -129,10 +131,11 @@ export function StatTiles({ items }: { items: Tile[] }) {
 					<View style={{ flex: wide ? 1 : undefined, minWidth: 0 }}>
 						<AppText size="xl" weight="heavy" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>{it.value}</AppText>
 						<AppText size="sm" color="muted" numberOfLines={2}>{it.label}</AppText>
+						{it.hint ? <AppText size="xs" color="muted" numberOfLines={1} style={{ marginTop: 2 }}>{it.hint}</AppText> : null}
 					</View>
 				);
 				return (
-					<Pressable key={it.label} disabled={!it.onPress} onPress={it.onPress} accessibilityRole="button" accessibilityLabel={`${it.label}, ${it.value}`} style={({ pressed }) => [{ flex: 1, minWidth: 0, borderRadius: radius.lg, paddingVertical: 12, paddingHorizontal: 12, backgroundColor: it.active ? colors.accentSoft : colors.surface, borderWidth: it.active ? 2 : 1, borderColor: it.active ? colors.primary : colors.border, opacity: pressed ? 0.75 : 1 }, shadow("sm")]} accessibilityState={{ selected: !!it.active }}>
+					<Pressable key={it.label} disabled={!it.onPress} onPress={it.onPress} accessibilityRole="button" accessibilityLabel={`${it.label}, ${it.value}${it.hint ? ", " + it.hint : ""}`} style={({ pressed }) => [{ flex: 1, minWidth: 0, borderRadius: radius.lg, paddingVertical: 12, paddingHorizontal: 12, backgroundColor: it.active ? colors.accentSoft : colors.surface, borderWidth: it.active ? 2 : 1, borderColor: it.active ? colors.primary : colors.border, opacity: pressed ? 0.75 : 1 }, shadow("sm")]} accessibilityState={{ selected: !!it.active }}>
 						{wide ? (
 							<View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
 								{icon}

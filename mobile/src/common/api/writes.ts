@@ -4,14 +4,14 @@
 import type { SpecialKey } from "@/modules/staff/types/staff.types";
 import type { AppSettings } from "@/modules/settings/types/settings.types";
 import { api, ApiError, isLocalFile, snapshotFile, uploadFile } from "./client";
-import { accessoryAlias, mapYear, alterationIds, getRawSettings, mapRolePermissions, findModulePermissionIds, findSpecialPermissionIds, apiBookingId, categoryIds, expenseCatIds, invoiceIds, itemIds, numId, reminderLinks, saleCatIds, voucherIds } from "./mappers";
+import { accessoryAlias, mapYear, alterationIds, getRawSettings, mapRolePermissions, findModulePermissionIds, findSpecialPermissionIds, extraPermissionId, apiBookingId, categoryIds, expenseCatIds, invoiceIds, itemIds, numId, reminderLinks, saleCatIds, voucherIds } from "./mappers";
 import { beginWrite, endWrite, refreshLists, syncAll, type ListKey } from "./sync";
 import { toast } from "@/common/utils/toast";
 import { productHistoryLoaded, setProductActive, setSaleCategoryActive } from "@/modules/sales/store/saleSlice";
 import { setCategoryActive, setAccessoryActive, addAccessory, accessoryReplaced, setGarmentAccessories, updateGarment, markDamaged, startRepair, finishRepair, writeOff } from "@/modules/inventory/store/inventorySlice";
 import type { AccessoryItem } from "@/modules/inventory/types/inventory.types";
 import { categoryActiveSet } from "@/modules/expenses/store/expenseSlice";
-import { setStaffActive, setRoleActive, setPerm, setSpecial, setAllPerms, rolePermsRestored, addRole, updateRole, deleteRole } from "@/modules/staff/store/staffSlice";
+import { setStaffActive, setRoleActive, setPerm, setSpecial, setAllPerms, rolePermsRestored, setExtra, extraPermissionsSeen, addRole, updateRole, deleteRole } from "@/modules/staff/store/staffSlice";
 import type { ProductEvent } from "@/modules/sales/types/sale.types";
 import { addNote, customerNotesLoaded } from "@/modules/customers/store/customerSlice";
 import { store } from "@/store";
@@ -848,8 +848,9 @@ async function withRetry<T>(task: () => Promise<T>): Promise<T> {
 const readRole = async (roleId: string): Promise<Record<string, any[]>> => ((await withRetry(() => api.get<any>("/permissions", { role_id: roleId }))) as any)?.data ?? {};
 // Learns the server ids from a read and, when nothing newer is queued, puts the server's switches on screen.
 const absorb = (roleId: string, data: Record<string, any[]>) => {
-	const { perms, special } = mapRolePermissions(roleId, data);
-	if (permIdle(roleId)) store.dispatch(rolePermsRestored({ role: roleId, perms: perms[roleId], special: special[roleId] }));
+	const { perms, special, extra, catalog } = mapRolePermissions(roleId, data);
+	store.dispatch(extraPermissionsSeen(catalog));
+	if (permIdle(roleId)) store.dispatch(rolePermsRestored({ role: roleId, perms: perms[roleId], special: special[roleId], extra }));
 };
 
 // A role's switches are read when it is opened (the sign-in only brings the signed-in person's own).
@@ -893,7 +894,7 @@ const permissionIdsFor = async (roleId: string, find: () => number[]): Promise<n
 // A role's switches as they are now, so a refused change can put them back exactly if the server cannot be read.
 const snapshotPerms = (roleId: string) => {
 	const s = store.getState().staff;
-	return { role: roleId, perms: JSON.parse(JSON.stringify(s.perms[roleId] ?? {})), special: JSON.parse(JSON.stringify(s.special[roleId] ?? {})) };
+	return { role: roleId, perms: JSON.parse(JSON.stringify(s.perms[roleId] ?? {})), special: JSON.parse(JSON.stringify(s.special[roleId] ?? {})), extra: { ...(s.extra[roleId] ?? {}) } };
 };
 // A refused change: the server's own state is the truth, so the role is read again (queued behind any later switch).
 const revertPerms = (snap: ReturnType<typeof snapshotPerms>) => {
@@ -911,6 +912,9 @@ export const permissionSetOnServer = (roleId: string, module: string, kind: "vie
 	permWrite(roleId, () => { store.dispatch(setPerm({ role: roleId, module, key: kind, value })); }, () => findModulePermissionIds(roleId, module, kind), value);
 export const specialSetOnServer = (roleId: string, key: SpecialKey, value: boolean) =>
 	permWrite(roleId, () => { store.dispatch(setSpecial({ role: roleId, key, value })); }, () => findSpecialPermissionIds(roleId, key), value);
+// A server permission that has no fixed switch in the app, switched by its server name.
+export const extraSetOnServer = (roleId: string, name: string, value: boolean) =>
+	permWrite(roleId, () => { store.dispatch(setExtra({ role: roleId, name, value })); }, () => extraPermissionId(roleId, name), value);
 // Grant all / Revoke all covers every permission of the role, sensitive or not. The server's set-all is sent first; then the role is read
 // back and any permission it left in the other state (the sensitive ones, or any it does not know by name) is set explicitly by id.
 export const permissionsAllOnServer = (roleId: string, value: boolean) => {

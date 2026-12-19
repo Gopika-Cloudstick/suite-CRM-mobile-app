@@ -29,6 +29,8 @@ export const accessoryAlias = new Map<string, string>();
 export const numId = (id: string) => Number(accessoryAlias.get(id) ?? id);
 
 const day = (s?: string | null) => (s ? String(s).slice(0, 10) : "");
+// A staff id the server gave, or undefined when there is none (null, empty or 0 all mean "no one").
+const personId = (v: unknown) => (Number(v) > 0 ? String(Number(v)) : undefined);
 const stamp = (s?: string | null) => (s ? String(s).slice(0, 16).replace("T", " ") : "");
 const file = (u?: string | null) => (u ? (/^(https?:|file:|data:)/.test(u) ? u : FILES_URL + (u.startsWith("/") ? "" : "/") + u) : undefined);
 // The website shows a category picture for a garment with no photo of its own; the same files, so the app matches it.
@@ -179,7 +181,7 @@ export const mapStaff = (s: any): Staff => ({
 
 // "Booking_Management": { can_view_booking, can_change_booking } -> module "Booking": { view, change }
 export const MODULE_NAMES: Record<string, string> = { Sale: "Sales", "Stock Transfer": "Stock transfer", "Financial Year": "Financial year", "Role And Permission": "Role", "Customer Locations": "Customer Location" };
-export const SPECIALS: Record<string, SpecialKey> = { can_delete_invoice: "delete_invoice", can_backdate_invoice: "backdate_invoice", can_skip_advance: "skip_advance", can_custom_invoice_number: "custom_invoice_number", can_backdate_return: "backdate_return", can_approve_discount: "approve_discount", can_authorize_booking_removal: "authorize_booking_removal" };
+export const SPECIALS: Record<string, SpecialKey> = { can_delete_invoice: "delete_invoice", can_backdate_invoice: "backdate_invoice", can_skip_advance: "skip_advance", can_custom_invoice_number: "custom_invoice_number", can_backdate_return: "backdate_return", can_approve_discount: "approve_discount", can_authorize_booking_removal: "authorize_booking_removal", can_approve_repair: "approve_repair", can_override_early_delivery: "override_early_delivery" };
 
 export function mapPermissions(roleId: string, byModule: Record<string, Record<string, boolean>>) {
 	const perms: PermissionMap = { [roleId]: {} };
@@ -259,6 +261,10 @@ export function mapInvoice(inv: any, detail?: any): Invoice | null {
 	const payments: Payment[] = (detail?.payments ?? [])
 		.filter((p: any) => p.direction !== "out" && !["deposit", "deposit_refund", "sale"].includes(p.payment_type))
 		.map((p: any) => ({ amt: Number(p.amount), mode: p.mode, date: day(p.paid_at), ref: p.reference ?? "", type: p.payment_type === "advance" ? "advance" : "payment", by: p.staff_name, at: stamp(p.paid_at) }));
+	// Money paid back on the invoice itself (never the security deposit), kept apart so "paid" above stays as it was.
+	const refunds: Payment[] = (detail?.payments ?? [])
+		.filter((p: any) => p.direction === "out" && !["deposit", "deposit_refund", "sale"].includes(p.payment_type))
+		.map((p: any) => ({ amt: Number(p.amount) || 0, mode: p.mode, date: day(p.paid_at), ref: p.reference ?? "", by: p.staff_name, at: stamp(p.paid_at) }));
 	return {
 		no: inv.invoice_number,
 		status: inv.status,
@@ -267,8 +273,10 @@ export function mapInvoice(inv: any, detail?: any): Invoice | null {
 		tax: Number(inv.tax_amount ?? 0),
 		total: Math.max(0, Number(inv.total_amount ?? 0) - late - dmg),
 		advance: Number(inv.advance_required ?? inv.advance_amount ?? 0),
-		date: day(inv.billing_date),
+		// The booking's own invoice summary can leave the billing date out; the invoice record has it.
+		date: day(inv.billing_date || detail?.billing_date || inv.created_at || detail?.created_at),
 		payments,
+		refunds: refunds.length ? refunds : undefined,
 		lateFee: late || undefined,
 		damage: dmg || undefined,
 		notes: detail?.notes ?? undefined
@@ -364,6 +372,7 @@ export function mapBooking(b: any, invoiceDetail?: any): Booking {
 		status: b.status,
 		bulk: !!b.is_bulk,
 		staff: b.assigned_staff_name ?? "",
+		staffId: personId(b.assigned_staff_id),
 		handledBy: b.handled_by_name ?? "",
 		notes: b.notes ?? "",
 		handovers,
@@ -465,6 +474,7 @@ export const mapSale = (s: any, d?: any): Sale => {
 		cust: x.customer_name || "Walk-in",
 		phone: x.customer_phone || undefined,
 		staff: x.staff_name ?? x.created_by_name ?? "",
+		staffId: personId(x.staff_id ?? s.staff_id),
 		items: (x.items ?? []).map((i: any) => [i.name ?? i.product_name ?? "", Number(i.quantity) || 0, Number(i.unit_price) || 0, i.sale_product_id != null ? String(i.sale_product_id) : undefined, file(i.image_url)] as [string, number, number, string?, string?]),
 		mode: pays.filter((p) => p.direction !== "out").length > 1 ? "Split" : modeName(x.payment_mode),
 		status: x.status === "cancelled" ? "cancelled" : "completed",
@@ -586,27 +596,48 @@ export const findSpecialPermissionIds = (roleId: string, key: SpecialKey): numbe
 const rolesRead = new Set<string>();
 export const roleWasRead = (roleId: string) => rolesRead.has(roleId);
 
+/** A server permission that is none of the app's module switches or extra permissions: it gets a switch of its own. */
+export interface ExtraPermission { name: string; module: string }
+const groupModule = (group: string) => { const n = group.replace(/_Management$/, "").replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase()); return MODULE_NAMES[n] ?? n; };
+const namedSwitch = (key: string) => PERMISSION_MODULES.some((m) => nameIsSwitch(m, "view", key) || nameIsSwitch(m, "change", key));
+export const extraPermissionId = (roleId: string, name: string): number[] => {
+	const id = permissionNameIds.get(`${roleId}|${name}`) ?? permissionCatalog.get(name);
+	return id != null ? [id] : [];
+};
+
 export function mapRolePermissions(roleId: string, data: Record<string, any[]>) {
 	rolesRead.add(roleId);
+	// A module switch whose permission the server names in a known way is that permission alone. Only a module the server names in
+	// no known way falls back to every view/change permission of its group, as before.
+	const allKeys = Object.values(data ?? {}).flatMap((list: any) => (list ?? []).map((p: any) => normName(String(p.permissions?.name ?? p.name ?? ""))));
+	const hasNamed = (m: string, kind: "view" | "change") => allKeys.some((k) => nameIsSwitch(m, kind, k));
 	const byModule: Record<string, Record<string, boolean>> = {};
+	const extra: Record<string, boolean> = {};
+	const catalog: ExtraPermission[] = [];
 	Object.entries(data ?? {}).forEach(([group, list]) => {
 		byModule[group] = {};
-		let name = group.replace(/_Management$/, "").replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
-		name = MODULE_NAMES[name] ?? name;
+		const name = groupModule(group);
 		(list ?? []).forEach((p: any) => {
 			const key = normName(String(p.permissions?.name ?? p.name ?? ""));
 			const pid = Number(p.permission_id ?? p.permissions?.id ?? p.id);
-			byModule[group][key] = !!p.permission;
-			if (!key || !Number.isFinite(pid)) return;
+			if (!key) return;
+			const kind = key.startsWith("can_view_") ? "view" : key.startsWith("can_change_") ? "change" : SPECIALS[key] ? "special|" + SPECIALS[key] : "";
+			const claimed = !!SPECIALS[key] || namedSwitch(key) || ((kind === "view" || kind === "change") && PERMISSION_MODULES.includes(name) && !hasNamed(name, kind));
+			if (!claimed) {
+				extra[key] = !!p.permission;
+				catalog.push({ name: key, module: name });
+			} else byModule[group][key] = !!p.permission;
+			if (!Number.isFinite(pid)) return;
 			permissionNameIds.set(`${roleId}|${key}`, pid);
 			permissionCatalog.set(key, pid);
-			const kind = key.startsWith("can_view_") ? "view" : key.startsWith("can_change_") ? "change" : SPECIALS[key] ? "special|" + SPECIALS[key] : "";
-			if (!kind) return;
-			const k = kind.startsWith("special") ? `${roleId}|${kind}` : `${roleId}|${name}|${kind}`;
+			if (!kind || !claimed) return;
+			// A permission known by name belongs to the module its name says, even when the server files it under another group.
+			const owner = kind === "view" || kind === "change" ? PERMISSION_MODULES.find((m) => nameIsSwitch(m, kind, key)) ?? name : name;
+			const k = kind.startsWith("special") ? `${roleId}|${kind}` : `${roleId}|${owner}|${kind}`;
 			permissionIds.set(k, [...(permissionIds.get(k) ?? []).filter((i) => i !== pid), pid]);
 		});
 	});
-	const mapped = mapPermissions(roleId, byModule);
+	const mapped = { ...mapPermissions(roleId, byModule), extra, catalog };
 	// The switch a person sees must follow the permission's own name, not how the server groups it: a module whose server group is
 	// spelled differently would otherwise read back as off even though the server saved it.
 	const flat: [string, boolean][] = Object.values(data ?? {}).flatMap((list: any) => (list ?? []).map((p: any): [string, boolean] => [normName(String(p.permissions?.name ?? p.name ?? "")), !!p.permission]));

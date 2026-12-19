@@ -9,9 +9,13 @@ interface StaffState {
 	perms: PermissionMap;
 	/** The permissions beyond viewing and changing a module, for each role. */
 	special: SpecialMap;
+	/** For each role, the server's permissions that are none of the module switches or extra permissions, by server name. */
+	extra: Record<string, Record<string, boolean>>;
+	/** Every such permission the server has listed, with the module it is shown under. */
+	extraCatalog: { name: string; module: string }[];
 }
 
-const initialState: StaffState = { staff: [], roles: [], perms: {}, special: {} };
+const initialState: StaffState = { staff: [], roles: [], perms: {}, special: {}, extra: {}, extraCatalog: [] };
 
 const staffSlice = createSlice({
 	name: "staff",
@@ -84,6 +88,7 @@ const staffSlice = createSlice({
 			state.roles = state.roles.filter((x) => x.id !== action.payload);
 			delete state.perms[action.payload];
 			delete state.special[action.payload];
+			delete state.extra[action.payload];
 		},
 		setPerm(state, action: PayloadAction<{ role: string; module: string; key: "view" | "change"; value: boolean }>) {
 			const { role, module, key, value } = action.payload;
@@ -105,10 +110,23 @@ const staffSlice = createSlice({
 			if (state.roles.find((r) => r.id === role)?.system) return;
 			PERMISSION_MODULES.forEach((m) => { state.perms[role][m] = { view: value, change: value }; });
 			SPECIAL_KEYS.forEach((k) => { state.special[role][k] = value; });
+			state.extra[role] = Object.fromEntries(state.extraCatalog.map((p) => [p.name, value]));
+		},
+		setExtra(state, action: PayloadAction<{ role: string; name: string; value: boolean }>) {
+			const { role, name, value } = action.payload;
+			if (state.roles.find((r) => r.id === role)?.system) return;
+			state.extra[role] = { ...(state.extra[role] ?? {}), [name]: value };
+		},
+		// The server's permissions that have no fixed switch in the app, as a role read lists them (merged by name).
+		extraPermissionsSeen(state, action: PayloadAction<{ name: string; module: string }[]>) {
+			const known = new Set(state.extraCatalog.map((p) => p.name));
+			action.payload.forEach((p) => { if (!known.has(p.name)) { known.add(p.name); state.extraCatalog.push(p); } });
 		},
 		// Puts a role's permissions back as they were (the Undo after Grant all or Revoke all).
-		rolePermsRestored(state, action: PayloadAction<{ role: string; perms: PermissionMap[string]; special: SpecialMap[string] }>) {
-			const { role, perms, special } = action.payload;
+		rolePermsRestored(state, action: PayloadAction<{ role: string; perms: PermissionMap[string]; special: SpecialMap[string]; extra?: Record<string, boolean> }>) {
+			const { role, perms, special, extra } = action.payload;
+			// The server's extra switches are shown as read even for a system role (where they cannot be changed).
+			if (extra) state.extra[role] = extra;
 			if (state.roles.find((r) => r.id === role)?.system) return;
 			state.perms[role] = perms;
 			state.special[role] = special;
@@ -121,5 +139,5 @@ const staffSlice = createSlice({
 	}
 });
 
-export const { staffRestored, addStaff, updateStaff, setStaffActive, setStaffPassword, toggleRole, setRoleActive, togglePerm, rolesRestored, addRole, updateRole, deleteRole, setPerm, setSpecial, setAllPerms, rolePermsRestored } = staffSlice.actions;
+export const { staffRestored, addStaff, updateStaff, setStaffActive, setStaffPassword, toggleRole, setRoleActive, togglePerm, rolesRestored, addRole, updateRole, deleteRole, setPerm, setSpecial, setAllPerms, rolePermsRestored, setExtra, extraPermissionsSeen } = staffSlice.actions;
 export default staffSlice.reducer;

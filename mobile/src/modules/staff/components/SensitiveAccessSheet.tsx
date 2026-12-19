@@ -16,14 +16,14 @@ interface Props {
 // Which roles hold each sensitive permission: the ones that move money, reopen closed records or change who may do what.
 export function SensitiveAccessSheet({ visible, onClose }: Props) {
 	const { colors } = useTheme();
-	const { roles, perms, special, staff } = useAppSelector((s) => s.staff);
-	const holds = (roleId: string, row: ReturnType<typeof SENSITIVE_ROWS>[number]) => (row.kind === "view" || row.kind === "change" ? !!perms[roleId]?.[row.module]?.[row.kind] : !!special[roleId]?.[row.kind]);
+	const { roles, perms, special, extra, extraCatalog, staff } = useAppSelector((s) => s.staff);
+	const holds = (roleId: string, row: ReturnType<typeof SENSITIVE_ROWS>[number]) => (row.kind === "view" || row.kind === "change" ? !!perms[roleId]?.[row.module]?.[row.kind] : row.kind === "server" ? !!extra[roleId]?.[row.server ?? ""] : !!special[roleId]?.[row.kind]);
 	const users = (name: string) => staff.filter((s) => s.role === name).length;
 
 	return (
 		<Sheet visible={visible} title="Who holds the sensitive permissions" onClose={onClose} footer={<Button label="Close" variant="ghost" block onPress={onClose} />}>
 			<AppText color="muted">These permissions move money, reopen closed records or change who may do what. Everyone with the role can do it.</AppText>
-			{SENSITIVE_ROWS().map((row, i, all) => {
+			{SENSITIVE_ROWS(extraCatalog).map((row, i, all) => {
 				const mine = roles.filter((r) => holds(r.id, row));
 				return (
 					<View key={row.id} style={{ paddingVertical: 12, gap: 6, borderBottomWidth: i === all.length - 1 ? 0 : 1, borderBottomColor: colors.border }}>
