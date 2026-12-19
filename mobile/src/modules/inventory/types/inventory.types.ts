@@ -20,6 +20,8 @@ export interface AccessoryItem {
 	active: boolean;
 	/** The accessory's photo (a link from the server, or a file on this phone until it has been uploaded). */
 	image?: string;
+	/** Every branch keeps its own accessories (name, price, photo and stock): the branch this one belongs to. */
+	branch?: string;
 }
 
 export interface Category {

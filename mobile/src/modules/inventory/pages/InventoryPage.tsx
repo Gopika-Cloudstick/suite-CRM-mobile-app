@@ -21,7 +21,7 @@ import { Half, Kpi, KpiGrid, ListItem } from "@/common/components/ui/Rows";
 import { FindRow, SearchFilter } from "@/common/components/ui/FindList";
 import { Pill } from "@/common/components/ui/Badge";
 import { Kv } from "@/common/components/ui/Kv";
-import { useAllBookings, useCan, useCategoryAccess, useInScope, useScope, useScopedGarments } from "@/common/hooks/useLookups";
+import { useAllBookings, useCan, useCategoryAccess, useInScope, useScope, useScopedAccessories, useScopedGarments } from "@/common/hooks/useLookups";
 import { useTheme } from "@/common/theme/ThemeProvider";
 import { dfmt, dshort, money, plural } from "@/common/utils/format";
 import { STATUS } from "@/common/utils/status";
@@ -46,7 +46,8 @@ export default function InventoryPage() {
 	const inBranch = useInScope();
 	const bookings = useAllBookings();
 	const categories = useAppSelector((s) => s.inventory.categories);
-	const accessories = useAppSelector((s) => s.inventory.accessories);
+	// Every branch keeps its own accessories: a branch user sees theirs, a super admin the branch picked (or all, each marked with its branch).
+	const accessories = useScopedAccessories();
 	const movements = useAppSelector((s) => s.inventory.movements);
 	const allGarments = useAppSelector((s) => s.inventory.garments);
 	const filters = useAppSelector((s) => s.inventory.filters);
@@ -112,7 +113,7 @@ export default function InventoryPage() {
 
 	const catUse = (c: Category) => allGarments.filter((g) => g.cat === c.name).length;
 	// Bookings and enquiries refer to a category by name, so one that is in use cannot be deleted; switch it off instead.
-	const accInUse = (a: AccessoryItem) => bookings.some((b) => b.items.some((it) => it.acc.some((id) => allGarments.find((g) => g.id === it.gid)?.acc.some((x) => x.id === id && x.name === a.name && x.price === a.price))));
+	const accInUse = (a: AccessoryItem) => bookings.some((b) => b.items.some((it) => it.acc.includes(a.id)));
 
 	const header = (
 		<Segmented value={tab} onChange={setTab} options={[["garments", "Garments"], ["summary", "Stock"], ["movements", "Moves"], ["usage", "Usage"], ...(seeSetup ? [["setup", "Setup"] as [string, string]] : [])]} />
@@ -293,7 +294,7 @@ export default function InventoryPage() {
 											{a.image ? <Image source={{ uri: a.image }} style={{ width: 44, height: 44, borderRadius: 8 }} contentFit="cover" /> : null}
 											<View style={{ flex: 1 }}>
 												<AppText weight="bold">{a.name}</AppText>
-												<AppText size="sm" color="muted">Rental price {money(a.price)}{a.quantity != null ? ` · Qty ${a.quantity}${a.available != null && a.available !== a.quantity ? ` (${a.available} available)` : ""}` : ""}</AppText>
+												<AppText size="sm" color="muted">{scope.all && a.branch ? (branches.find((b) => b.id === a.branch)?.name ?? "Branch") + " · " : ""}Rental price {money(a.price)}{a.quantity != null ? ` · Qty ${a.quantity}${a.available != null && a.available !== a.quantity ? ` (${a.available} available)` : ""}` : ""}</AppText>
 											</View>
 											{a.active ? null : <Pill label="Inactive" color="statusRetired" />}
 										</View>

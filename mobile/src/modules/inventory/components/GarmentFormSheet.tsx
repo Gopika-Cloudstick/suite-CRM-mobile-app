@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { View } from "react-native";
 
 import { AppText } from "@/common/components/ui/AppText";
@@ -14,6 +14,7 @@ import { toast } from "@/common/utils/toast";
 import { useAppSelector } from "@/store/hooks";
 import { garmentCreateOnServer, garmentUpdateOnServer, type GarmentPayload } from "@/common/api/writes";
 import type { Garment, Grade, SizeRow } from "../types/inventory.types";
+import { accessoriesOfBranch, canChangeGarmentAccessories, homeBranchOf } from "../utils/accessories";
 import { GRADES } from "../utils/inventoryStats";
 import { AccessorySheet, CategorySheet } from "./InventorySheets";
 import { BarcodeView, PhotoField } from "./GarmentVisuals";
@@ -57,7 +58,7 @@ export function GarmentFormSheet({ visible, garment, onClose }: Props) {
 	const all = useAppSelector((s) => s.inventory.garments);
 	const categories = useAppSelector((s) => s.inventory.categories);
 	const seeCategories = useCategoryAccess();
-	const catalogue = useAppSelector((s) => s.inventory.accessories);
+	const allAccessories = useAppSelector((s) => s.inventory.accessories);
 	const branches = useAppSelector((s) => s.branches.branches);
 	const editing = !!garment;
 	const [f, setF] = useState(blank);
@@ -69,6 +70,13 @@ export function GarmentFormSheet({ visible, garment, onClose }: Props) {
 	const [newAcc, setNewAcc] = useState(false);
 	const [adding, setAdding] = useState(false); // the "Add existing accessory" picker
 	const [chosen, setChosen] = useState<string[]>([]); // ticked in the picker, not on the product until confirmed
+	// A garment's accessories are its branch's: its own when editing, else the branch being stocked into (chosen here by a super admin).
+	const gBranch = garment ? homeBranchOf(garment) : scope.all ? f.branch : branch.id;
+	const catalogue = useMemo(() => accessoriesOfBranch(allAccessories, gBranch), [allAccessories, gBranch]);
+	// A branch user cannot change the accessories of a garment on loan from another branch.
+	const canChangeAcc = !garment || canChangeGarmentAccessories(scope, garment);
+	// What is on the garment now, by id: shown from the garment itself when the list does not carry it.
+	const selected = acc.map((id) => catalogue.find((a) => a.id === id) ?? garment?.acc.find((x) => x.id === id)).filter((a): a is { id: string; name: string; price: number } => !!a);
 
 	useOnOpen(visible, () => {
 		setErr({});
@@ -80,7 +88,8 @@ export function GarmentFormSheet({ visible, garment, onClose }: Props) {
 			const bySize = new Map<string, number>();
 			same.forEach((g) => bySize.set(g.size, (bySize.get(g.size) ?? 0) + 1));
 			setRows([...bySize].map(([size, n]) => ({ key: rowKey++, size, qty: String(n), current: n })));
-			setAcc(catalogue.filter((a) => garment.acc.some((x) => x.name === a.name && x.price === a.price)).map((a) => a.id));
+			// By id, straight from the garment: matching by name and price would also pick the same-named accessory of another branch.
+			setAcc(garment.acc.map((x) => x.id));
 		} else {
 			setF({ ...blank, branch: scope.all ? "" : branch.id });
 			setRows([newRow()]);
@@ -160,7 +169,7 @@ export function GarmentFormSheet({ visible, garment, onClose }: Props) {
 				<SelectField label="Condition" value={f.grade} onChange={(v) => set("grade")(v as Grade)} options={GRADES} />
 				<Row top><Flex><TextField label="Purchase cost" req keyboard="decimal-pad" value={f.cost} onChange={set("cost")} error={err.cost} /></Flex><Flex><TextField label="Rental price" req keyboard="decimal-pad" value={f.rent} onChange={set("rent")} error={err.rent} /></Flex></Row>
 				<DateField label="Purchase date" req max={TODAY} value={f.bought} onChange={set("bought")} hint={err.bought} />
-				{!editing && scope.all ? <SelectField label="Branch" req value={f.branch} onChange={set("branch")} options={branches.map((b) => [b.id, b.name])} placeholder="Choose branch" error={err.branch} /> : null}
+				{!editing && scope.all ? <SelectField label="Branch" req value={f.branch} onChange={(v) => { set("branch")(v); setAcc([]); }} options={branches.map((b) => [b.id, b.name])} placeholder="Choose branch" error={err.branch} /> : null}
 				<SelectField label="Status" value={f.active} onChange={set("active")} options={[["true", "Active"], ["false", "Inactive"]]} disabled={garment?.status === "retired"} />
 
 				<View style={{ gap: 8 }}>
@@ -180,15 +189,16 @@ export function GarmentFormSheet({ visible, garment, onClose }: Props) {
 
 				<View style={{ gap: 8 }}>
 					<AppText size="sm" weight="semibold" color="muted">Accessories ({acc.length} of {catalogue.filter((a) => a.active || acc.includes(a.id)).length} selected)</AppText>
-					{catalogue.filter((a) => acc.includes(a.id)).map((a) => (
+					{selected.map((a) => (
 						<Row key={a.id}>
 							<Flex><PickRow title={a.name} right={<AppText size="sm" weight="bold">{money(a.price)}</AppText>} on onPress={() => undefined} /></Flex>
-							<Button label="Remove" variant="ghost" size="sm" accessibilityLabel={"Remove " + a.name} onPress={() => setAcc((x) => x.filter((y) => y !== a.id))} />
+							{canChangeAcc ? <Button label="Remove" variant="ghost" size="sm" accessibilityLabel={"Remove " + a.name} onPress={() => setAcc((x) => x.filter((y) => y !== a.id))} /> : null}
 						</Row>
 					))}
 					{acc.length === 0 ? <AppText size="sm" color="muted">{catalogue.length === 0 ? "No accessories set up yet" : "No accessories added to this product"}</AppText> : null}
-					{catalogue.some((a) => a.active && !acc.includes(a.id)) ? <Button label="Add existing accessory" icon="plus" variant="ghost" size="sm" onPress={() => { setChosen([]); setAdding(true); }} /> : null}
-					<Button label="Add new accessory" icon="plus" variant="ghost" size="sm" onPress={() => setNewAcc(true)} />
+					{!gBranch ? <AppText size="sm" color="muted">Choose the branch to pick its accessories.</AppText> : null}
+					{canChangeAcc && gBranch && catalogue.some((a) => a.active && !acc.includes(a.id)) ? <Button label="Add existing accessory" icon="plus" variant="ghost" size="sm" onPress={() => { setChosen([]); setAdding(true); }} /> : null}
+					{canChangeAcc && gBranch ? <Button label="Add new accessory" icon="plus" variant="ghost" size="sm" onPress={() => setNewAcc(true)} /> : null}
 				</View>
 			</Sheet>
 			<Sheet
@@ -202,7 +212,7 @@ export function GarmentFormSheet({ visible, garment, onClose }: Props) {
 				))}
 			</Sheet>
 			<CategorySheet visible={newCat} onClose={() => setNewCat(false)} onAdded={(name) => set("cat")(name)} />
-			<AccessorySheet visible={newAcc} accessory={null} onClose={() => setNewAcc(false)} onSaved={(a) => setAcc((x) => [...x, a.id])} onResolved={(tempId, real) => setAcc((x) => (real ? x.map((y) => (y === tempId ? real.id : y)) : x.filter((y) => y !== tempId)))} />
+			<AccessorySheet visible={newAcc} accessory={null} branch={gBranch} onClose={() => setNewAcc(false)} onSaved={(a) => setAcc((x) => [...x, a.id])} onResolved={(tempId, real) => setAcc((x) => (real ? x.map((y) => (y === tempId ? real.id : y)) : x.filter((y) => y !== tempId)))} />
 		</>
 	);
 }
